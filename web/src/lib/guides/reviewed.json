@@ -254,7 +254,7 @@
       "web/src/lib/footnotes.ts": "b97e4487728d6b9e",
       "web/src/components/TxnTable.astro": "e308d7ee77201988",
       "web/src/lib/server/od.ts": "0ae608e82e114807",
-      "web/src/components/OdPageView.astro": "30d2120d0f2501d1",
+      "web/src/components/OdPageView.astro": "f727b4d29bcd0e7d",
       "web/src/lib/market.ts": "1c1fe024c48cfb64",
       "web/src/pages/stocks/[ticker].astro": "f11e52af8d0cf14e",
       "web/src/pages/insiders/[slug].astro": "354f8960a5dfca68",

@@ -11,6 +11,7 @@ import "../styles/rd-people.css";
 import "../styles/rd-landing.css";
 import "../styles/rd-final.css";
 import Analytics from "../components/Analytics.astro";
+import { pageTypeOf } from "../lib/pagetype";
 import Mark from "../components/Mark.astro";
 import Wordmark from "../components/Wordmark.astro";
 
@@ -39,6 +40,8 @@ import { NAV, FOOT_ABOUT, liveItems, groupFor } from "../lib/nav";
 interface Props {
   title: string | string[]; description?: string | string[]; section?: string; noindex?: boolean; modified?: string | null;
   author?: string; canonical?: string; ogImage?: string; ogType?: string; published?: string | null; ads?: boolean;
+  /** true on pages the Worker builds on request (OdPageView): their GA4 content_group is market-insider or market-stock (lib/pagetype.ts). */
+  onDemand?: boolean;
   /** false leaves out the ticker tape, the one part of the layout that reads the build-time model (on-demand pages). */
   tape?: boolean;
 }
@@ -57,6 +60,7 @@ const modified = (Astro.props.modified ?? new Date().toISOString()).slice(0, 10)
 // The title as a citation should carry it: without the site-name suffix.
 const citeTitle = title.replace(/\s*[|–—-]\s*Spot the Money\s*$/i, "").trim() || title;
 const path = Astro.url.pathname;
+const pageType = pageTypeOf(path, { onDemand: Astro.props.onDemand === true });
 const current = (href: string) => (path === href ? "page" : undefined);
 const activeGroup = groupFor(path)?.key;
 // 22px line icons, one per menu (the first four are the ones the old flat links used).
@@ -74,7 +78,7 @@ const { before: pageBefore, after: pageAfter } = splitForAd(pageHtml);
 const flowEntity = topHasClass(pageHtml, "title-row");
 ---
 <!doctype html>
-<html lang="en">
+<html lang="en" data-page-type={pageType}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -128,7 +132,7 @@ const flowEntity = topHasClass(pageHtml, "title-row");
     <link rel="preload" href="/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
     {FEEDS.map((f) => <link rel="alternate" type="application/rss+xml" title={f.title} href={f.path} />)}
     <slot name="head" />
-    <Analytics />
+    <Analytics contentGroup={pageType} />
     {adsense && <meta name="google-adsense-account" content={adsense} />}
     {adsense && <script is:inline async src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsense}`} crossorigin="anonymous"></script>}
   </head>
