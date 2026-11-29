@@ -2,12 +2,15 @@
 // page already holds the first rows; this script loads the packed data file once, then filters,
 // sorts and pages in the browser with the same functions the build and the unit tests use. Text
 // always goes in as text nodes (scripts/dom.ts): names come from filings. Nothing is sent
-// anywhere and nothing is stored in the browser.
+// anywhere; the only thing stored is what the visitor saves with "Save this screen" (a name and
+// an address, under one localStorage key named on the privacy page; lib/finsaved.ts).
 import { h } from "./dom";
 import {
   unpackFinScreen, finScreen, fsSummaryLine, fsViewCsv, fsViewCsvName, parseFinHash, toFinHash, isFsViewHash, isDefaultFsFilter, firstFsDir, fsCellText, fsPayText, fsShortDate, reportUrl, divisionPagePath, columnsOf, colsOf, asCols, withCols, fsRatio, fsRatioText,
   NO_FS_FILTER, DEFAULT_FS_VIEW, DEFAULT_PER, FIN_SCREENER_DATA, type FinScreenData, type FsRow, type FsView, type FsFilter, type FsSortKey, type FsCols,
 } from "../lib/finscreen";
+import { serializeSaved, removeSaved, suggestName, FIN_SAVED_KEY, SAVE_PROBLEM, type SavedScreen } from "../lib/savedscreens";
+import { parseFinSaved, addFinSaved, finHashToSave } from "../lib/finsaved";
 
 const root = document.querySelector<HTMLElement>("[data-finscreen]");
 if (root) void start(root);
@@ -74,6 +77,71 @@ async function start(root: HTMLElement): Promise<void> {
     );
   };
 
+  // ── saved screens: names and addresses in this browser's localStorage, nothing sent anywhere ──
+  // (lib/finsaved.ts; the privacy page names the key). If the browser refuses storage, the
+  // whole block stays hidden and the screener works as before.
+  const savedBox = ctl<HTMLElement>("saved"), saveOpen = ctl<HTMLButtonElement>("save-open"), saveForm = ctl<HTMLFormElement>("save-form"),
+    saveName = ctl<HTMLInputElement>("save-name"), saveCancel = ctl<HTMLButtonElement>("save-cancel"), saveMsg = ctl<HTMLElement>("save-msg"),
+    savedList = ctl<HTMLElement>("saved-list"), savedItems = ctl<HTMLElement>("saved-items");
+  const readSaved = (): SavedScreen[] | null => { try { return parseFinSaved(localStorage.getItem(FIN_SAVED_KEY)); } catch { return null; } };
+  const writeSaved = (list: SavedScreen[]): boolean => {
+    try { if (list.length) localStorage.setItem(FIN_SAVED_KEY, serializeSaved(list)); else localStorage.removeItem(FIN_SAVED_KEY); return true; } catch { return false; }
+  };
+  let saved: SavedScreen[] = [];
+  const say = (text: string): void => { if (saveMsg) saveMsg.textContent = text; };
+  const closeSave = (): void => { if (saveForm) saveForm.hidden = true; saveOpen?.setAttribute("aria-expanded", "false"); };
+  const renderSaved = (): void => {
+    if (!savedItems || !savedList) return;
+    const here = finHashToSave(view);
+    savedItems.replaceChildren(...saved.map((s) => {
+      const a = h("a", { href: s.h }, s.n);
+      if (s.h === here) a.setAttribute("aria-current", "true");
+      const b = h("button", { type: "button", "aria-label": `Remove saved screen: ${s.n}` }, "Remove");
+      b.addEventListener("click", () => {
+        const next = removeSaved(saved, s.n);
+        if (!writeSaved(next)) { say("This browser would not let the site change its saved screens."); return; }
+        saved = next; say(`Removed "${s.n}".`); renderSaved(); saveOpen?.focus();
+      });
+      return h("li", {}, a, b);
+    }));
+    savedList.hidden = saved.length === 0;
+    root.dataset.saved = String(saved.length);
+  };
+  // The labels of the filters and columns that are set, for the name offered in the box.
+  const nameParts = (): string[] => {
+    const parts: string[] = [];
+    if (view.f.q.trim()) parts.push(view.f.q.trim());
+    root.querySelectorAll<HTMLSelectElement>(".fs-controls select").forEach((s) => { if (s.selectedIndex > 0) parts.push(s.options[s.selectedIndex]?.textContent ?? ""); });
+    if (view.sort !== DEFAULT_FS_VIEW.sort || view.dir !== firstFsDir(view.sort)) parts.push(`by ${view.sort.replace(/_/g, " ")}`);
+    return parts;
+  };
+  const initSaved = (): void => {
+    const first = readSaved();
+    if (!savedBox || first === null) return;
+    saved = first;
+    savedBox.hidden = false;
+    saveOpen?.addEventListener("click", () => {
+      if (!saveForm || !saveName) return;
+      if (!saveForm.hidden) { closeSave(); return; }
+      if (!finHashToSave(view)) { say(SAVE_PROBLEM.view); return; }
+      say(""); saveForm.hidden = false; saveOpen.setAttribute("aria-expanded", "true");
+      saveName.value = suggestName(nameParts()); saveName.focus(); saveName.select();
+    });
+    saveCancel?.addEventListener("click", () => { closeSave(); saveOpen?.focus(); });
+    saveForm?.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSave(); saveOpen?.focus(); } });
+    saveForm?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      // Read the stored list again first, so a screen saved in another tab is not lost.
+      const res = addFinSaved(readSaved() ?? saved, saveName?.value ?? "", finHashToSave(view));
+      if (res.problem) { say(SAVE_PROBLEM[res.problem]); return; }
+      if (!writeSaved(res.list)) { say("This browser would not let the site save the screen."); return; }
+      saved = res.list; closeSave(); renderSaved();
+      say(`${res.replaced ? "Replaced" : "Saved"} "${saved[0]?.n ?? ""}". It is kept in this browser only.`);
+      saveOpen?.focus();
+    });
+    window.addEventListener("storage", (e) => { if (e.key === FIN_SAVED_KEY || e.key === null) { saved = readSaved() ?? saved; renderSaved(); } });
+  };
+
   const render = (updateHash: boolean): void => {
     const res = finScreen(all, view);
     view = { ...view, page: res.page };
@@ -101,6 +169,7 @@ async function start(root: HTMLElement): Promise<void> {
     root.dataset.cols = cols;
     root.dataset.page = String(res.page);
     root.dataset.pages = String(res.pages);
+    renderSaved();
     root.dataset.ready = "1";
     if (updateHash) history.replaceState(null, "", toFinHash(view) || location.pathname + location.search);
   };
@@ -135,6 +204,7 @@ async function start(root: HTMLElement): Promise<void> {
     view = parseFinHash(location.hash); writeControls(view); view = { ...view, f: readFilter() }; render(false);
   });
 
+  initSaved();
   if (isFsViewHash(location.hash)) view = parseFinHash(location.hash);
   writeControls(view);
   // A value the controls do not offer (a division with no company, say) falls back to "any": read it back.
