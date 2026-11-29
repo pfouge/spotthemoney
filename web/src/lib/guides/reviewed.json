@@ -86,10 +86,10 @@
     }
   },
   "how-to-cite-and-reuse": {
-    "reviewed": "2026-11-27",
+    "reviewed": "2026-11-29",
     "covers": {
       "web/src/lib/cite.ts": "27f70b9f4d8a4f57",
-      "web/src/scripts/share.ts": "d701447fb386a23e",
+      "web/src/scripts/share.ts": "6319f437e92b46fc",
       "web/src/components/SourcePanel.astro": "bd43a9bfb0d8c7e2",
       "web/src/pages/terms.astro": "717bde0d44213bfc",
       "web/src/lib/downloads.ts": "ab99cd334d814ab1",
@@ -148,7 +148,7 @@
     }
   },
   "how-to-use-the-trade-map": {
-    "reviewed": "2026-11-24",
+    "reviewed": "2026-11-29",
     "covers": {
       "web/src/lib/notable.ts": "c13c740c901589dc",
       "web/src/components/NotableFeed.astro": "7333b2744804716a",
@@ -161,7 +161,7 @@
       "web/src/components/VizHome.astro": "fb49113b52bf4185",
       "web/src/lib/heatmap.ts": "f5f460ad45fd2ca5",
       "web/src/lib/capband.ts": "34f03ea8cd70b9f9",
-      "web/src/scripts/share.ts": "d701447fb386a23e"
+      "web/src/scripts/share.ts": "6319f437e92b46fc"
     }
   },
   "insider-buying-vs-insider-selling": {

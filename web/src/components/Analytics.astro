@@ -21,9 +21,11 @@
 //    - Google signals and ad personalisation off in the config; cookies last 13 months.
 //    - Property settings (GA admin, not code): data retention 14 months, Google signals off.
 //    The stream's enhanced measurement must keep outbound clicks, file downloads and
-//    history-based page views OFF: otherwise share links would be recorded (privacy page:
-//    "We do not record what you share"), CSV downloads would be logged per visitor, and every
-//    trade-map filter change (it rewrites the URL hash) would count as a page view.
+//    history-based page views OFF: they would record every outbound link with its full address
+//    (including where a share goes), and every trade-map filter change (it rewrites the URL
+//    hash) would count as a page view. The site's own events (lib/track.ts, 2026-11-29) count
+//    shares, CSV downloads and links to original filings with a few coarse parameters instead,
+//    as /privacy/#google-analytics states.
 //    The ID is public by design (it is in every page's HTML); PUBLIC_GA_MEASUREMENT_ID
 //    overrides it, and an empty value turns GA off.
 const cfToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN;
