@@ -64,20 +64,10 @@ export const companyMovedTo = (slug: string, url: URL) => movedTo("/data/company
 /** The page that shows a ticker with no page of its own (another share class), or null. */
 export const stockMovedTo = (ticker: string, url: URL) => movedTo("/data/stock-redirects.json", ticker, url);
 
-/** Lower-case ticker when every security of an on-demand company carries the same one: its rows are that ticker's page. */
-export function soleTicker(doc: OdDoc): string | null {
-  if (doc.kind !== "company") return null;
-  const tickers = [...new Set((doc.siblings ?? []).map((s) => String(s.ticker ?? "").toLowerCase()))];
-  return tickers.length === 1 && /^[a-z0-9][a-z0-9._-]{0,20}$/.test(tickers[0]) ? tickers[0] : null;
-}
+// Which ticker page shows an on-demand company: lib/odticker.ts (pure, unit-tested).
+export { soleTicker, companyTicker } from "../odticker";
 
 const TICKER = /^[a-z0-9][a-z0-9._-]{0,20}$/;
-/** company: the ticker page that shows it (lower case), as the database names it (od_company "homeTicker"), else the one ticker all its securities carry. */
-export function companyTicker(doc: OdDoc): string | null {
-  if (doc.kind !== "company") return null;
-  const home = typeof doc.homeTicker === "string" ? doc.homeTicker.toLowerCase() : "";
-  return TICKER.test(home) ? home : soleTicker(doc);
-}
 /** stock: the ticker whose page shows this one (another ticker of the same company), or null when this is its own page. */
 export function stockTicker(doc: OdDoc): string | null {
   if (doc.kind !== "stock") return null;

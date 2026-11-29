@@ -110,11 +110,23 @@ test("the SEC list's first ticker for a company is its page, not a secondary lis
 });
 
 test("an on-demand company with one ticker is its ticker's page", async () => {
-  const { soleTicker } = await import("../web/src/lib/server/odsource").catch(() => ({ soleTicker: null as any }));
-  if (!soleTicker) return; // the module needs the Worker runtime; covered by verify-od
+  const { soleTicker } = await import("../web/src/lib/odticker");
   assert.equal(soleTicker({ kind: "company", siblings: [{ id: 1, ticker: "ABCD", type: "equity", name: null }, { id: 2, ticker: "abcd", type: "option", name: null }] } as any), "abcd");
   assert.equal(soleTicker({ kind: "company", siblings: [{ id: 1, ticker: "AB", type: "equity", name: null }, { id: 2, ticker: "AB.B", type: "equity", name: null }] } as any), null);
   assert.equal(soleTicker({ kind: "company", siblings: [] } as any), null);
   assert.equal(soleTicker({ kind: "stock", siblings: [{ id: 1, ticker: "AB", type: "equity", name: null }] } as any), null);
   assert.equal(soleTicker({ kind: "company", siblings: [{ id: 1, ticker: "-- AMCR", type: "equity", name: null }] } as any), null);
+});
+
+test("an on-demand company keeps its own page when the database names no home ticker", async () => {
+  const { companyTicker } = await import("../web/src/lib/odticker");
+  const sib = (t: string) => ({ id: 1, ticker: t, type: "equity", name: null });
+  // LTC Properties: one ticker, LTC, whose static page is Litecoin; od_company answers homeTicker null.
+  assert.equal(companyTicker({ kind: "company", homeTicker: null, siblings: [sib("LTC")] } as any), null);
+  assert.equal(companyTicker({ kind: "company", homeTicker: "ODONE", siblings: [sib("ODONE")] } as any), "odone");
+  assert.equal(companyTicker({ kind: "company", homeTicker: "odfa", siblings: [sib("ODFU"), sib("ODFA")] } as any), "odfa");
+  assert.equal(companyTicker({ kind: "company", homeTicker: "-- x", siblings: [sib("X")] } as any), null, "an unreadable home ticker is no redirect");
+  // An answer from before migration 0041 has no homeTicker key: the one ticker all securities carry.
+  assert.equal(companyTicker({ kind: "company", siblings: [sib("ABCD")] } as any), "abcd");
+  assert.equal(companyTicker({ kind: "stock", homeTicker: "abc", siblings: [sib("ABC")] } as any), null);
 });
