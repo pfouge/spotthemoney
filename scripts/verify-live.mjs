@@ -12,7 +12,9 @@
 // type, an answer block, a last-updated stamp, no data table without rows, the disclaimer)
 // · on-page SEO for each sampled page (title <= 60 chars, description 50-160, one h1,
 // indexable, canonical = its own URL, og:image + twitter card) · every member and stock
-// page in a sitemap has at least one data row (empty ones must be noindex and unlisted).
+// page in a sitemap has at least one data row (empty ones must be noindex and unlisted)
+// · production only: https://www. and http:// copies of a few paths 301 to the same path and
+// query on https://spotthemoney.com (the Cloudflare redirect rule; skipped for any other host).
 // `--static` leaves the on-demand (market) pages unsampled. `--all` checks every URL in every sitemap instead of a sample.
 // Exit code 1 on any failure; prints a summary either way.
 //
@@ -24,6 +26,7 @@
 // challenged. `--fail-on-challenge` turns challenges into failures (for runs from a home network).
 
 import { isCloudflareChallenge, warn } from "./lib/cf-challenge.mjs";
+import { isProductionTarget, redirectProbes, redirectProblem } from "./lib/canonical-redirect.mjs";
 
 const base = (process.argv[2] ?? "https://spotthemoney.com").replace(/\/$/, "");
 const FAIL_ON_CHALLENGE = process.argv.includes("--fail-on-challenge");
@@ -64,6 +67,18 @@ async function get(path) {
   const challenge = isCloudflareChallenge(res.status, res.headers, text);
   if (challenge) challenged.push(path);
   return { url, status: res.status, type: res.headers.get("content-type") ?? "", text, challenge };
+}
+
+// The first answer, not followed: for the redirect check. Same three tries as reach().
+async function reachManual(url) {
+  for (let i = 0; i < 3; i++) {
+    try { return await fetch(url, { headers: UA, redirect: "manual" }); }
+    catch (e) {
+      console.log(`  … ${url}: no answer (${e?.cause?.code ?? e?.cause?.errors?.[0]?.code ?? e?.message}), try ${i + 1} of 3`);
+      if (i < 2) await new Promise((r) => setTimeout(r, [5000, 15000][i]));
+    }
+  }
+  return null;
 }
 
 function locs(xml) { return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim()); }
@@ -183,6 +198,24 @@ for (const [t, n] of titles) if (n > 1) failures.push(`duplicate title on ${n} p
   else if (isCloudflareChallenge(r.status, r.headers, body)) challenged.push("/og.png");
   else ok(r.status === 200 && /image\/png/.test(r.headers.get("content-type") ?? ""), `og.png status ${r.status}`);
 }
+
+// 5. canonical host (production only): www and http must 301 to the apex, path and query kept.
+// Google had indexed http://www copies over the real URLs (2026-11). The redirect is a Cloudflare
+// rule, not code, so this is the check that it is still in place.
+if (isProductionTarget(base)) {
+  const paths = ["/", "/insiders/", "/congress/", "/stocks/", "/congress-trades/?ticker=NVDA&chamber=house"];
+  let probed = 0;
+  for (const path of paths) for (const { from, to } of redirectProbes(path)) {
+    const r = await reachManual(from);
+    if (!r) { unreached.push(from); continue; }
+    const body = await r.text().catch(() => "");
+    if (isCloudflareChallenge(r.status, r.headers, body)) { challenged.push(from); continue; }
+    const why = redirectProblem(from, to, r.status, r.headers.get("location"));
+    ok(!why, `redirect: ${why}`);
+    probed++;
+  }
+  notes.push(`canonical host: ${probed} www/http redirect(s) checked`);
+} else notes.push("canonical host: skipped (not the production URL)");
 
 console.log(`verify-live against ${base}`);
 for (const n of notes) console.log(`  · ${n}`);

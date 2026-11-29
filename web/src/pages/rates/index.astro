@@ -79,6 +79,6 @@ const description = hasData
   </div></details>
   <p class="disclaimer">Not investment advice. Rates are shown as published by the U.S. Treasury and can change at the next reset or business day.</p>
 
-  <JsonLd data={dataCatalogLd({ path: "/rates/", name: "Rates Hub", description: "Official U.S. safe-yield data: I-Bond rates, TIPS real yields, and the Treasury yield curve, updated daily.", datasets: [{ name: "Series I savings bond rates", path: "/rates/i-bonds/" }, { name: "TIPS real yield curve", path: "/rates/tips/" }, { name: "U.S. Treasury par yield curve", path: "/rates/treasury-yields/" }] })} />
+  <JsonLd data={dataCatalogLd({ path: "/rates/", name: "Rates Hub", description: "Official U.S. safe-yield data: I-Bond rates, TIPS real yields, and the Treasury yield curve, updated daily.", datasets: [{ name: "Series I savings bond rates", path: "/rates/i-bonds/", description: "The I bond composite rate, its fixed and inflation parts, and the next reset date." }, { name: "TIPS real yield curve", path: "/rates/tips/", description: "Daily real yields on Treasury Inflation-Protected Securities by maturity." }, { name: "U.S. Treasury par yield curve", path: "/rates/treasury-yields/", description: "Daily U.S. Treasury par yields by maturity, from the Treasury's published curve." }] })} />
   <SectionFaq section="rates" />
 </BaseLayout>
