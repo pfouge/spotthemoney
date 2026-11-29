@@ -26,6 +26,8 @@ const COMPANIES = [
   ["odf-no-security", "ODF NO SECURITY LLC", "0009990005", null, []],
   ["odf-adr-holder", "ODF ADR HOLDER", "0009990006", "ODFX", [["ODFX", "adr"], ["ODFY", "equity"]]],
   ["odf-equity-owner", "ODF EQUITY OWNER", "0009990007", "ODFX", [["ODFX", "equity"]]],
+  // one ticker only, and that ticker has a static page for something else (as LTC Properties beside Litecoin)
+  ["odf-static-clash", "ODF STATIC CLASH TRUST", "0009990008", "PLTR", [["PLTR", "other"]]],
 ];
 // the SEC's list names ODFA first, then ODF-B, for the first company (so ODFA is its page, not its main ticker ODFU)
 const SEC = [["ODFA", "0009990001", 5], ["ODF-B", "0009990001", 6]];
@@ -95,6 +97,8 @@ try {
     ok(y.movedTo == null && y.home === false, "ODFY keeps its own page (no loop)", JSON.stringify([y?.movedTo, y?.home]));
     ok((await company("odf-adr-holder"))?.homeTicker == null, "a company whose home ticker shows another company has no home ticker");
     ok((await company("odf-equity-owner"))?.homeTicker === "odfx", "the equity's owner answers with odfx");
+    const clash = await company("odf-static-clash");
+    ok(clash && "homeTicker" in clash && clash.homeTicker == null && tickers(clash).length === 1, "a one-ticker company whose ticker has a static page answers homeTicker null (it keeps its own page)", JSON.stringify([clash?.homeTicker, tickers(clash)]));
     for (const fn of ["od_home_ticker(1)", "od_stock_page('ODFA')"]) {
       let refused = false;
       await tx.savepoint(async (sp) => { await sp.unsafe(`select ${fn}`); }).catch(() => { refused = true; });

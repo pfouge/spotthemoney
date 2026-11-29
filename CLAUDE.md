@@ -4860,3 +4860,25 @@ rule that 301s www and http to `https://spotthemoney.com` (prerendered pages nev
   home page's JSON-LD lives in `web/src/lib/home-catalog.ts`; `scripts/home-jsonld.test.ts` checks every Dataset
   node in it. Not done: `datasetLd`'s `isBasedOn` source entries are still bare `Dataset` nodes (name and url only)
   on every hub page.
+- **Merged as PR #117 and live (deploy #168).** Peter's Cloudflare rule "Canonical host: www and http to https
+  apex" (Rules > Redirect Rules; expression `(http.host eq "www.spotthemoney.com") or (not ssl)`, dynamic
+  `concat("https://spotthemoney.com", http.request.uri.path)`, 301, query string kept) is on; `verify-live`
+  checked 10 redirects. Rich Results Test on the home page: 9 valid Dataset items.
+
+### Market company pages listed in the sitemap no longer redirect away (2026-11-29, interactive session)
+
+- **Fault.** `market-companies.xml` listed `/companies/alliancebernstein-holding-l-p/`, `/companies/figma-inc/`
+  and `/companies/ltc-properties-inc/` (the three companies migration 0041 meant to keep a company page: their
+  one ticker has a static page for something else). The Worker redirected all three to that ticker page anyway:
+  `companyTicker` fell back to "the one ticker all securities carry" when `od_company` answered `homeTicker`
+  null. `/stocks/ltc/` is Litecoin, not LTC Properties; `/stocks/fig/` and `/stocks/ab/` are Congress records of
+  the ticker with no company, so the companies' insider rows were on no page. `verify-live` failed on all three.
+- **Rule** (`web/src/lib/odticker.ts`, pure; `lib/server/odsource.ts` re-exports it): the database decides.
+  `homeTicker` null means the company keeps `/companies/<slug>/`; only an answer with no `homeTicker` key (from
+  before 0041) falls back to the sole ticker. Tests in `scripts/onepage.test.ts` (the old test of `soleTicker`
+  had always returned early: the module needs the Worker runtime).
+- **Verifiers.** `verify-od-fold` has a fixture company whose only security is `PLTR` of type other (36 checks).
+  `verify-od` checks that a company with no home ticker answers 200, and its list of market tickers now leaves out
+  tickers with an active security, as `lib/market.ts` does (NVDA and PLTR were counted). On the local rig its 10
+  remaining failures are the known parity differences on tracked NVIDIA rows (the on-demand pages do not apply the
+  ticker-owner rule of `lib/issuer.ts`).
