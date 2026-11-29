@@ -593,6 +593,65 @@ if (chromium) {
   requests.length = 0;
   await page.selectOption('[data-fs="ni"]', "pos"); await page.selectOption('[data-fs="rmin"]', "1000000000"); await page.fill('[data-fs="q"]', "a");
   ok(requests.filter((u) => u.startsWith(base) && !/favicon|apple-touch-icon/.test(u)).length === 0, `filtering sends no request to the site (${requests.filter((u) => u.startsWith(base) && !/favicon|apple-touch-icon/.test(u)).slice(0, 2).join(", ")})`);
+  // Saved screens: a name and an address under the screener's own localStorage key, nothing sent.
+  {
+    const KEY = "stm.screens.financials", MAX = 20;
+    const stored = () => page.evaluate((k) => localStorage.getItem(k), KEY);
+    const savedNames = () => page.$$eval('[data-fs="saved-items"] li a', (xs) => xs.map((x) => x.textContent));
+    await page.evaluate((k) => localStorage.removeItem(k), KEY);
+    await open();
+    ok(await page.locator('[data-fs="save-open"]').isVisible(), "Save this screen is offered when the browser allows storage");
+    await page.click('[data-fs="save-open"]');
+    ok(/nothing to save/.test(await page.locator('[data-fs="save-msg"]').textContent()) && !(await page.locator('[data-fs="save-form"]').isVisible()), "the opening view cannot be saved");
+    const v1 = "#cols=balance&sort=cash&dir=desc&page=2";
+    await open(v1);
+    requests.length = 0;
+    await page.click('[data-fs="save-open"]');
+    ok((await page.inputValue('[data-fs="save-name"]')).includes("Balance-sheet figures"), "the offered name names the columns chosen");
+    await page.fill('[data-fs="save-name"]', "<b>Cash</b> first");
+    await page.click('[data-fs="save-form"] button[type="submit"]');
+    const first = JSON.parse((await stored()) ?? "[]");
+    ok(first.length === 1 && first[0].n === "<b>Cash</b> first" && first[0].h === "#cols=balance&sort=cash&dir=desc" && Object.keys(first[0]).sort().join() === "h,n", `the saved screen is a name and the address without the page number (${JSON.stringify(first)})`);
+    ok(requests.filter((u) => u.startsWith(base) && !/favicon|apple-touch-icon/.test(u)).length === 0, "saving sends no request to the site");
+    ok((await savedNames()).join() === "<b>Cash</b> first" && (await page.locator('[data-fs="saved-items"] b').count()) === 0, "the name is shown as text, never as markup");
+    ok((await page.evaluate(() => Object.keys(localStorage))).every((k) => k === KEY || k === "theme"), "the financials screener's only local storage keys are its saved screens and the theme");
+    // A second screen, newest first; opening the first from the list brings its view back.
+    const pickNi = ["neg", "pos"].find((ni) => expect({ ni }).length > 0) ?? "pos";
+    await open(`#ni=${pickNi}`);
+    await page.click('[data-fs="save-open"]'); await page.fill('[data-fs="save-name"]', "Second"); await page.click('[data-fs="save-form"] button[type="submit"]');
+    ok((await savedNames()).join() === "Second,<b>Cash</b> first", "a new screen goes to the top of the list");
+    await open();
+    await page.click('[data-fs="saved-items"] li:nth-child(2) a');
+    await page.waitForFunction(() => document.querySelector("[data-finscreen]")?.dataset.cols === "balance");
+    ok((await pageCiks()).join() === expect({}, "cash", "desc").slice(0, 50).map((r) => r.o.cik).join(), "opening a saved screen shows its view (balance-sheet columns, by cash)");
+    ok((await page.getAttribute('[data-fs="saved-items"] li:nth-child(2) a', "aria-current")) === "true", "the saved screen on screen is marked");
+    // Replace by name, whatever its capitals; Remove; nothing left means no key.
+    await page.click('[data-fs="save-open"]'); await page.fill('[data-fs="save-name"]', "SECOND"); await page.click('[data-fs="save-form"] button[type="submit"]');
+    ok(JSON.parse((await stored()) ?? "[]").length === 2 && /Replaced/.test(await page.locator('[data-fs="save-msg"]').textContent()), "saving under a name in use replaces that screen");
+    for (let i = 0; i < 2; i++) await page.click('[data-fs="saved-items"] li:first-child button');
+    ok((await stored()) === null && !(await page.locator('[data-fs="saved-list"]').isVisible()), "removing the last screen removes the key and hides the list");
+    // Hostile and junk entries in storage; the limit.
+    await page.evaluate((k) => localStorage.setItem(k, JSON.stringify([{ n: "kept", h: "#pay=1&page=9&nonsense=1" }, { n: "script", h: "javascript:alert(1)" }, { n: "elsewhere", h: "https://example.com/#pay=1" }, { n: "congress", h: "#side=buy" }, 5, null])), KEY);
+    await open();
+    ok((await savedNames()).join() === "kept" && (await page.getAttribute('[data-fs="saved-items"] a', "href")) === "#pay=1", "only well-formed financials views survive a read of storage");
+    await page.evaluate(([k, n]) => localStorage.setItem(k, JSON.stringify(Array.from({ length: n }, (_, i) => ({ n: `S${i}`, h: "#pay=1" })))), [KEY, MAX]);
+    await open("#recent=1");
+    await page.click('[data-fs="save-open"]'); await page.fill('[data-fs="save-name"]', "One more"); await page.click('[data-fs="save-form"] button[type="submit"]');
+    ok(JSON.parse((await stored()) ?? "[]").length === MAX && /Remove one/.test(await page.locator('[data-fs="save-msg"]').textContent()), "a save past the limit is refused, never swapped for an old screen");
+    await page.evaluate((k) => localStorage.removeItem(k), KEY);
+    // Storage refused: the block stays hidden and the screener still works.
+    const noStore = await browser.newContext();
+    await noStore.addInitScript(() => { Object.defineProperty(window, "localStorage", { get() { throw new Error("blocked"); } }); });
+    const ns = await noStore.newPage();
+    await ns.goto(base + PATH, { waitUntil: "load" });
+    await ns.waitForFunction(() => document.querySelector("[data-finscreen]")?.dataset.ready === "1");
+    ok(!(await ns.locator('[data-fs="saved"]').isVisible()), "with storage refused the saved-screens block stays hidden and the screener still loads");
+    await noStore.close();
+    // The privacy page names the key; the page says where a screen is kept.
+    const priv = (await (await page.request.get(base + "/privacy/")).text()).replace(/<[^>]+>/g, " ");
+    ok(priv.includes(KEY) && priv.includes("company financials screener"), "the privacy page names the financials screener's storage key");
+    ok(/in this browser only/.test(html) && /id="saved"/.test(html), "the screener page says a saved screen is kept in this browser only");
+  }
   // Without JavaScript the controls are hidden; at 390 px nothing runs off the side.
   const plain = await browser.newContext({ javaScriptEnabled: false });
   const np = await plain.newPage();

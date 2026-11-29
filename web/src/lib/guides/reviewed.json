@@ -121,7 +121,7 @@
     }
   },
   "how-to-read-a-congressional-trade-report": {
-    "reviewed": "2026-11-24",
+    "reviewed": "2026-11-29",
     "covers": {
       "web/src/components/TxnTable.astro": "e308d7ee77201988",
       "ingest/py/senate_import.py": "07fb64601f9adcc9",
@@ -136,7 +136,7 @@
       "web/src/pages/congress-trades.astro": "44649ba3b43c9704",
       "web/src/components/ScreenerLink.astro": "25ec42b48f4aead5",
       "web/src/lib/tickerhistory.ts": "50fdeba2cb1f0a66",
-      "web/src/lib/savedscreens.ts": "971608586608dc5f"
+      "web/src/lib/savedscreens.ts": "299fabcb379b10ff"
     }
   },
   "how-to-read-a-roll-call-vote": {
@@ -243,7 +243,7 @@
     }
   },
   "what-is-form-4": {
-    "reviewed": "2026-11-28",
+    "reviewed": "2026-11-29",
     "covers": {
       "web/src/lib/flagship-core.ts#FORM4_DEADLINE_DAYS": "381eeb9c5d6bd607",
       "web/src/lib/flagship-core.ts#isLate": "cab0d94228039fa5",
@@ -267,7 +267,8 @@
       "web/src/components/Financials.astro": "bc04dff4a8aec3bf",
       "web/src/components/FiledNotices.astro": "bfe32dd99b7e51c6",
       "web/src/lib/finscreen.ts": "98d4182436ccb034",
-      "web/src/pages/company-financials.astro": "b080b1bf953a30ca"
+      "web/src/lib/finsaved.ts": "053b8000b8939e85",
+      "web/src/pages/company-financials.astro": "b6280c1a41435039"
     }
   }
 }

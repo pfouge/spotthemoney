@@ -93,3 +93,49 @@ test("the privacy page names the storage key, so the policy and the code cannot 
   assert.ok(/saved screens/i.test(privacy));
   assert.equal(SAVED_KEY, "stm.screens.congress");
 });
+
+// ── the company financials screener's saved screens (lib/finsaved.ts) ─────────────────────────
+import { cleanFinHash, finHashToSave, parseFinSaved, addFinSaved } from "../web/src/lib/finsaved";
+import { FIN_SAVED_KEY } from "../web/src/lib/savedscreens";
+import { DEFAULT_FS_VIEW, parseFinHash } from "../web/src/lib/finscreen";
+
+test("financials: an address keeps the screener's own keys and drops the page number", () => {
+  assert.equal(cleanFinHash("#division=manufacturing&page=4&nonsense=1"), "#division=manufacturing");
+  assert.equal(cleanFinHash("#cols=ratios&sort=net_margin&dir=desc"), "#cols=ratios&sort=net_margin&dir=desc");
+  // A sort the chosen columns cannot show is dropped by the screener's own reader.
+  assert.equal(cleanFinHash("#sort=net_margin&dir=desc"), "");
+  assert.equal(cleanFinHash("#about"), "");
+  assert.equal(cleanFinHash("javascript:alert(1)"), "");
+  assert.equal(cleanFinHash("https://example.com/#rmin=1000000000"), "");
+  assert.equal(cleanFinHash("#rmin=12345"), "", "a value the screener does not offer is no view");
+  // A Congress screener address is not a financials view.
+  assert.equal(cleanFinHash("#side=buy&chamber=senate"), "");
+});
+
+test("financials: the opening view cannot be saved; a set filter or column set can", () => {
+  assert.equal(finHashToSave(DEFAULT_FS_VIEW), "");
+  assert.equal(finHashToSave({ ...DEFAULT_FS_VIEW, page: 7 }), "");
+  assert.equal(finHashToSave({ ...DEFAULT_FS_VIEW, cols: "balance", page: 3 }), "#cols=balance");
+  assert.equal(addFinSaved([], "Opening view", "#page=2").problem, "view");
+  const r = addFinSaved([], "  Big   banks ", "#division=finance-insurance-and-real-estate&rmin=10000000000&page=2");
+  assert.equal(r.problem, null);
+  assert.deepEqual(r.list, [{ n: "Big banks", h: "#division=finance-insurance-and-real-estate&rmin=10000000000" }]);
+  assert.equal(parseFinHash(r.list[0].h).f.rmin, 10_000_000_000);
+});
+
+test("financials: stored text is untrusted and each entry is checked on its own", () => {
+  const raw = JSON.stringify([
+    { n: "kept", h: "#ni=neg&page=9" }, { n: "script", h: "javascript:alert(1)" }, { n: "congress", h: "#side=buy" },
+    { n: "<b>x</b>‮", h: "#pay=1" }, 5, null, { n: "", h: "#recent=1" }, { n: "KEPT", h: "#recent=1" },
+  ]);
+  assert.deepEqual(parseFinSaved(raw), [{ n: "kept", h: "#ni=neg" }, { n: "<b>x</b>", h: "#pay=1" }]);
+  assert.deepEqual(parseFinSaved("{broken"), []);
+  assert.equal(parseFinSaved(JSON.stringify(Array.from({ length: MAX_SAVED + 5 }, (_, i) => ({ n: `S${i}`, h: "#pay=1" })))).length, MAX_SAVED);
+});
+
+test("financials: its own key, named on the privacy page beside the Congress screener's", () => {
+  assert.equal(FIN_SAVED_KEY, "stm.screens.financials");
+  assert.notEqual(FIN_SAVED_KEY, SAVED_KEY);
+  const privacy = readFileSync(new URL("../web/src/pages/privacy.astro", import.meta.url), "utf8");
+  assert.ok(privacy.includes("FIN_SAVED_KEY") && privacy.includes("/company-financials/"));
+});

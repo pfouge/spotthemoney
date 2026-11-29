@@ -4827,3 +4827,19 @@ stock, fund exits), and the guide `insider-buying-vs-insider-selling` says so.
   back). Production: 6 of ~400 companies with awards over 400 days, none in five daily passes, yet it used the whole
   30-minute budget daily (~1,150 requests), ended `partial` every day and never reached the last ~110 companies by name.
   Stats `company_pass`. No web wording changed (the methodology already says the companies are matched, not how often).
+
+### Saved screens on the company financials screener (2026-11-29, scheduled parity run) — queue item (n3)
+
+- `/company-financials/` has "Save this screen" under "Download these rows", as the Congress screener does: a name
+  and the view's address (filters, columns, sort order, rows per page; never the page number) under **its own
+  localStorage key `stm.screens.financials`** (`FIN_SAVED_KEY`), at most 20. No migration, no API, nothing sent.
+- **The site's localStorage keys are now `theme`, `stm.screens.congress`, `stm.screens.financials`.** The privacy page
+  names both keys (`BASE_UPDATED` 2026-11-28, pinned in `scripts/unsubscribe.test.ts`). A third screener's key needs
+  the privacy sentence widened first.
+- Code: `savedRules(addr)` in `web/src/lib/savedscreens.ts` is now generic over a screener's `isView`/`parse`/`write`;
+  the Congress exports are unchanged wrappers; `web/src/lib/finsaved.ts` binds it to `parseFinHash`/`toFinHash`.
+  Stored text goes through the screener's own reader, so a Congress address, an unknown value or a sort the column
+  set cannot show is dropped. Browser code in `web/src/scripts/finscreen.ts` (`initSaved`, `renderSaved`).
+- Page `#saved`, methodology `#financials-screener` and guide `what-is-form-4` (covers `finsaved.ts`, label
+  "Save this screen") say it. `verify-finscreen` checks storage contents, no request on save, markup as text,
+  order, opening, replace, remove, junk entries, the limit, storage refused and the privacy wording.
