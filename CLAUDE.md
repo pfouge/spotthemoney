@@ -4843,3 +4843,20 @@ stock, fund exits), and the guide `insider-buying-vs-insider-selling` says so.
 - Page `#saved`, methodology `#financials-screener` and guide `what-is-form-4` (covers `finsaved.ts`, label
   "Save this screen") say it. `verify-finscreen` checks storage contents, no request on save, markup as text,
   order, opening, replace, remove, junk entries, the limit, storage refused and the privacy wording.
+
+### Google recovery fixes (2026-11-29, interactive session) — branch `google-recovery-2026-12`
+
+Google cut impressions from about 760 a day to about 9 on 2026-10-25; the hubs are "Crawled, currently not indexed"
+and Google chose http://www copies of some pages. Peter's decision: keep every page indexable, re-check on
+2027-01-31, noindex thin pages then if impressions are still under about 200 a day. Peter is adding a Cloudflare
+rule that 301s www and http to `https://spotthemoney.com` (prerendered pages never reach the middleware).
+- **Hub links:** already complete; nothing added. All three hubs are in the header menus and footer headings
+  (`lib/nav.ts`), and every insider, member and stock profile, prerendered and on-demand, breadcrumbs to its hub.
+- **`verify-live.mjs` section 5:** against the apex or www only, `https://www.` and `http://` copies of five paths
+  (one with a query) must 301 to the same path and query on the apex. Logic in `scripts/lib/canonical-redirect.mjs`,
+  tested in `scripts/canonical-redirect.test.ts`. `live-check.yml` fails until the Cloudflare rule is live.
+- **`dataCatalogLd`:** each entry is a reference by `@id` (`<path>#dataset`, as `datasetLd`) with name, url, a
+  one-line `description`, a short `creator` and `license` (Google does not follow the @id to the other page). The
+  home page's JSON-LD lives in `web/src/lib/home-catalog.ts`; `scripts/home-jsonld.test.ts` checks every Dataset
+  node in it. Not done: `datasetLd`'s `isBasedOn` source entries are still bare `Dataset` nodes (name and url only)
+  on every hub page.

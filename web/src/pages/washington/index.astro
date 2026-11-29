@@ -54,6 +54,6 @@ const description = fitDescription([
   <AdSlot />
 
   <p class="disclaimer"><strong>Not investment advice.</strong> Public records shown as filed; no inference of wrongdoing is made or implied by any figure on these pages.</p>
-  <JsonLd data={dataCatalogLd({ path: "/washington/", name: "Money in Washington", description, datasets: tiles.map((t) => ({ name: t.title, path: t.path })) })} />
+  <JsonLd data={dataCatalogLd({ path: "/washington/", name: "Money in Washington", description, datasets: tiles.map((t) => ({ name: t.title, path: t.path, description: t.blurb })) })} />
   <SectionFaq section="washington" />
 </BaseLayout>

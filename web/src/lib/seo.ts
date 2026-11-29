@@ -91,6 +91,10 @@ export function organizationLd(opts: { name: string; path: string; tickerSymbol?
   };
 }
 
+// Reuse terms are the site's own (credit + link, within the statutory limits on congressional
+// and FEC records), not a Creative Commons licence — Peter, 2026-10-08.
+export const DATASET_LICENSE = `${SITE_URL}/terms/#reuse`;
+
 export function datasetLd(opts: { name: string; path: string; description: string; dateModified: string; keywords?: string[]; sources?: { name: string; url: string }[]; temporalCoverage?: string; parentCatalogPath?: string; downloads?: (string | null | undefined)[] }) {
   const files = (opts.downloads ?? []).filter((x): x is string => !!x);
   return {
@@ -101,9 +105,7 @@ export function datasetLd(opts: { name: string; path: string; description: strin
     url: `${SITE_URL}${opts.path}`,
     description: opts.description,
     dateModified: opts.dateModified,
-    // Reuse terms are the site's own (credit + link, within the statutory limits on congressional
-    // and FEC records), not a Creative Commons licence — Peter, 2026-10-08.
-    license: `${SITE_URL}/terms/#reuse`,
+    license: DATASET_LICENSE,
     usageInfo: `${SITE_URL}/guides/how-to-cite-and-reuse/`,
     creditText: `${SITE_NAME} (spotthemoney.com)`,
     citation: `${SITE_NAME}. ${opts.name}. ${SITE_URL}${opts.path}`,
@@ -118,7 +120,16 @@ export function datasetLd(opts: { name: string; path: string; description: strin
   };
 }
 
-export function dataCatalogLd(opts: { path: string; name: string; description: string; datasets: { name: string; path: string }[] }) {
+export interface CatalogDataset { name: string; path: string; /** One line: what the dataset is. */ description: string }
+
+// Each dataset in a catalog is a reference by @id to the Dataset node on its own page (datasetLd),
+// with its name, url and one-line description. Google checks every Dataset node where it appears
+// and does not follow the @id to the other page, so the reference also carries creator and
+// license (Search Console, 2026-11: 9 Dataset errors on the home page when entries had only
+// name and url). creator is the short form of PUBLISHER, same @id, to keep long catalogs light.
+const CATALOG_CREATOR = { "@type": "Organization", "@id": PUBLISHER["@id"], name: SITE_NAME };
+
+export function dataCatalogLd(opts: { path: string; name: string; description: string; datasets: CatalogDataset[] }) {
   return {
     "@context": "https://schema.org",
     "@type": "DataCatalog",
@@ -127,7 +138,15 @@ export function dataCatalogLd(opts: { path: string; name: string; description: s
     url: `${SITE_URL}${opts.path}`,
     description: opts.description,
     publisher: PUBLISHER,
-    dataset: opts.datasets.map((d) => ({ "@type": "Dataset", name: d.name, url: `${SITE_URL}${d.path}` })),
+    dataset: opts.datasets.map((d) => ({
+      "@type": "Dataset",
+      "@id": `${SITE_URL}${d.path}#dataset`,
+      name: d.name,
+      url: `${SITE_URL}${d.path}`,
+      description: d.description,
+      creator: CATALOG_CREATOR,
+      license: DATASET_LICENSE,
+    })),
   };
 }
 

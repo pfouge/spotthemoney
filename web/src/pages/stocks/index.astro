@@ -96,7 +96,7 @@ const description = "Every tracked stock and company: insider trades (SEC Form 4
   </div>
 
   <p class="disclaimer"><strong>Not investment advice.</strong> Public disclosures shown as filed.</p>
-  <JsonLd data={dataCatalogLd({ path: "/stocks/", name: "Insider and congressional activity by ticker and company", description, datasets: rows.slice(0, 500).map((r) => ({ name: `${r.s.ticker} insider and congressional transactions`, path: securityPath(r.s) })) })} />
+  <JsonLd data={dataCatalogLd({ path: "/stocks/", name: "Insider and congressional activity by ticker and company", description, datasets: rows.slice(0, 500).map((r) => ({ name: `${r.s.ticker} insider and congressional transactions`, path: securityPath(r.s), description: `Insider and congressional trades in ${r.s.ticker}${r.name ? ` (${r.name})` : ""} as filed, with a link to each filing.` })) })} />
   <SectionFaq section="stocks" />
 </BaseLayout>
 
