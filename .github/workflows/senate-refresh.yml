@@ -1,0 +1,59 @@
+# Weekly reminder to refresh Senate trades by hand (2026-11-29).
+#
+# Senate PTRs cannot be fetched by a job (eFD bot protection; no browser impersonation, docs/04
+# #21), so Peter or his son loads them weekly from a saved browser export: SENATE-REFRESH.md.
+# This workflow keeps one issue, "Senate refresh due": opened (or its text updated) while the
+# newest published Senate report is more than 7 days old, closed once it is fresh. The rule is
+# web/src/lib/senate-freshness.ts, the same one behind "Senate data as of" on the site.
+#
+# It reads the database (one SELECT) and calls the GitHub API; nothing else, and it sends no
+# email. Run it by hand with dry_run to see what it would do without touching any issue.
+
+name: Senate refresh reminder
+
+on:
+  schedule:
+    - cron: "41 13 * * 1" # Mondays 13:41 UTC, off the top of the hour (:00 schedules run late)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print what it would do; open, update or close nothing"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: senate-refresh
+  cancel-in-progress: false
+
+# Read the repository; write issues (the reminder) and nothing else.
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check Senate freshness and keep the issue
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            npx tsx scripts/senate-refresh-check.ts --dry-run
+          else
+            npx tsx scripts/senate-refresh-check.ts
+          fi
