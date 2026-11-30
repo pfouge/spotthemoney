@@ -18,12 +18,15 @@ import Heatmap from "../../components/Heatmap.astro";
 import { getFlagship, withinDays, num, plural, personPath, securityPath, roleLabel, avg, isLate, CONGRESS_DEADLINE_DAYS, senateShown } from "../../lib/flagship";
 import { datasetLd, SOURCES } from "../../lib/seo";
 import { formatDate } from "../../lib/format";
+import { newestSenateDisclosure, senateAsOfLine } from "../../lib/senate-freshness";
 import VizCongress from "../../components/VizCongress.astro";
 import MiniCharts from "../../components/MiniCharts.astro";
 
 const model = await getFlagship();
 const hasCommittees = model.seats.size > 0;
 const hasSenate = senateShown(model);
+// Senate reports are loaded weekly by hand (SENATE-REFRESH.md), so say how current they are.
+const senateLine = hasSenate ? senateAsOfLine(newestSenateDisclosure(model.filings.values())) : null;
 const all = model.txns.filter((t) => t.source !== "sec_form4");
 const members = [...model.people.values()].filter((p) => p.isCongress);
 const withRows = members.filter((p) => p.txns.length > 0);
@@ -83,6 +86,7 @@ const ld = datasetLd({ downloads: [(await getDownloads()).files.find((f) => f.na
     <Panel span={12}>
       <h2 slot="title" id="newest">Newest disclosures</h2>
       <DownloadCsv file={(await getDownloads()).files.find((f) => f.name === "congress-trades.csv")} note="every congressional trade on record" />
+      {senateLine && <p class="section-note" data-senate-asof>{senateLine}.</p>}
       <p class="section-note" data-feed-link>In a feed reader: <a href="/feeds/congress-trades.xml">RSS feed of the newest congressional trades</a> (<a href="/feeds/">about the feeds</a>).</p>
       <TxnTable model={model} txns={all} showPerson showSecurity limit={100} emptyReason="No approved congressional rows yet. The daily congress-ptr job fills this table." />
       <a slot="note" href="/congress-trades/">Filter and sort every trade in the trade screener.</a>

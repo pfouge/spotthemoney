@@ -26,6 +26,7 @@ import JsonLd from "../../components/JsonLd.astro";
 import { getFlagship, personPath, roleLabel, avg, num, plural, isLate, withinDays, CONGRESS_DEADLINE_DAYS, money, sum, securityPath, companyPath } from "../../lib/flagship";
 import { personLd, fitDescription, SITE_URL } from "../../lib/seo";
 import { formatDate } from "../../lib/format";
+import { newestSenateDisclosure, senateAsOfLine } from "../../lib/senate-freshness";
 import { buildCommittees } from "../../lib/committees";
 import MemberVotes from "../../components/MemberVotes.astro";
 import OutsideSpending from "../../components/OutsideSpending.astro";
@@ -75,6 +76,9 @@ const hasOutside = !!outside && outside.countedRows > 0;
 const outsideFile = hasOutside ? downloads.files.find((f) => f.kind === "outside") : undefined;
 const former = !!role.validTo && role.validTo < today;
 const chamberName = role.chamber === "senate" ? "Senate" : "House of Representatives";
+// Senate reports are loaded weekly by hand (SENATE-REFRESH.md): a senator's page, or any page with
+// Senate reports, says how current they are.
+const senateLine = role.chamber === "senate" || p.filings.some((f) => f.source === "senate_ptr") ? senateAsOfLine(newestSenateDisclosure(model.filings.values())) : null;
 const state = stateName(role.state), seat = seatName(role.chamber, role.district), party = partyName(role.party);
 const range = `between ${money(prof.low)} and ${money(prof.high)}`;
 const stateMates = sameState(model, p);
@@ -218,6 +222,7 @@ const groupList = [
   <section class="panel" data-panel data-span="12" aria-labelledby="trades">
   <h2 id="trades">Disclosed trades</h2>
   <p class="pn-sentence">{num(txns.length)} trades on record: {num(prof.buys)} purchases, {num(prof.sells)} sales; {num(late.length)} reported after {CONGRESS_DEADLINE_DAYS} days.</p>
+  {senateLine && <p class="section-note" data-senate-asof>{senateLine}.</p>}
   <DownloadCsv file={downloads.member.get(p.slug!)} note={txns.length > 200 ? "every trade on record, not only the newest 200 shown" : "every trade on record"} />
   <ScreenerLink member={p.slug!} n={screenerCountsFor(model, personPath).member.get(p.slug!) ?? 0} of={`by ${p.name}`} />
   <Preview rows={8}><TxnTable model={model} txns={txns} showSecurity emptyReason={pendingOcr ? "The filings on record are scanned PDFs that need human review before their rows can be shown." : "No approved trades yet."} /></Preview>

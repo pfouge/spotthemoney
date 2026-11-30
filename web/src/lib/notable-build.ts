@@ -5,6 +5,7 @@ import { amountLabel, money, num, entityPath, allFormFourTxns } from "./flagship
 import { changeLabel } from "./holdings";
 import { edgarFilingUrl } from "./seo";
 import { shortSeat } from "./watchcards-build";
+import { newestSenateDisclosure } from "./senate-freshness";
 import { buildFeed, topLists, capFeed, FEED_MAX_BYTES, type NRow, type NotableData, type TopLists } from "./notable";
 
 const sourceLabel = (s: string) => (s === "sec_form4" ? "Form 4" : s === "house_ptr" ? "House PTR" : "Senate PTR");
@@ -52,8 +53,7 @@ export function homeFeed(m: Flagship): HomeFeed {
   if (cache?.m === m) return cache.v;
   const rows = notableRows(m);
   const companies = new Set(rows.filter((r) => r.source === "sec_form4").map((r) => r.companyKey)).size;
-  let senateThrough: string | null = null;
-  for (const f of m.filings.values()) if (f.source === "senate_ptr" && f.isPublished && f.filedAt && (!senateThrough || f.filedAt.slice(0, 10) > senateThrough)) senateThrough = f.filedAt.slice(0, 10);
+  const senateThrough = newestSenateDisclosure(m.filings.values());
   const fmt = (n: number) => money(n);
   const data = buildFeed(rows, m.builtAt.slice(0, 10), { companies, senateThrough, fmt });
   // Cap the file, tightening in steps if it still passes the size limit.
