@@ -4910,3 +4910,14 @@ draw human visits within 8 weeks or its thin pages are noindexed); GA4 content g
 - Checked on the local build in headless Chrome with the automation flag off: every event and parameter in
   dataLayer, content_group per page, traffic_type while the cookie is set. The workspace cannot reach Google, so
   hits at /g/collect and DebugView are to be read on the live site after deploy.
+
+### Dataset structured-data errors (2026-11-29, interactive session) — branch `dataset-errors-2026-12`
+
+Search Console > Datasets still showed 38 invalid items in two issues after the home page's catalog was fixed.
+Peter runs "Validate fix" on both once this is live; recovery check date stays 2027-01-31.
+- **Source entries are CreativeWork** (`datasetLd` in `web/src/lib/seo.ts`). `isBasedOn` entries were typed
+  `Dataset` with name and url only, so Google counted "SEC EDGAR Form 4 filings" and the like as datasets of
+  their own and flagged each for description, creator and license (issue: Missing field "description"). Now
+  `{"@type": "CreativeWork", name, url}` (schema.org's range for isBasedOn is CreativeWork, Product or URL;
+  Google's Dataset page names isBasedOn without a form). Every caller (stock, on-demand, hub, committee,
+  industry, lobbying-issue, rates and screener pages) goes through this one helper; no page builds its own.

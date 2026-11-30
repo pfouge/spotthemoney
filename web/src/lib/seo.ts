@@ -115,7 +115,11 @@ export function datasetLd(opts: { name: string; path: string; description: strin
     ...(opts.keywords?.length ? { keywords: opts.keywords } : {}),
     ...(opts.temporalCoverage ? { temporalCoverage: opts.temporalCoverage } : {}),
     ...(files.length ? { distribution: files.map((path) => ({ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: `${SITE_URL}${path}` })) } : {}),
-    ...(opts.sources?.length ? { isBasedOn: opts.sources.map((s) => ({ "@type": "Dataset", name: s.name, url: s.url })) } : {}),
+    // The public records the dataset is built from. CreativeWork, not Dataset: Google checks every
+    // node typed Dataset as a dataset of its own, and flagged these source entries for a missing
+    // description, creator and license (Search Console, 2026-11). schema.org's isBasedOn takes a
+    // CreativeWork, a Product or a URL; CreativeWork keeps the source's name beside its address.
+    ...(opts.sources?.length ? { isBasedOn: opts.sources.map((s) => ({ "@type": "CreativeWork", name: s.name, url: s.url })) } : {}),
     includedInDataCatalog: { "@type": "DataCatalog", "@id": `${SITE_URL}${opts.parentCatalogPath ?? "/"}#catalog`, name: `${SITE_NAME} data catalog`, url: `${SITE_URL}${opts.parentCatalogPath ?? "/"}` },
   };
 }
