@@ -21,11 +21,23 @@
 //    - Google signals and ad personalisation off in the config; cookies last 13 months.
 //    - Property settings (GA admin, not code): data retention 14 months, Google signals off.
 //    The stream's enhanced measurement must keep outbound clicks, file downloads and
-//    history-based page views OFF: otherwise share links would be recorded (privacy page:
-//    "We do not record what you share"), CSV downloads would be logged per visitor, and every
-//    trade-map filter change (it rewrites the URL hash) would count as a page view.
+//    history-based page views OFF: they would record every outbound link with its full address
+//    (including where a share goes), and every trade-map filter change (it rewrites the URL
+//    hash) would count as a page view. The site's own events (lib/track.ts, 2026-11-29) count
+//    shares, CSV downloads and links to original filings with a few coarse parameters instead,
+//    as /privacy/#google-analytics states.
 //    The ID is public by design (it is in every page's HTML); PUBLIC_GA_MEASUREMENT_ID
 //    overrides it, and an empty value turns GA off.
+//    content_group (2026-11-29): the page's type from lib/pagetype.ts, so GA4 reports landings per
+//    dataset. BaseLayout passes it.
+//    traffic_type=internal (2026-11-29): set on every hit while the stm_internal cookie is set
+//    (/internal/, lib/internal.ts); a GA4 data filter leaves those hits out.
+import { INTERNAL_COOKIE } from "../lib/internal";
+//    Bots (2026-11-29): a browser driven by automation (navigator.webdriver true) gets no gtag
+//    and does not load gtag.js, so it sends no hit at all; a dev build says so in the console.
+interface Props { contentGroup?: string }
+const dev = import.meta.env.DEV === true;
+const contentGroup = Astro.props.contentGroup ?? "other";
 const cfToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN;
 const GA_MEASUREMENT_ID = "G-Y9940NMJKF"; // property spotthemoney.com (558401102), account spotthemoney.com (411497541)
 const gaId: string = (import.meta.env.PUBLIC_GA_MEASUREMENT_ID ?? GA_MEASUREMENT_ID).trim();
@@ -33,18 +45,32 @@ const gaId: string = (import.meta.env.PUBLIC_GA_MEASUREMENT_ID ?? GA_MEASUREMENT
 const CONSENT_REGIONS = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "CH"];
 ---
 {gaId && (
-  <script is:inline define:vars={{ gaId, regions: CONSENT_REGIONS }}>
+  <script is:inline define:vars={{ gaId, regions: CONSENT_REGIONS, contentGroup, internalCookie: INTERNAL_COOKIE, dev }}>
     window.dataLayer = window.dataLayer || [];
-    window.gtag = function () { window.dataLayer.push(arguments); };
+    var queue = function () { window.dataLayer.push(arguments); };
+    // Consent defaults for every visitor, automated or not: the AdSense tag reads them too.
     var deny = { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied" };
     var gpc = false; try { gpc = navigator.globalPrivacyControl === true; } catch (e) {}
-    gtag("consent", "default", Object.assign({}, deny, { region: regions, wait_for_update: 500 }));
+    queue("consent", "default", Object.assign({}, deny, { region: regions, wait_for_update: 500 }));
     var rest = gpc ? "denied" : "granted";
-    gtag("consent", "default", { ad_storage: rest, ad_user_data: rest, ad_personalization: rest, analytics_storage: rest });
-    gtag("js", new Date());
-    gtag("config", gaId, { allow_google_signals: false, allow_ad_personalization_signals: false, cookie_expires: 34128000 }); // 395 days ≈ 13 months, as /privacy/ states
+    queue("consent", "default", { ad_storage: rest, ad_user_data: rest, ad_personalization: rest, analytics_storage: rest });
+    var bot = false; try { bot = navigator.webdriver === true; } catch (e) {}
+    if (bot) {
+      if (dev) console.info("[analytics] navigator.webdriver is true: Google Analytics not loaded, no hits sent");
+    } else {
+      window.gtag = queue;
+      gtag("js", new Date());
+      var internal = false; try { internal = document.cookie.split(";").some(function (c) { return c.trim() === internalCookie + "=1"; }); } catch (e) {}
+      if (internal) gtag("set", { traffic_type: "internal" });
+      var config = { allow_google_signals: false, allow_ad_personalization_signals: false, cookie_expires: 34128000, content_group: contentGroup }; // 395 days ≈ 13 months, as /privacy/ states
+      if (internal) config.traffic_type = "internal";
+      gtag("config", gaId, config);
+      var tag = document.createElement("script");
+      tag.async = true;
+      tag.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(gaId);
+      document.head.appendChild(tag);
+    }
   </script>
-  <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}></script>
 )}
 {cfToken && (
   <script

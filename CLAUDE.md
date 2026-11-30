@@ -4882,3 +4882,31 @@ rule that 301s www and http to `https://spotthemoney.com` (prerendered pages nev
   tickers with an active security, as `lib/market.ts` does (NVDA and PLTR were counted). On the local rig its 10
   remaining failures are the known parity differences on tracked NVIDIA rows (the on-demand pages do not apply the
   ticker-owner rule of `lib/issuer.ts`).
+
+### Measurement: GA4 key events, content groups, internal traffic, no bot hits (2026-11-29, interactive session) — branch `measurement-2026-12`
+
+Peter, 2026-11-29: measurement before any new product work. Every new dataset has an 8-week gate (its pages must
+draw human visits within 8 weeks or its thin pages are noindexed); GA4 content groups are how it is read.
+- **Events, one helper.** `web/src/lib/track.ts` (pure) is the only place a GA4 event is sent; `web/src/scripts/track.ts`
+  (loaded by BaseLayout) wires it: a capture-phase click listener sends `csv_download` (file: the path of a .csv on
+  this site, or the name of a file a screener builds in the browser) and `filing_outbound` (source: sec, house,
+  senate, lda, fec, usaspending, by host); the Share menu sends `share` (method: copy_link, copy_citation,
+  copy_text, embed, image, native, tiktok, or the network; page_type). `signalClick`, `weeklySignupStart`,
+  `weeklySignupDone` are exported for features not built yet. **Never call gtag("event") anywhere else**
+  (`scripts/track.test.ts` fails on it). The helper does nothing without gtag or with navigator.webdriver true.
+- **Privacy page changed first** (BASE_UPDATED 2026-11-29): it had promised GA records no shares or downloads; it
+  now says what is counted (button and kind of page, file name, agency) and that the link, recipient and text never
+  are, and names the `stm_internal` cookie. Enhanced measurement's outbound clicks and file downloads stay OFF.
+- **content_group** from `web/src/lib/pagetype.ts` (address to home, insider, member, stock, company, lobbying,
+  contracts, donations, rates, guide, hub, market-insider, market-stock, other); OdPageView passes `onDemand`.
+  BaseLayout writes `<html data-page-type>` and the GA config's `content_group`. **A new page file must be added to
+  `scripts/pagetype.test.ts`** (the test fails otherwise).
+- **Internal traffic.** `/internal/` (noindex, no ads, linked from nowhere, in no sitemap) sets or clears
+  `stm_internal=1` (400 days; `lib/internal.ts`). While set, the snippet sends `gtag("set", { traffic_type:
+  "internal" })` and puts it in the config. GA4 admin: a data filter on traffic_type=internal.
+- **Bots.** With navigator.webdriver true the snippet queues the consent defaults (AdSense reads them) and nothing
+  else: no gtag, no gtag.js (now injected by the snippet). Every Playwright verifier therefore loads no GA at all.
+  `scripts/analytics.test.ts` runs the snippet as written in node:vm.
+- Checked on the local build in headless Chrome with the automation flag off: every event and parameter in
+  dataLayer, content_group per page, traffic_type while the cookie is set. The workspace cannot reach Google, so
+  hits at /g/collect and DebugView are to be read on the live site after deploy.

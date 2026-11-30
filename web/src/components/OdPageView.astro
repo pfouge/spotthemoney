@@ -87,7 +87,7 @@ const charts = kind === "stock" && !!sec && hasRows;
 const monthSvg = charts ? monthBarsSvg(monthlyOpenMarket(txns, new Date(model.builtAt)), { label: `${sec!.ticker}: open-market insider purchases above the line and sales below it, by month of disclosure, last 12 months` }) : null;
 const showTv = kind === "stock" && !!sec && ["equity", "etf", "adr"].includes(sec.type);
 ---
-<BaseLayout title={titles} description={description} noindex={page.noindex} section={section} tape={false} ads={hasRows} modified={page.lastUpdated}>
+<BaseLayout title={titles} description={description} noindex={page.noindex} section={section} onDemand={true} tape={false} ads={hasRows} modified={page.lastUpdated}>
   <Crumbs crumbs={crumbs} />
   <div class="entity-top" data-entity-top>
   <div class="entity-id">

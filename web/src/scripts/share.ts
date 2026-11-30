@@ -10,11 +10,13 @@
 // - No third-party script, pixel or SDK. Each network is an ordinary link built here, opened only
 //   when the visitor clicks it (the privacy page says so; keep it true).
 // - Shared links always point at the canonical production URL, never at a preview host.
-// - Nothing here records that a share happened.
+// - The one record of a share: shareEvent() (scripts/track.ts) sends GA4 the button used and the
+//   page's type, never the link, the text or a recipient (/privacy/#google-analytics says so).
 // - TikTok and Instagram take pictures and captions, not links: for those the menu saves the
 //   chart as an image and copies the caption.
 
 import { citation, type CiteStyle } from "../lib/cite";
+import { shareEvent } from "./track";
 
 type Kind = "page" | "chart" | "trade" | "map";
 interface Ctx {
@@ -229,6 +231,11 @@ function initShare(): void {
   q("#shareClose", dlg)?.addEventListener("click", () => dlg.close());
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
   field.addEventListener("focus", () => field.select());
+  // A network chip is an ordinary link (X, WhatsApp, Reddit, LinkedIn, Facebook, email).
+  dlg.addEventListener("click", (e) => {
+    const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("[data-share-net]");
+    if (a?.dataset.shareNet && ctx) shareEvent(a.dataset.shareNet);
+  });
   dlg.addEventListener("click", (e) => {
     const b = (e.target as Element | null)?.closest?.<HTMLButtonElement>("[data-cite-style]");
     if (b) { style = b.dataset.citeStyle as CiteStyle; renderCitation(); say(""); }
@@ -238,6 +245,7 @@ function initShare(): void {
     const b = (e.target as Element | null)?.closest?.<HTMLButtonElement>("[data-share-act]");
     if (!b || !ctx) return;
     const c = ctx, name = b.dataset.shareAct;
+    if (name) shareEvent(name === "copy" ? "copy_link" : name === "cite" ? "copy_citation" : name === "caption" ? "copy_text" : name);
     if (name === "copy") say((await copyText(c.url, field)) ? "Link copied." : "Could not copy. Select the link above and copy it.");
     else if (name === "cite") { const cit = currentCitation(); say((await copyRich(cit.text, cit.html, field)) ? "Citation copied." : "Could not copy. Select the citation above and copy it."); }
     else if (name === "caption") say((await copyText(caption(c), field)) ? "Text and link copied." : "Could not copy the text.");
