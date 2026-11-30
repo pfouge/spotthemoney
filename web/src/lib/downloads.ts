@@ -144,6 +144,21 @@ export function mergeOldSmall<T>(pieces: { period: string; label: string; rows: 
   return [...dated.slice(0, cut), { period: `before-${first.period}`, label: `before ${first.label}`, rows: tail.flatMap((p) => p.rows) }, ...undated];
 }
 
+// ── what a period file holds ─────────────────────────────────────────────────────────────
+// A file's `about` is also its Dataset description on /downloads/, where Google requires 50 to
+// 5,000 characters (Search Console, 2026-11: 17 files such as "Form 4 rows disclosed in 2026 Q4."
+// were too short). Each says the source, the row and the period in full.
+/** A period label from splitByPeriod or mergeOldSmall ("2026 Q4", "October 2026, part 2", "before 2025 Q1",
+ *  "no date") or a span such as "the last 90 days", after a verb: "disclosed in 2026 Q4", "disclosed before 2025 Q1". */
+export function periodWords(label: string, verb: string, undated: string): string {
+  if (label.startsWith("no date")) return `${undated}${label.slice("no date".length)}`;
+  return label.startsWith("before ") ? `${verb} ${label}` : `${verb} in ${label}`;
+}
+export const insiderTradesAbout = (label: string) =>
+  `One row per transaction an officer, director or 10% owner reported on SEC Form 4, ${periodWords(label, "disclosed", "with no disclosure date on record")}.`;
+export const outsideSpendingAbout = (label: string) =>
+  `One row per independent expenditure reported to the FEC, ${periodWords(label, "spent", "with no spending date on record")}, as the spender reported it, with a column that says whether the row counts or repeats another report of the same spending.`;
+
 // ── catalogue ────────────────────────────────────────────────────────────────────────────
 export interface Downloads {
   files: DownloadFile[];                       // the files listed on /downloads/
@@ -213,9 +228,9 @@ async function build(): Promise<Downloads> {
   const insiders = m.txns.filter(isForm4);
   const cutoff = new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10);
   const recent = insiders.filter((t) => (t.disclosedAt ?? "") >= cutoff);
-  add(file({ name: "insider-trades-latest.csv", group: "insiders", kind: "trades", title: "Insider transactions, last 90 days", about: "Form 4 rows disclosed in the last 90 days.", updated: newest(recent.map((t) => t.disclosedAt)) }, cols, recent.slice(0, MAX_ROWS)));
+  add(file({ name: "insider-trades-latest.csv", group: "insiders", kind: "trades", title: "Insider transactions, last 90 days", about: insiderTradesAbout("the last 90 days"), updated: newest(recent.map((t) => t.disclosedAt)) }, cols, recent.slice(0, MAX_ROWS)));
   for (const piece of mergeOldSmall(splitByPeriod(insiders, (t) => t.disclosedAt))) {
-    add(file({ name: `insider-trades-${piece.period}.csv`, group: "insiders", kind: "trades", title: `Insider transactions, ${piece.label}`, about: `Form 4 rows disclosed in ${piece.label}.`, updated: newest(piece.rows.map((t) => t.disclosedAt)) }, cols, piece.rows));
+    add(file({ name: `insider-trades-${piece.period}.csv`, group: "insiders", kind: "trades", title: `Insider transactions, ${piece.label}`, about: insiderTradesAbout(piece.label), updated: newest(piece.rows.map((t) => t.disclosedAt)) }, cols, piece.rows));
   }
 
   // Companies, with the industry code the SEC assigns to each (company_sic). Written here from
@@ -450,7 +465,7 @@ async function build(): Promise<Downloads> {
     const meta = { group: "washington" as const, kind: "outside" as const };
     const whole = file({ ...meta, name: "independent-expenditures.csv", title: "Independent expenditures in federal races", about: "One row per expenditure as the spender reported it, with a column that says whether the row counts or repeats another report of the same spending.", updated: newest(rows.map((r) => r.spentAt)) }, cols, rows);
     if (rows.length && Buffer.byteLength(whole.body(), "utf8") <= 15_000_000) add(whole);
-    else for (const piece of splitByPeriod(rows, (r) => r.spentAt)) add(file({ ...meta, name: `independent-expenditures-${piece.period}.csv`, title: `Independent expenditures, ${piece.label}`, about: `Expenditures spent in ${piece.label}, as reported.`, updated: newest(piece.rows.map((r) => r.spentAt)) }, cols, piece.rows));
+    else for (const piece of splitByPeriod(rows, (r) => r.spentAt)) add(file({ ...meta, name: `independent-expenditures-${piece.period}.csv`, title: `Independent expenditures, ${piece.label}`, about: outsideSpendingAbout(piece.label), updated: newest(piece.rows.map((r) => r.spentAt)) }, cols, piece.rows));
   }
   // Federal grants, loans and direct payments that started in the last 180 days (lib/assistance.ts).
   const assistRows = m.assistance.rows;

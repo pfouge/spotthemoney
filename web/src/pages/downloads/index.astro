@@ -8,7 +8,8 @@ import Answer from "../../components/Answer.astro";
 import JsonLd from "../../components/JsonLd.astro";
 import { getDownloads, byteSize, sizeLabel, GROUP_LABEL, type Group, type DownloadFile } from "../../lib/downloads";
 import { getFlagship, num } from "../../lib/flagship";
-import { SITE_URL, SITE_NAME, PUBLISHER, fitDescription } from "../../lib/seo";
+import { SITE_URL, fitDescription } from "../../lib/seo";
+import { downloadsLd } from "../../lib/downloads-ld";
 import { formatDate } from "../../lib/format";
 
 const d = await getDownloads();
@@ -26,12 +27,7 @@ const description = fitDescription([
   "Free CSV downloads: congressional trades, insider transactions, lobbying, federal contracts and Treasury rates.",
 ]);
 const answer = `The trades, lobbying filings, contract awards and rates on Spot the Money can be downloaded as CSV files, free and without signing up: ${num(d.files.length)} site-wide files, plus one file for each of ${num(d.member.size)} members of Congress and ${num(d.stock.size)} tickers with trades on record. The files are rebuilt with the site each day and hold the same rows the pages show, each with a link to the original filing.`;
-const ld = {
-  "@context": "https://schema.org", "@type": "DataCatalog", "@id": `${SITE_URL}/downloads/#catalog`, name: `${SITE_NAME} CSV downloads`, url: `${SITE_URL}/downloads/`, description,
-  isAccessibleForFree: true, license: `${SITE_URL}/terms/#reuse`, publisher: PUBLISHER, dateModified: updated,
-  dataset: d.files.map((f) => ({ "@type": "Dataset", name: f.title, description: f.about, license: `${SITE_URL}/terms/#reuse`, isAccessibleForFree: true, creator: PUBLISHER, ...(f.updated ? { dateModified: f.updated } : {}),
-    distribution: { "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: `${SITE_URL}${f.path}` } })),
-};
+const ld = downloadsLd({ files: d.files, description, updated });
 ---
 <BaseLayout title={["Free CSV Downloads: Congress Trades, Insider Trades, Rates", "Free CSV Downloads | Spot the Money"]} description={description} section="Downloads" modified={updated}>
   <Crumbs crumbs={[{ name: "Home", path: "/" }, { name: "Downloads", path: "/downloads/" }]} />

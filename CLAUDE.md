@@ -4921,3 +4921,17 @@ Peter runs "Validate fix" on both once this is live; recovery check date stays 2
   `{"@type": "CreativeWork", name, url}` (schema.org's range for isBasedOn is CreativeWork, Product or URL;
   Google's Dataset page names isBasedOn without a form). Every caller (stock, on-demand, hub, committee,
   industry, lobbying-issue, rates and screener pages) goes through this one helper; no page builds its own.
+- **/downloads/ descriptions of 50 characters or more** (issue: Invalid string length in field "description";
+  17 of 56). A file's `about` is its Dataset description there. The short ones were the period files:
+  `insiderTradesAbout(label)` and `outsideSpendingAbout(label)` in `web/src/lib/downloads.ts` now say source,
+  row and period in full ("One row per transaction an officer, director or 10% owner reported on SEC Form 4,
+  disclosed in 2026 Q4."); `periodWords` also fixes "disclosed in before 2025 Q1". The same text shows on the page.
+- **/downloads/ JSON-LD** moved to `web/src/lib/downloads-ld.ts` (`downloadsLd`, pure). Each Dataset node gained
+  `url` (the page section listing the file, `/downloads/#<group>`); otherwise unchanged.
+- **Test** `scripts/dataset-jsonld.test.ts`: every Dataset node on the home page, /downloads/, a stock page and
+  /insiders/ needs name, description of 50 to 5,000 characters, url, creator and license, and isBasedOn entries
+  must be CreativeWork. Part 1 uses the builders; part 2 reads the built pages in `web/dist/client` and runs only
+  when that build is newer than the JSON-LD code (so: build, then run the test again). Checked to fail on the old
+  code.
+- To do after deploy: Rich Results Test on /stocks/hgty/ and /downloads/, then Search Console > Enhancements >
+  Datasets > "Validate fix" on both issues.
