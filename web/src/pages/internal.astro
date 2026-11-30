@@ -1,0 +1,53 @@
+---
+// /internal/: for the people who run the site, not for readers (2026-11-29). Opened once on
+// each of their devices, it sets the first-party cookie stm_internal (lib/internal.ts), and while
+// it is set every Google Analytics hit carries traffic_type=internal, which a GA4 data filter
+// leaves out of the reports. noindex, no ads, and in no sitemap, search index or llms.txt; nothing
+// links to it. /privacy/ names the cookie.
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { INTERNAL_COOKIE, INTERNAL_MAX_AGE } from "../lib/internal";
+
+const days = Math.round(INTERNAL_MAX_AGE / 86400);
+---
+<BaseLayout title="Internal traffic | Spot the Money" description="For the people who run Spot the Money: mark this browser's visits as internal so they are left out of the site's analytics." section="Internal" noindex={true} ads={false}>
+  <h1>Internal traffic</h1>
+  <p class="lede">This page is for the people who run Spot the Money. It marks this browser's visits as our own, so Google Analytics can leave them out of the counts of readers.</p>
+
+  <div class="internal-box" data-internal-root>
+    <p data-internal-state aria-live="polite"><strong>Checking this browser…</strong></p>
+    <p>
+      <button type="button" class="btn" data-internal-set>Mark this browser as internal</button>
+      <button type="button" class="btn" data-internal-clear>Stop marking this browser</button>
+    </p>
+    <noscript><p>This page needs JavaScript to set or clear the mark.</p></noscript>
+  </div>
+
+  <h2 id="how">How it works</h2>
+  <p>The first button sets a cookie named <code>{INTERNAL_COOKIE}</code> on this site, in this browser only, for {days} days. While it is set, every Google Analytics hit from this browser carries <code>traffic_type=internal</code>, and a filter in Google Analytics removes those hits from the reports. Nothing else on the site changes. Open this page once in each browser on each device you use, including phones. Clearing the site's cookies, or using a private window, removes the mark.</p>
+</BaseLayout>
+
+<style>
+  .internal-box { border: 1px solid var(--line, #ddd); border-radius: 8px; padding: var(--s-4, 16px); margin: var(--s-4, 16px) 0; }
+  .internal-box button { margin: 0 var(--s-2, 8px) var(--s-2, 8px) 0; }
+</style>
+
+<script>
+  import { isInternal, internalCookie } from "../lib/internal";
+  const root = document.querySelector<HTMLElement>("[data-internal-root]");
+  const state = root?.querySelector<HTMLElement>("[data-internal-state]");
+  const render = (): void => {
+    const on = isInternal(document.cookie);
+    if (root) root.dataset.internal = on ? "on" : "off";
+    if (state) state.innerHTML = on
+      ? "<strong>This browser is marked as internal.</strong> Its Google Analytics hits carry traffic_type=internal."
+      : "<strong>This browser is not marked.</strong> Its visits are counted like a reader's.";
+  };
+  const write = (on: boolean): void => {
+    document.cookie = internalCookie(on, location.protocol === "https:");
+    // The mark applies from the next page view: GA was configured when this page loaded.
+    render();
+  };
+  root?.querySelector("[data-internal-set]")?.addEventListener("click", () => write(true));
+  root?.querySelector("[data-internal-clear]")?.addEventListener("click", () => write(false));
+  render();
+</script>

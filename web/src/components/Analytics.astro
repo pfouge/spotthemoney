@@ -30,6 +30,9 @@
 //    overrides it, and an empty value turns GA off.
 //    content_group (2026-11-29): the page's type from lib/pagetype.ts, so GA4 reports landings per
 //    dataset. BaseLayout passes it.
+//    traffic_type=internal (2026-11-29): set on every hit while the stm_internal cookie is set
+//    (/internal/, lib/internal.ts); a GA4 data filter leaves those hits out.
+import { INTERNAL_COOKIE } from "../lib/internal";
 interface Props { contentGroup?: string }
 const contentGroup = Astro.props.contentGroup ?? "other";
 const cfToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN;
@@ -39,7 +42,7 @@ const gaId: string = (import.meta.env.PUBLIC_GA_MEASUREMENT_ID ?? GA_MEASUREMENT
 const CONSENT_REGIONS = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "CH"];
 ---
 {gaId && (
-  <script is:inline define:vars={{ gaId, regions: CONSENT_REGIONS, contentGroup }}>
+  <script is:inline define:vars={{ gaId, regions: CONSENT_REGIONS, contentGroup, internalCookie: INTERNAL_COOKIE }}>
     window.dataLayer = window.dataLayer || [];
     window.gtag = function () { window.dataLayer.push(arguments); };
     var deny = { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied" };
@@ -48,7 +51,11 @@ const CONSENT_REGIONS = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "
     var rest = gpc ? "denied" : "granted";
     gtag("consent", "default", { ad_storage: rest, ad_user_data: rest, ad_personalization: rest, analytics_storage: rest });
     gtag("js", new Date());
-    gtag("config", gaId, { allow_google_signals: false, allow_ad_personalization_signals: false, cookie_expires: 34128000, content_group: contentGroup }); // 395 days ≈ 13 months, as /privacy/ states
+    var internal = false; try { internal = document.cookie.split(";").some(function (c) { return c.trim() === internalCookie + "=1"; }); } catch (e) {}
+    if (internal) gtag("set", { traffic_type: "internal" });
+    var config = { allow_google_signals: false, allow_ad_personalization_signals: false, cookie_expires: 34128000, content_group: contentGroup }; // 395 days ≈ 13 months, as /privacy/ states
+    if (internal) config.traffic_type = "internal";
+    gtag("config", gaId, config);
   </script>
   <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}></script>
 )}

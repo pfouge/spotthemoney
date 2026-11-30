@@ -67,6 +67,7 @@ const FILES: Record<string, [string, PageType]> = {
   "watchlist/index.astro": ["/watchlist/", "other"],
   "watchlist/shared/index.astro": ["/watchlist/shared/", "other"],
   "404.astro": ["/404", "other"],
+  "internal.astro": ["/internal/", "other"],
   // not a page readers land on: embeds load no analytics, od-parity answers only with a test switch
   "embed/congress/[slug].astro": ["/embed/congress/nancy-pelosi/", "other"],
   "embed/stocks/[ticker].astro": ["/embed/stocks/nvda/", "other"],
@@ -74,8 +75,8 @@ const FILES: Record<string, [string, PageType]> = {
 };
 // Pages the Worker builds on request (OdPageView passes onDemand).
 const ON_DEMAND = new Set(["insiders/[...rest].astro", "stocks/[...rest].astro", "companies/[...rest].astro"]);
-// Page files added by later items of the same change, if present.
-const OPTIONAL: Record<string, [string, PageType]> = { "internal.astro": ["/internal/", "other"] };
+// Page files that may come and go (none today).
+const OPTIONAL: Record<string, [string, PageType]> = {};
 
 test("every page file maps to its type", () => {
   for (const [file, [path, want]] of Object.entries({ ...FILES, ...OPTIONAL })) {
