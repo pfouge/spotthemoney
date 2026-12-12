@@ -16,9 +16,19 @@
 // Exit code 1 when anything is STALE or FAILING (ingest.yml runs this last, so GitHub emails
 // the failure). Writes the same table to $GITHUB_STEP_SUMMARY when set. `--json` prints JSON.
 //
-// Allowances are in days and deliberately loose enough for weekends and federal holidays.
+// Allowances are in days and deliberately loose enough for weekends and federal holidays, except
+// `dataBusinessDays` (2026-12-12): the age of the newest record in business days (weekdays that
+// are not federal holidays or EDGAR closures). Used for the three EDGAR-index sources, which file
+// every business day: older than 2 business days is STALE whatever the other insider feeds show.
+//
+// Alerts (2026-12-12): with --issues (ingest.yml's freshness job) every STALE or FAILING source
+// gets its own open GitHub issue ("Data source stale: <label>"), updated while it lasts and
+// closed when the source is OK again (scripts/lib/source-alerts.mjs). A red run alone was not
+// enough: the run was already red for another source when the Form 4 feed froze.
 import postgres from "postgres";
 import { classify, FAILS } from "./lib/freshness-rule.mjs";
+import { businessDaysAfter } from "./lib/sec-calendar.mjs";
+import { syncSourceIssues } from "./lib/source-alerts.mjs";
 import { appendFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +37,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (existsSync(join(root, ".env"))) process.loadEnvFile(join(root, ".env"));
 if (!process.env.DATABASE_URL) { console.error("DATABASE_URL not set"); process.exit(1); }
 const asJson = process.argv.includes("--json");
+const withIssues = process.argv.includes("--issues");
 
 // code: ingest_runs source code · runDays: max age of the last successful run ·
 // newest: SQL returning the newest record date (or null) · dataDays: max age of that date.
@@ -46,21 +57,23 @@ const CHECKS = [
     newest: `select max(filed_at)::date from filings where source = 'sec_form4' and scope = 'tracked'` },
   // Market-wide Form 4 from the EDGAR daily index (kept off the site). A partial run counts as
   // alive: the rule treats success and partial alike.
-  { code: "sec_form4_index", label: "SEC Form 4, market-wide (daily index)", runDays: 2, dataDays: 6,
+  // Newest filing date stored by sec_form4_index: only that source writes scope 'market' now
+  // (the bulk loader stopped at 2026-09-30); tracked-company rows are also written by sec_form4.
+  { code: "sec_form4_index", label: "SEC Form 4, market-wide (EDGAR index)", runDays: 2, dataBusinessDays: 2,
     newest: `select max(filed_at)::date from filings where source = 'sec_form4' and scope = 'market'` },
   // Form 144 notices of proposed sales (table form144_notices). The first catch-up from
   // 2025-10-01 reached today on 2026-11-20, so the newest filing date is checked from then on.
   // The "Planned sales" sections on stock and company pages hide themselves when the newest
   // notice on file is more than 10 days before a build (CAUGHT_UP_DAYS in
   // web/src/lib/coverage-stored.ts), so a stalled job must show here, at 6 days, before that.
-  { code: "sec_form144", label: "SEC Form 144 notices (daily index)", runDays: 2, dataDays: 6,
+  { code: "sec_form144", label: "SEC Form 144 notices (EDGAR index)", runDays: 2, dataBusinessDays: 2,
     newest: `select max(filed_at)::date from form144_notices` },
   // Schedules 13D and 13G (table schedule13_filings). The first catch-up from 2025-10-01 reached
   // today on 2026-11-20, so the newest filing date is checked from then on. It matters more than
   // for most sources: the "Large holders" sections on stock and company pages hide themselves when
   // the newest statement on file is more than 10 days before a build (CAUGHT_UP_DAYS in
   // web/src/lib/coverage-stored.ts), so a stalled job must show here, at 6 days, before that.
-  { code: "sec_schedule13", label: "SEC Schedules 13D and 13G (daily index)", runDays: 2, dataDays: 6,
+  { code: "sec_schedule13", label: "SEC Schedules 13D and 13G (EDGAR index)", runDays: 2, dataBusinessDays: 2,
     newest: `select max(filed_at)::date from schedule13_filings` },
   // Industry codes from the SEC's submissions data (table company_sic). No data date: a company's
   // code rarely changes; the run itself is what must stay alive.
@@ -115,6 +128,9 @@ const CHECKS = [
 
 const sql = postgres(process.env.DATABASE_URL, { max: 1 });
 const days = (d) => (d == null ? null : Math.floor((Date.now() - new Date(d).getTime()) / 86400000));
+// Business days are counted to today's date in New York, EDGAR's filing day.
+const easternToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const businessDays = (d) => (d == null ? null : businessDaysAfter(new Date(d).toISOString().slice(0, 10), easternToday));
 const hours = (d) => (d == null ? null : (Date.now() - new Date(d).getTime()) / 3600000);
 const rows = [];
 const warnings = [];
@@ -140,9 +156,13 @@ try {
     let newest = null;
     if (c.newest) { const [n] = await sql.unsafe(c.newest); newest = n ? Object.values(n)[0] : null; }
     const newestStr = newest ? new Date(newest).toISOString().slice(0, 10) : "—";
-    const dataAge = days(newest);
+    const byBusinessDays = c.dataBusinessDays != null;
+    const dataAge = byBusinessDays ? businessDays(newest) : days(newest);
 
-    const { state, why } = classify({ run, okAgeHours, runDays: c.runDays, hasNewest: !!c.newest, dataAgeDays: dataAge, dataDays: c.dataDays, newestStr });
+    const { state, why } = classify({
+      run, okAgeHours, runDays: c.runDays, hasNewest: !!c.newest, dataAgeDays: dataAge,
+      dataDays: byBusinessDays ? c.dataBusinessDays : c.dataDays, dataUnit: byBusinessDays ? "business days" : "days", newestStr,
+    });
     if (FAILS.has(state)) bad++;
     if (state === "WARN") warnings.push(`${c.label}: ${why}`);
 
@@ -194,6 +214,17 @@ try {
     console.log(md);
     if (process.env.GITHUB_ACTIONS) for (const w of warnings) console.log(`::warning title=Source warning::${w}`);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n");
+  }
+  // One GitHub issue per STALE / FAILING source (see the header). Never fails the check itself.
+  if (withIssues) {
+    const token = process.env.GITHUB_TOKEN;
+    const repo = process.env.GITHUB_REPOSITORY;
+    if (!token || !repo) console.log("::warning title=Source alerts::GITHUB_TOKEN or GITHUB_REPOSITORY not set; no alert issues");
+    else {
+      const runUrl = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}` : null;
+      try { await syncSourceIssues({ rows, token, repo, runUrl }); }
+      catch (err) { console.log(`::warning title=Source alerts::${err instanceof Error ? err.message : String(err)}`); }
+    }
   }
 } finally {
   await sql.end();

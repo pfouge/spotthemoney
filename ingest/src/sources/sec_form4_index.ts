@@ -21,26 +21,46 @@
 //     is_active = false, the filing has scope 'market', nothing is archived. The site's
 //     site_* views hide all of it until promote_market_scope() finds an active security.
 //
-// RESUME. ingest_runs.stats.through holds the newest index day fully processed (stored,
-// already stored, or quarantined). The next run starts at the 2 newest days at or before it
-// (stored accessions are skipped, so this is cheap) and then every later day.
+// WHICH INDEX (2026-12-12, ingest/src/lib/edgar-days.ts). Every weekday from the resume point to
+// today is looked at, not only the days the daily listing names. A day with a readable daily
+// file is read from it; otherwise from the quarterly full index (fetched once per run, streamed).
+// A day in neither is a holiday (scripts/lib/sec-calendar.mjs), "pending" for 3 business days
+// (nothing stored, not an error), then an error: the run ends "failed", and the submissions API
+// of every tracked company is read once (in 20 hours) for those days. stats.day_sources and
+// stats.index_used record which index each day came from; stats.per_day counts accessions
+// listed / already stored / stored / quarantined, plus Form 4 and 4/A lines in the full index.
+// Days taken from the full index are re-read for 5 business days (late lines are added once).
+//
+// RESUME. ingest_runs.stats.through holds the newest day such that every weekday up to it is
+// complete (daily, full or holiday). The next run starts at the 2 newest weekdays at or before it.
 //
 // STOPPING. SEC_INDEX_MAX_MINUTES (default 40) ends the run in the middle of a day: that day
 // is NOT marked processed, status is "partial" (the workflow chains on that word). Five request
 // failures in a row (SEC_INDEX_MAX_CONSECUTIVE_FAILURES) end the run as "failed" with stats.
 // SEC_INDEX_RETRIES (default 3, the http client's own default) is for tests only.
 //
+// SEC_INDEX_FULL_FROM=YYYY-MM-DD reads every weekday from that date to yesterday from the full
+// index even where a daily file exists (catch-up and completeness checks; stored accessions are
+// skipped). SEC_INDEX_TODAY and SEC_DATA_BASE are for tests only.
+//
 // Env: SEC_EDGAR_BASE (tests only, shared with sec_form4), SEC_INDEX_SINCE, SEC_INDEX_MAX_MINUTES,
 // SEC_INDEX_MAX_CONSECUTIVE_FAILURES, SEC_INDEX_RETRIES.
 
-import { fetchJson, fetchText } from "../lib/http.js";
+import { fetchJson, fetchResponse, fetchText } from "../lib/http.js";
 import { createRunContext } from "../lib/run.js";
 import { getDb, closeDb } from "../lib/db.js";
 import type { IngestRunResult } from "@stm/shared";
 import { SEC_BASE, sec, parseForm4Xml, storeForm4Filing, outageCounter, type ParsedForm4 } from "./sec_form4.js";
 import { padCik } from "./sec_form4_bulk.js";
+import {
+  DayLog, EdgarIndexDays, Through, easternToday, missingDaysError, planDays, recentFullDays,
+  type DayResult, type IndexLine,
+} from "../lib/edgar-days.js";
+import { weekdaysBetween } from "../../../scripts/lib/sec-calendar.mjs";
 
 const SOURCE = "sec_form4_index";
+// SEC_DATA_BASE is for tests against a local fake only; never set it in a workflow.
+const SEC_DATA_BASE = (process.env.SEC_DATA_BASE ?? "https://data.sec.gov").replace(/\/$/, "");
 export const DEFAULT_SINCE = "2026-10-01";
 /** How many of the newest processed days are read again on every run. */
 export const REREAD_DAYS = 2;
@@ -177,12 +197,41 @@ function isNotFound(err: unknown): boolean {
 }
 
 // ──────────────────────────────────────────────────────────────────────────
+// Submissions-API backup (last resort, after the grace period)
+// ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * Form 4 filings in a company's submissions JSON (data.sec.gov/submissions/CIK##########.json)
+ * whose filingDate is one of `days`, as index lines. Only `filings.recent` is read: the backup
+ * covers days at most a few weeks old, which `recent` (the newest 1,000 filings) always holds
+ * except for the very largest filers.
+ */
+export function form4FromSubmissions(json: unknown, days: Set<string>): IndexLine[] {
+  const recent = (json as { cik?: unknown; name?: unknown; filings?: { recent?: Record<string, unknown> } } | null)?.filings?.recent;
+  if (!recent) return [];
+  const forms = Array.isArray(recent["form"]) ? (recent["form"] as unknown[]) : [];
+  const dates = Array.isArray(recent["filingDate"]) ? (recent["filingDate"] as unknown[]) : [];
+  const accs = Array.isArray(recent["accessionNumber"]) ? (recent["accessionNumber"] as unknown[]) : [];
+  const cikRaw = String((json as { cik?: unknown }).cik ?? "").replace(/\D/g, "").replace(/^0+/, "") || "0";
+  const company = String((json as { name?: unknown }).name ?? "");
+  const out: IndexLine[] = [];
+  for (let i = 0; i < forms.length; i++) {
+    if (String(forms[i]) !== "4") continue;
+    const d = String(dates[i] ?? "");
+    if (!days.has(d)) continue;
+    const acc = String(accs[i] ?? "");
+    if (!/^\d{10}-\d{2}-\d{6}$/.test(acc)) continue;
+    out.push({ cik: cikRaw, company, form: "4", filedAt: d, file: `edgar/data/${cikRaw}/${acc}.txt`, accession: acc });
+  }
+  return out;
+}
+
+// ──────────────────────────────────────────────────────────────────────────
 // The job
 // ──────────────────────────────────────────────────────────────────────────
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+const isForm4 = (f: string) => f === "4";
+const isForm4OrAmendment = (f: string) => f === "4" || f === "4/A";
 
 export async function ingestSecForm4Index(): Promise<IngestRunResult> {
   const sql = getDb();
@@ -190,6 +239,11 @@ export async function ingestSecForm4Index(): Promise<IngestRunResult> {
   const startedAt = Date.now();
 
   const since = process.env.SEC_INDEX_SINCE ?? DEFAULT_SINCE;
+  // SEC_INDEX_TODAY is for tests only; runs use the Eastern date, EDGAR's filing day.
+  const today = process.env.SEC_INDEX_TODAY ?? easternToday();
+  // Days from SEC_INDEX_FULL_FROM on are read from the full index even when a daily file exists
+  // (a catch-up or completeness check: stored accessions are skipped, missing ones are fetched).
+  const fullFrom = /^\d{4}-\d{2}-\d{2}$/.test(process.env.SEC_INDEX_FULL_FROM ?? "") ? process.env.SEC_INDEX_FULL_FROM! : null;
   const budgetMin = Number(process.env.SEC_INDEX_MAX_MINUTES ?? 40);
   const budgetMs = Number.isFinite(budgetMin) && budgetMin > 0 ? budgetMin * 60_000 : null;
   const overBudget = () => budgetMs != null && Date.now() - startedAt > budgetMs;
@@ -203,21 +257,43 @@ export async function ingestSecForm4Index(): Promise<IngestRunResult> {
     days_listed: 0, days_processed: 0, filings_listed: 0, filings_skipped_existing: 0, filings_inserted: 0,
     filings_market: 0, filings_tracked: 0, rows_written: 0, companies_created: 0, people_created: 0,
     securities_created: 0, no_xml: 0, requests: 0, documents_archived: 0, future_dates_nulled: 0,
+    recheck_added: 0, crosscheck_added: 0, backup_companies: 0, backup_listed: 0, backup_inserted: 0,
   };
-  let through: string | null = null;
+  const log = new DayLog();
+  /** Per day: accessions listed, already stored, newly stored, quarantined; Form 4 and 4/A lines in the full index. */
+  const perDay: Record<string, {
+    listed: number; had: number; inserted: number; quarantined: number; full_4?: number; full_4a?: number; full_listed?: number; crosscheck_added?: number;
+  }> = {};
+  let thr = new Through(null);
   let stoppedOnBudget = false;
   let fatal: string | null = null;
   let lastFailure = "";
+  let recheck: string[] = [];
+  let backupDays: string[] = [];
+  let idx: EdgarIndexDays | null = null;
   const sync = () => {
     Object.assign(ctx.extra, c);
-    ctx.extra["through"] = through;
+    Object.assign(ctx.extra, log.stats());
+    ctx.extra["per_day"] = perDay;
+    ctx.extra["recheck_days"] = recheck;
+    ctx.extra["backup_days"] = backupDays;
+    if (idx) ctx.extra["index_fetch"] = idx.stats;
+    ctx.extra["through"] = thr.value;
     ctx.extra["since"] = since;
+    ctx.extra["today"] = today;
+    ctx.extra["full_from"] = fullFrom;
     ctx.extra["stopped_on_budget"] = stoppedOnBudget;
     ctx.extra["minutes"] = Math.round((Date.now() - startedAt) / 6000) / 10;
   };
 
   const get = async (url: string): Promise<string> => { c.requests++; return fetchText(url, reqOpts()); };
   const getJson = async <T>(url: string): Promise<T> => { c.requests++; return fetchJson<T>(url, reqOpts()); };
+  const getStream = async (url: string): Promise<AsyncIterable<Uint8Array>> => {
+    c.requests++;
+    const res = await fetchResponse(url, reqOpts());
+    if (!res.body) throw new Error(`HTTP ${res.status} from ${url}: empty body`);
+    return res.body as unknown as AsyncIterable<Uint8Array>;
+  };
 
   // Resume point: newest day fully processed by an earlier run that got anywhere.
   const [prev] = await sql<{ through: string | null }[]>`
@@ -227,62 +303,39 @@ export async function ingestSecForm4Index(): Promise<IngestRunResult> {
      order by r.id desc limit 1
   `;
   const prevThrough = prev?.through && /^\d{4}-\d{2}-\d{2}$/.test(prev.through) ? prev.through : null;
-  through = prevThrough;
+  thr = new Through(prevThrough);
 
-  // The day files that exist, quarter by quarter.
-  const today = todayIso();
-  const allDays: string[] = [];
-  for (const q of quarterFolders(listingStart(prevThrough, since), today)) {
-    try {
-      const listing = await getJson<unknown>(`${SEC_BASE}${quarterListingPath(q)}/index.json`);
-      allDays.push(...masterDaysFromListing(listing));
-      outage.ok();
-    } catch (err) {
-      if (isNotFound(err)) continue; // a quarter folder that does not exist yet
-      outage.fail();
-      lastFailure = err instanceof Error ? err.message : String(err);
-      fatal = `could not list ${quarterListingPath(q)}: ${lastFailure.slice(0, 160)}`;
-      break;
-    }
-  }
-  const days = fatal ? [] : daysToProcess(allDays, prevThrough, since);
+  recheck = await recentFullDays(sql as never, SOURCE, today);
+  if (fullFrom) recheck = [...new Set([...recheck, ...weekdaysBetween(fullFrom, addDays(today, -1))])].sort();
+  const days = planDays({ prevThrough, since, today, recheck });
   c.days_listed = days.length;
+  const forceFull = (d: string) => fullFrom != null && d >= fullFrom;
 
-  const quarterOf = (iso: string): QuarterFolder => quarterFolders(iso, iso)[0]!;
+  idx = new EdgarIndexDays({ base: SEC_BASE, getText: get, getJson, getStream, keepForm: isForm4, countForm: isForm4OrAmendment, today });
+  try {
+    if (days.length > 0) await idx.listDaily(days[0]!);
+    outage.ok();
+  } catch (err) {
+    outage.fail();
+    lastFailure = err instanceof Error ? err.message : String(err);
+    fatal = `could not read the daily index listing: ${lastFailure.slice(0, 160)}`;
+  }
+  if (fullFrom) for (const d of [...idx.listed]) if (forceFull(d)) idx.listed.delete(d);
 
-  for (const day of days) {
-    if (fatal || outage.tripped) break;
-    if (overBudget()) { stoppedOnBudget = true; break; }
-
-    const q = quarterOf(day);
-    let rows: IndexRow[];
-    try {
-      const text = await get(`${SEC_BASE}${quarterListingPath(q)}/master.${day.replace(/-/g, "")}.idx`);
-      rows = parseMasterIndex(text);
-      // No outage.ok() here: a day file that reads fine says nothing about the submissions
-      // behind it, and resetting would hide five failed submissions spread over several days.
-    } catch (err) {
-      outage.fail();
-      lastFailure = err instanceof Error ? err.message : String(err);
-      fatal = `could not read the master index for ${day}: ${lastFailure.slice(0, 160)}`;
-      break;
-    }
-    c.filings_listed += rows.length;
-
-    const accessions = rows.map((r) => r.accession);
+  /** Store the filings of one list of index lines. False when the run must stop mid-list. */
+  const storeRows = async (rows: IndexLine[], tally: (k: "had" | "inserted" | "quarantined", day: string) => void): Promise<boolean> => {
     const existing = new Set<string>();
-    if (accessions.length > 0) {
-      const have = await sql`select external_id from filings where source = 'sec_form4' and external_id = any(${accessions})`;
+    if (rows.length > 0) {
+      const have = await sql`select external_id from filings where source = 'sec_form4' and external_id = any(${rows.map((r) => r.accession)})`;
       for (const r of have) existing.add(String(r.external_id));
     }
-
-    let dayDone = true;
     for (const row of rows) {
-      if (existing.has(row.accession)) { c.filings_skipped_existing++; continue; }
-      if (overBudget()) { stoppedOnBudget = true; dayDone = false; break; }
-      if (outage.tripped) { dayDone = false; break; }
+      if (existing.has(row.accession)) { c.filings_skipped_existing++; tally("had", row.filedAt); continue; }
+      if (overBudget()) { stoppedOnBudget = true; return false; }
+      if (outage.tripped) return false;
       if (!ctx.markSeen(row.accession)) continue;
       ctx.rowsSeen++;
+      const quarantine = (reason: string) => { ctx.quarantine(row.accession, reason); tally("quarantined", row.filedAt); };
 
       let submission: string;
       try {
@@ -291,26 +344,22 @@ export async function ingestSecForm4Index(): Promise<IngestRunResult> {
       } catch (err) {
         lastFailure = err instanceof Error ? err.message : String(err);
         if (!isNotFound(err)) outage.fail();
-        ctx.quarantine(row.accession, `submission not fetched: ${lastFailure.slice(0, 200)}`);
+        quarantine(`submission not fetched: ${lastFailure.slice(0, 200)}`);
         sync();
         continue;
       }
 
       const xml = extractOwnershipXml(submission);
-      if (!xml) {
-        c.no_xml++;
-        ctx.quarantine(row.accession, "submission has no ownership XML");
-        continue;
-      }
+      if (!xml) { c.no_xml++; quarantine("submission has no ownership XML"); continue; }
       let parsed: ParsedForm4;
       try {
         parsed = parseForm4Xml(xml);
       } catch (err) {
-        ctx.quarantine(row.accession, `unparseable Form 4 XML: ${err instanceof Error ? err.message : String(err)}`);
+        quarantine(`unparseable Form 4 XML: ${err instanceof Error ? err.message : String(err)}`);
         continue;
       }
-      if (!parsed.issuerCik && !parsed.issuerName) { ctx.quarantine(row.accession, "parsed XML missing issuer identity"); continue; }
-      if (!parsed.rptOwnerName) { ctx.quarantine(row.accession, "parsed XML missing reporting owner name"); continue; }
+      if (!parsed.issuerCik && !parsed.issuerName) { quarantine("parsed XML missing issuer identity"); continue; }
+      if (!parsed.rptOwnerName) { quarantine("parsed XML missing reporting owner name"); continue; }
 
       try {
         const issuerCik = parsed.issuerCik ? padCik(parsed.issuerCik) : null;
@@ -331,9 +380,10 @@ export async function ingestSecForm4Index(): Promise<IngestRunResult> {
             warn: (m) => ctx.warn(m),
           }),
         );
-        if (!stored.ok) { ctx.quarantine(row.accession, stored.reason); continue; }
-        if (!stored.inserted) { c.filings_skipped_existing++; continue; }
+        if (!stored.ok) { quarantine(stored.reason); continue; }
+        if (!stored.inserted) { c.filings_skipped_existing++; tally("had", row.filedAt); continue; }
         c.filings_inserted++;
+        tally("inserted", row.filedAt);
         if (stored.scope === "market") c.filings_market++; else c.filings_tracked++;
         c.rows_written += stored.transactions;
         ctx.rowsChanged += stored.transactions;
@@ -344,15 +394,108 @@ export async function ingestSecForm4Index(): Promise<IngestRunResult> {
         c.future_dates_nulled += stored.futureDatesNulled;
       } catch (err) {
         // A database error on one filing is that filing's problem, not the SEC's.
-        ctx.quarantine(row.accession, `write failed: ${err instanceof Error ? err.message : String(err)}`);
+        quarantine(`write failed: ${err instanceof Error ? err.message : String(err)}`);
       }
       sync();
     }
+    return true;
+  };
 
-    if (!dayDone || stoppedOnBudget || outage.tripped) break;
+  const recheckSet = new Set(recheck);
+  const dayTally = (k: "had" | "inserted" | "quarantined", day: string) => {
+    const p = (perDay[day] ??= { listed: 0, had: 0, inserted: 0, quarantined: 0 });
+    p[k]++;
+  };
+
+  for (const day of fatal ? [] : days) {
+    if (fatal || outage.tripped) break;
+    if (overBudget()) { stoppedOnBudget = true; break; }
+
+    let res: DayResult;
+    try {
+      res = await idx.resolve(day);
+    } catch (err) {
+      outage.fail();
+      lastFailure = err instanceof Error ? err.message : String(err);
+      fatal = `could not read the EDGAR index for ${day}: ${lastFailure.slice(0, 160)}`;
+      break;
+    }
+    log.record(day, res.kind);
+    if (res.kind === "pending" || res.kind === "error") { thr.notDone(day); sync(); continue; }
+    if (res.kind === "holiday") { thr.done(day); c.days_processed++; sync(); continue; }
+
+    const p = (perDay[day] ??= { listed: 0, had: 0, inserted: 0, quarantined: 0 });
+    p.listed = res.lines.length;
+    if (res.kind === "full") {
+      const counts = await idx.fullCounts(day);
+      p.full_4 = counts?.["4"] ?? 0;
+      p.full_4a = counts?.["4/A"] ?? 0;
+    }
+    c.filings_listed += res.lines.length;
+    const before = c.filings_inserted;
+    const finished = await storeRows(res.lines, dayTally);
+    if (res.kind === "full" && recheckSet.has(day) && !forceFull(day)) c.recheck_added += c.filings_inserted - before;
+    if (!finished || stoppedOnBudget || outage.tripped) { thr.notDone(day); break; }
+    thr.done(day);
     c.days_processed++;
-    if (!through || day > through) through = day;
     sync();
+  }
+
+  // Cross-check: a day read from its daily file this run, in a quarter whose full index this run
+  // fetched anyway, is compared with the full index; accessions the daily file lacked are stored
+  // (completeness check of the days around a switch from one index to the other).
+  if (!fatal && !outage.tripped && !stoppedOnBudget) {
+    for (const day of days) {
+      if (log.kinds[day] !== "daily") continue;
+      const full = await idx.loadedFull(day);
+      if (!full) continue;
+      const p = (perDay[day] ??= { listed: 0, had: 0, inserted: 0, quarantined: 0 });
+      const lines = full.byDay.get(day) ?? [];
+      p.full_listed = lines.length;
+      p.full_4 = full.counts.get(day)?.["4"] ?? 0;
+      p.full_4a = full.counts.get(day)?.["4/A"] ?? 0;
+      const before = c.filings_inserted;
+      const finished = await storeRows(lines, (k, d) => { if (k !== "had") dayTally(k, d); });
+      p.crosscheck_added = c.filings_inserted - before;
+      c.crosscheck_added += p.crosscheck_added;
+      sync();
+      if (!finished) break;
+    }
+  }
+
+  // Last resort: a weekday in neither index after the grace period. Read the submissions API of
+  // every tracked company once for those days (skipped when a run in the last 20 hours did it).
+  const errorDays = log.errorDays;
+  if (errorDays.length > 0 && !fatal && !outage.tripped && !stoppedOnBudget) {
+    const done = new Set<string>();
+    for (const r of await sql`
+      select r.stats->'backup_days' as d from ingest_runs r join sources s on s.id = r.source_id
+       where s.code = ${SOURCE} and r.started_at > now() - interval '20 hours' and jsonb_typeof(r.stats->'backup_days') = 'array'`) {
+      for (const d of (r.d as unknown[])) if (typeof d === "string") done.add(d);
+    }
+    const want = new Set(errorDays.filter((d) => !done.has(d)));
+    if (want.size > 0) {
+      backupDays = [...want].sort();
+      const ciks = (await sql`select cik from companies where tracked and cik is not null order by cik`).map((r) => String(r.cik));
+      const lines = new Map<string, IndexLine>();
+      for (const cik of ciks) {
+        if (outage.tripped || overBudget()) break;
+        try {
+          const json = await getJson<unknown>(`${SEC_DATA_BASE}/submissions/CIK${padCik(cik)}.json`);
+          outage.ok();
+          c.backup_companies++;
+          for (const l of form4FromSubmissions(json, want)) if (!lines.has(l.accession)) lines.set(l.accession, l);
+        } catch (err) {
+          lastFailure = err instanceof Error ? err.message : String(err);
+          if (!isNotFound(err)) outage.fail();
+        }
+      }
+      c.backup_listed = lines.size;
+      const before = c.filings_inserted;
+      await storeRows([...lines.values()], dayTally);
+      c.backup_inserted = c.filings_inserted - before;
+      for (const d of backupDays) log.record(d, "error");
+    }
   }
 
   const stoppedOnOutage = outage.tripped || fatal != null;
@@ -366,15 +509,21 @@ export async function ingestSecForm4Index(): Promise<IngestRunResult> {
   sync();
   ctx.extra["stopped_on_outage"] = stoppedOnOutage;
 
-  const status: IngestRunResult["status"] = stoppedOnOutage ? "failed" : stoppedOnBudget ? "partial" : "success";
+  const status: IngestRunResult["status"] =
+    stoppedOnOutage || errorDays.length > 0 ? "failed" : stoppedOnBudget ? "partial" : "success";
+  const error = stoppedOnOutage
+    ? fatal ?? `SEC EDGAR is not answering: ${outage.count} requests in a row failed after retries (last: ${lastFailure.slice(0, 160)}); stopped after ${c.days_processed} of ${c.days_listed} days`
+    : errorDays.length > 0
+      ? missingDaysError(errorDays, backupDays.length
+        ? `Submissions API backup: ${c.backup_inserted} Form 4 filings stored for ${c.backup_companies} tracked companies.`
+        : "The submissions API backup already ran for these days in the last 20 hours.")
+      : null;
   return {
     source: SOURCE,
     rowsSeen: ctx.rowsSeen,
     rowsChanged: ctx.rowsChanged,
     status,
-    ...(stoppedOnOutage
-      ? { error: fatal ?? `SEC EDGAR is not answering: ${outage.count} requests in a row failed after retries (last: ${lastFailure.slice(0, 160)}); stopped after ${c.days_processed} of ${c.days_listed} days` }
-      : {}),
+    ...(error ? { error } : {}),
     stats: ctx.stats(),
   };
 }

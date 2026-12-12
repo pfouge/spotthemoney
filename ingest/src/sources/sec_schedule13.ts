@@ -10,6 +10,9 @@
 // WHAT IT READS (the walk of sec_form144.ts, with other form types)
 //   <base>/Archives/edgar/daily-index/<year>/QTR<n>/index.json        the day files that exist
 //   <base>/Archives/edgar/daily-index/<year>/QTR<n>/master.YYYYMMDD.idx
+//   or, for a weekday with no readable daily file, the quarterly full index
+//   <base>/Archives/edgar/full-index/<year>/QTR<n>/master.idx (2026-12-12, ingest/src/lib/edgar-days.ts:
+//       holidays, "pending" days, an error after 3 business days, a 5-business-day recheck)
 //       form type exactly SCHEDULE 13D, SCHEDULE 13D/A, SCHEDULE 13G or SCHEDULE 13G/A; one
 //       request per accession for
 //   <base>/Archives/<File Name>   the full submission text; the form's XML sits between <XML>
@@ -46,7 +49,11 @@
 // Env: SEC_EDGAR_BASE (tests only, shared with sec_form4), SEC_13DG_SINCE (default the Form 4
 // floor), SEC_13DG_MAX_MINUTES, SEC_13DG_MAX_CONSECUTIVE_FAILURES, SEC_13DG_RETRIES (tests).
 
-import { fetchJson, fetchText } from "../lib/http.js";
+import { fetchJson, fetchResponse, fetchText } from "../lib/http.js";
+import {
+  DayLog, EdgarIndexDays, Through, easternToday, missingDaysError, parseIndexText, planDays, recentFullDays,
+  type DayResult, type IndexLine,
+} from "../lib/edgar-days.js";
 import { createRunContext } from "../lib/run.js";
 import { getDb, closeDb } from "../lib/db.js";
 import { scrubDeep } from "../lib/sanitize.js";
@@ -54,8 +61,7 @@ import { FORM4_FLOOR, type IngestRunResult } from "@stm/shared";
 import { SEC_BASE, sec, outageCounter } from "./sec_form4.js";
 import { padCik } from "./sec_form4_bulk.js";
 import {
-  compactToIso, masterDaysFromListing, quarterFolders, quarterListingPath, daysToProcess, listingStart,
-  type QuarterFolder,
+  compactToIso,
 } from "./sec_form4_index.js";
 import { blocks, cleanText, leaf, parseFormDate, leafTags, noticeIndexUrl } from "./sec_form144.js";
 
@@ -97,25 +103,19 @@ export interface IndexRow {
   accession: string;
 }
 
-/** Rows of a master.YYYYMMDD.idx file whose form type is one of FORM_TYPES, one per accession. */
-export function parseMasterIndex13(text: string): IndexRow[] {
-  const out: IndexRow[] = [];
+/**
+ * Rows of an EDGAR index (a daily master.YYYYMMDD.idx text, or lines already read from either
+ * index) whose form type is one of FORM_TYPES, one per accession.
+ */
+export function parseMasterIndex13(input: string | IndexLine[]): IndexRow[] {
+  const keep = (f: string) => asFormType(f) != null;
+  const lines = typeof input === "string" ? parseIndexText(input, keep) : input.filter((l) => keep(l.form));
   const seen = new Set<string>();
-  for (const raw of text.split(/\r?\n/)) {
-    const cells = raw.split("|");
-    if (cells.length !== 5) continue;
-    const [cik, , formRaw, date, file] = cells.map((c) => c.trim()) as [string, string, string, string, string];
-    const form = asFormType(formRaw);
-    if (!form) continue;
-    if (!/^\d+$/.test(cik)) continue;
-    const filedAt = compactToIso(date);
-    if (!filedAt) continue;
-    const m = /([^/]+)\.txt$/.exec(file);
-    if (!m) continue;
-    const accession = m[1]!;
-    if (seen.has(accession)) continue;
-    seen.add(accession);
-    out.push({ cik, form, filedAt, file, accession });
+  const out: IndexRow[] = [];
+  for (const l of lines) {
+    if (seen.has(l.accession)) continue;
+    seen.add(l.accession);
+    out.push({ cik: l.cik, form: asFormType(l.form)!, filedAt: l.filedAt, file: l.file, accession: l.accession });
   }
   return out;
 }
@@ -353,7 +353,9 @@ export async function ingestSecSchedule13(): Promise<IngestRunResult> {
     with_shares: 0, with_percent: 0, with_several_persons: 0, with_person_cik: 0, with_rules: 0, with_purpose: 0,
   };
   let prevThrough: string | null = null;
-  let completedThrough: string | null = null;
+  let thr = new Through(null);
+  const log = new DayLog();
+  let idx: EdgarIndexDays | null = null;
   const shapeSeen: Record<Schedule, boolean> = { "13D": false, "13G": false };
   const sampleTags: Record<Schedule, string[] | null> = { "13D": null, "13G": null };
   const pending: Record<Schedule, { row: IndexRow; parsed: ParsedSchedule13 }[]> = { "13D": [], "13G": [] };
@@ -364,7 +366,7 @@ export async function ingestSecSchedule13(): Promise<IngestRunResult> {
 
   const held = () => pending["13D"].length + pending["13G"].length;
   // The resume point only moves past days whose statements are actually written.
-  const through = () => (held() === 0 ? completedThrough ?? prevThrough : prevThrough);
+  const through = () => (held() === 0 ? thr.value ?? prevThrough : prevThrough);
   const sync = () => {
     Object.assign(ctx.extra, c);
     ctx.extra["through"] = through();
@@ -376,6 +378,8 @@ export async function ingestSecSchedule13(): Promise<IngestRunResult> {
     ctx.extra["sample_tags_13g"] = sampleTags["13G"];
     ctx.extra["retry"] = retry.slice(0, RETRY_LIST_MAX);
     ctx.extra["stopped_on_budget"] = stoppedOnBudget;
+    Object.assign(ctx.extra, log.stats());
+    if (idx) ctx.extra["index_fetch"] = idx.stats;
     ctx.extra["minutes"] = Math.round((Date.now() - startedAt) / 6000) / 10;
   };
 
@@ -456,6 +460,7 @@ export async function ingestSecSchedule13(): Promise<IngestRunResult> {
      order by r.id desc limit 1
   `;
   prevThrough = prev?.through && /^\d{4}-\d{2}-\d{2}$/.test(prev.through) ? prev.through : null;
+  thr = new Through(prevThrough);
 
   // Rows of this parser version already in the table prove a schedule's shape.
   for (const r of await sql<{ schedule: string }[]>`
@@ -511,39 +516,47 @@ export async function ingestSecSchedule13(): Promise<IngestRunResult> {
     sync();
   }
 
-  const today = new Date().toISOString().slice(0, 10);
-  const allDays: string[] = [];
-  for (const q of quarterFolders(listingStart(prevThrough, since), today)) {
-    try {
-      const listing = await getJson<unknown>(`${SEC_BASE}${quarterListingPath(q)}/index.json`);
-      allDays.push(...masterDaysFromListing(listing));
-      outage.ok();
-    } catch (err) {
-      if (isNotFound(err)) continue; // a quarter folder that does not exist yet
-      outage.fail();
-      lastFailure = err instanceof Error ? err.message : String(err);
-      fatal = `could not list ${quarterListingPath(q)}: ${lastFailure.slice(0, 160)}`;
-      break;
-    }
-  }
-  const days = fatal ? [] : daysToProcess(allDays, prevThrough, since);
+  // Which index each day comes from, holidays, pending and error days: ingest/src/lib/edgar-days.ts.
+  const today = process.env.SEC_INDEX_TODAY ?? easternToday();
+  const recheck = await recentFullDays(sql as never, SOURCE, today);
+  const days = planDays({ prevThrough, since, today, recheck });
   c.days_listed = days.length;
-  const quarterOf = (iso: string): QuarterFolder => quarterFolders(iso, iso)[0]!;
+  idx = new EdgarIndexDays({
+    base: SEC_BASE, today, keepForm: (f: string) => asFormType(f) != null,
+    getText: get, getJson: (u) => getJson<unknown>(u),
+    getStream: async (u) => {
+      c.requests++;
+      const res = await fetchResponse(u, reqOpts());
+      if (!res.body) throw new Error(`HTTP ${res.status} from ${u}: empty body`);
+      return res.body as unknown as AsyncIterable<Uint8Array>;
+    },
+  });
+  try {
+    if (days.length > 0) await idx.listDaily(days[0]!);
+    outage.ok();
+  } catch (err) {
+    outage.fail();
+    lastFailure = err instanceof Error ? err.message : String(err);
+    fatal = `could not read the daily index listing: ${lastFailure.slice(0, 160)}`;
+  }
 
   for (const day of days) {
     if (fatal || outage.tripped) break;
     if (overBudget()) { stoppedOnBudget = true; break; }
 
-    let rows: IndexRow[];
+    let res: DayResult;
     try {
-      const text = await get(`${SEC_BASE}${quarterListingPath(quarterOf(day))}/master.${day.replace(/-/g, "")}.idx`);
-      rows = parseMasterIndex13(text);
+      res = await idx.resolve(day);
     } catch (err) {
       outage.fail();
       lastFailure = err instanceof Error ? err.message : String(err);
-      fatal = `could not read the master index for ${day}: ${lastFailure.slice(0, 160)}`;
+      fatal = `could not read the EDGAR index for ${day}: ${lastFailure.slice(0, 160)}`;
       break;
     }
+    log.record(day, res.kind);
+    if (res.kind === "pending" || res.kind === "error") { thr.notDone(day); sync(); continue; }
+    if (res.kind === "holiday") { thr.done(day); c.days_processed++; sync(); continue; }
+    const rows: IndexRow[] = parseMasterIndex13(res.lines);
     c.listed += rows.length;
 
     const existing = new Set<string>();
@@ -586,9 +599,9 @@ export async function ingestSecSchedule13(): Promise<IngestRunResult> {
       sync();
     }
 
-    if (!dayDone || stoppedOnBudget || outage.tripped || fatal) break;
+    if (!dayDone || stoppedOnBudget || outage.tripped || fatal) { thr.notDone(day); break; }
+    thr.done(day);
     c.days_processed++;
-    if (!completedThrough || day > completedThrough) completedThrough = day;
     sync();
   }
 
@@ -619,7 +632,10 @@ export async function ingestSecSchedule13(): Promise<IngestRunResult> {
   ctx.extra["held_unwritten"] = held();
   ctx.extra["stopped_on_outage"] = stoppedOnOutage;
 
-  const status: IngestRunResult["status"] = stoppedOnOutage ? "failed" : stoppedOnBudget ? "partial" : "success";
+  // A weekday in neither EDGAR index after the grace period (edgar-days.ts) fails the run.
+  const errorDays = log.errorDays;
+  const status: IngestRunResult["status"] =
+    stoppedOnOutage || errorDays.length > 0 ? "failed" : stoppedOnBudget ? "partial" : "success";
   return {
     source: SOURCE,
     rowsSeen: ctx.rowsSeen,
@@ -627,7 +643,7 @@ export async function ingestSecSchedule13(): Promise<IngestRunResult> {
     status,
     ...(stoppedOnOutage
       ? { error: fatal ?? `SEC EDGAR is not answering: ${outage.count} requests in a row failed after retries (last: ${lastFailure.slice(0, 160)}); stopped after ${c.days_processed} of ${c.days_listed} days` }
-      : {}),
+      : errorDays.length > 0 ? { error: missingDaysError(errorDays) } : {}),
     stats: ctx.stats(),
   };
 }
