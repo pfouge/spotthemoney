@@ -4935,3 +4935,39 @@ Peter runs "Validate fix" on both once this is live; recovery check date stays 2
   code.
 - To do after deploy: Rich Results Test on /stocks/hgty/ and /downloads/, then Search Console > Enhancements >
   Datasets > "Validate fix" on both issues.
+
+### EDGAR index fallback: the three daily-index sources no longer freeze silently (2026-12-12, interactive session) — branch `fix/edgar-full-index-fallback`
+
+- **Fault.** The SEC published no daily index files after 2026-12-04 (`daily-index/2026/QTR4/index.json`
+  listed master.20261201–1204 only; later day files answer 403, the SEC's answer for a missing file). The
+  walk of `sec_form4_index`, `sec_form144` and `sec_schedule13` read only the days `index.json` named, so
+  every run re-read 12-03 and 12-04, found nothing new and ended "success" (ingest_runs 1600–1750). The
+  quarterly full index (`full-index/YYYY/QTRn/master.idx`) was complete throughout. The freshness check's
+  6-calendar-day allowance only tripped on 12-11, and the ingest run was already red for
+  `usaspending_assistance`, so nothing new showed.
+- **One module for all three:** `ingest/src/lib/edgar-days.ts`. Every weekday from the resume point to today
+  (Eastern date) is planned, not only listed days. Per day: daily file if listed and readable; else the full
+  index (fetched at most once per run and quarter, streamed line by line, only kept forms held; strings are
+  copied out of the stream chunks because V8 slices keep their parent alive); else holiday
+  (`scripts/lib/sec-calendar.mjs`: federal holidays by rule + `EXTRA_CLOSURES`); else `pending` for 3 business
+  days (nothing stored, run not failed), then `error` (run `failed`, message names the days and says to add an
+  EDGAR closure to `EXTRA_CLOSURES` if that is what it was). Today is always pending. The resume point
+  (`Through`) moves only over complete days. Days taken from the full index are re-read for 5 business days
+  (`stats.full_days` of recent runs → `recentFullDays`), so late lines are stored once.
+- **Form 4 only:** after the grace, every tracked company's submissions JSON
+  (`data.sec.gov/submissions/CIK##########.json`, `filings.recent`) is read once per 20 hours for the error
+  days (`form4FromSubmissions`); market-only filings wait for an index. A **cross-check** compares days read
+  from a daily file with the full index whenever the run fetched it anyway, storing what the daily file lacked.
+  Stats: `index_used`, `day_sources`, `full_days`, `pending_days`, `error_days`, `holiday_days`, `per_day`
+  (listed / had / inserted / quarantined / full_4 / full_4a / full_listed / crosscheck_added), `recheck_added`,
+  `crosscheck_added`, `backup_*`, `index_fetch`. `SEC_INDEX_FULL_FROM=YYYY-MM-DD` forces full-index reads from
+  that day (manual completeness checks). Still form type exactly `4` (4/A lines are counted, not stored).
+- **Monitoring:** `freshness-check.mjs` judges the three sources by business days (`dataBusinessDays: 2`,
+  newest market-scope Form 4 / newest 144 / newest 13D-G filing date). New `--issues` (ingest.yml's freshness
+  job, `issues: write`): one GitHub issue per STALE/FAILING source, "Data source stale: <label> [<code>]",
+  updated each run, closed when OK (`scripts/lib/source-alerts.mjs`). The IIF `get_data_health` tool lives in
+  the IIF project and is not changed here; it lists failed runs, which the error state now produces.
+- **Tests (fakes only):** `npx tsx --test ingest/src/lib/edgar-days.test.ts` (15, incl. a 60 MB index: max
+  ~216k characters held, 18 MB kept), `scripts/freshness.test.ts` (5), the three sources' own tests, and
+  `DATABASE_URL=<local throwaway> node scripts/verify-edgar-fallback.mjs` (Postgres + `fake-edgar-index.mjs`:
+  full fallback, cross-check, recheck once, pending, error + submissions backup, holiday).

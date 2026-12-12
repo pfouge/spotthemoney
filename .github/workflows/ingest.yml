@@ -226,13 +226,19 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
   # Autopilot monitor: one row per source in the run summary; red run = something is stale.
+  # --issues (2026-12-12): one GitHub issue per STALE / FAILING source, closed when it recovers
+  # (scripts/lib/source-alerts.mjs), so a second problem is not hidden by a run already red.
   freshness:
     needs: [migrate, ingest, ingest-retry, deploy]
     if: always() && needs.migrate.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -243,4 +249,4 @@ jobs:
           set -o pipefail
           npm ci --no-audit --no-fund
       - name: Freshness check (every source, publish backlog, party coverage)
-        run: node scripts/freshness-check.mjs
+        run: node scripts/freshness-check.mjs --issues

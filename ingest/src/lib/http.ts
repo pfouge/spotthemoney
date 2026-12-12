@@ -122,6 +122,14 @@ export async function fetchJson<T = unknown>(url: string | URL, opts: PoliteFetc
   return (await res.json()) as T;
 }
 
+/**
+ * The response itself, body unread, after the same pacing, retries and 403 policy. For files
+ * too large to hold as one string (the EDGAR quarterly full index): read `res.body` as a stream.
+ */
+export async function fetchResponse(url: string | URL, opts: PoliteFetchOptions = {}): Promise<Response> {
+  return politeFetch(url, opts);
+}
+
 export async function fetchText(url: string | URL, opts: PoliteFetchOptions = {}): Promise<string> {
   const res = await politeFetch(url, opts);
   return await res.text();

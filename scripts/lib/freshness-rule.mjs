@@ -12,7 +12,11 @@
 //   NOT CONFIGURED  the job reports a skip (missing key or switched off) — listed, never fails
 //
 // Only FAILING and STALE fail the run.
-export function classify({ run, okAgeHours, runDays, hasNewest, dataAgeDays, dataDays, newestStr }) {
+// dataUnit (2026-12-12): "days" (calendar, the default) or "business days" (weekdays that are
+// not federal holidays or EDGAR closures, scripts/lib/sec-calendar.mjs). The EDGAR-index sources
+// use 2 business days: the market-wide Form 4 feed stood still for 8 calendar days in December
+// 2026 while a 6-calendar-day allowance stayed quiet for most of them.
+export function classify({ run, okAgeHours, runDays, hasNewest, dataAgeDays, dataDays, newestStr, dataUnit = "days" }) {
   const allowH = runDays * 24;
   if (!run) return { state: "FAILING", why: "never ran" };
   if (run.skipped) return { state: "NOT CONFIGURED", why: run.skipped };
@@ -24,7 +28,8 @@ export function classify({ run, okAgeHours, runDays, hasNewest, dataAgeDays, dat
     return { state: "WARN", why: `last run failed (${run.error ?? "no error text"}); last success ${Math.round(okAgeHours)} h ago — fails if none within ${allowH} h` };
   }
   if (hasNewest && (dataAgeDays == null || dataAgeDays > dataDays)) {
-    return { state: "STALE", why: `newest record ${newestStr ?? "—"}, allowance ${dataDays} days` };
+    const age = dataAgeDays == null ? "" : `${dataAgeDays} ${dataUnit} old, `;
+    return { state: "STALE", why: `newest record ${newestStr ?? "—"} (${age}allowance ${dataDays} ${dataUnit})` };
   }
   return { state: "OK", why: "" };
 }

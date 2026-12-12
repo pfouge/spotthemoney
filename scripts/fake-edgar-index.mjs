@@ -12,11 +12,26 @@
 //                   the day's master file also lists a 4/A and a 144, which must be ignored
 // Env: FAKE_SLOW_MS (delay before every submission answer), FAKE_FAIL_500=1 (every submission
 // answers 500). GET /__stats returns the request counts per path.
+//
+// Full-index fallback (2026-12-12; ingest/src/lib/edgar-days.ts):
+//   FAKE_DAILY=20261001,...  only these days are in the daily listing and served (default all);
+//                            any other master.YYYYMMDD.idx answers 403, as the SEC does
+//   FAKE_FULL=1              serve full-index/2026/QTR4/master.idx (YYYY-MM-DD dates, all days),
+//                            otherwise it answers 403
+//   FAKE_DAILY_MISSING=acc   the daily file leaves this accession out; the full index has it
+//   FAKE_LATE=1              the full index also lists 0009900001-26-000012 (GAMMA, 2026-10-05),
+//                            a line "added on the next night"
+//   /submissions/CIK##########.json  a submissions-API answer for NVIDIA (CIK 1045810): its Form 4s
+//                            of 2026-10-01 and 2026-10-02 (point SEC_DATA_BASE at this server)
 
 import http from "node:http";
 
 const port = Number(process.argv[2] ?? 4371);
 const SLOW = Number(process.env.FAKE_SLOW_MS ?? 0);
+const DAILY = process.env.FAKE_DAILY ? process.env.FAKE_DAILY.split(",") : null;
+const FULL = process.env.FAKE_FULL === "1";
+const LATE = process.env.FAKE_LATE === "1";
+const DAILY_MISSING = process.env.FAKE_DAILY_MISSING ?? "";
 const FAIL = process.env.FAKE_FAIL_500 === "1";
 
 function xml({ issuerCik, issuerName, symbol, ownerCik, ownerName, officer, date, shares, price, code = "P" }) {
@@ -67,6 +82,7 @@ const FILINGS = [
   { acc: "0009900001-26-000007", day: "20261005", cik: "9100003", x: { ...GAMMA, ownerCik: "0009000006", ownerName: "Foxtrot Finn", officer: "CEO", date: "2026-10-02", shares: 4000, price: 3.1 } },
   { acc: "0009900001-26-000008", day: "20261005", cik: "9100003", x: null /* no ownership XML */ },
   { acc: "0009900001-26-000009", day: "20261005", cik: "9100003", x: { ...GAMMA, ownerCik: "0009000007", ownerName: "Golf Gina", officer: "CFO", date: "2026-10-02", shares: 100, price: 3.2 } },
+  { acc: "0009900001-26-000012", day: "20261005", cik: "9100003", late: true, x: { ...GAMMA, ownerCik: "0009000008", ownerName: "Hotel Hank", officer: "COO", date: "2026-10-02", shares: 250, price: 3.3 } },
 ];
 const EXTRA_ROWS = [
   { day: "20261005", cik: "9100003", name: "GAMMA ENERGY LTD", form: "4/A", file: "edgar/data/9100003/0009900001-26-000010.txt" },
@@ -74,6 +90,28 @@ const EXTRA_ROWS = [
 ];
 
 const DAYS = ["20261001", "20261002", "20261005"];
+
+const inIndex = (f) => !f.late || LATE;
+
+function fullIndex() {
+  const lines = [
+    "Description:           Master Index of EDGAR Dissemination Feed",
+    "Last Data Received:    October 5, 2026",
+    "",
+    "CIK|Company Name|Form Type|Date Filed|Filename",
+    "--------------------------------------------------------------------------------",
+  ];
+  for (const day of DAYS) {
+    const d = `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}`;
+    for (const f of FILINGS.filter((f) => f.day === day && inIndex(f))) {
+      const name = f.x ? f.x.issuerName : "SOME ISSUER";
+      lines.push(`${f.cik}|${name}|4|${d}|edgar/data/${f.cik}/${f.acc}.txt`);
+      lines.push(`9000000|REPORTING OWNER|4|${d}|edgar/data/9000000/${f.acc}.txt`);
+    }
+    for (const r of EXTRA_ROWS.filter((r) => r.day === day)) lines.push(`${r.cik}|${r.name}|${r.form}|${d}|${r.file}`);
+  }
+  return lines.join("\n") + "\n";
+}
 
 function master(day) {
   const lines = [
@@ -83,7 +121,7 @@ function master(day) {
     "CIK|Company Name|Form Type|Date Filed|File Name",
     "--------------------------------------------------------------------------------",
   ];
-  for (const f of FILINGS.filter((f) => f.day === day)) {
+  for (const f of FILINGS.filter((f) => f.day === day && !f.late && f.acc !== DAILY_MISSING)) {
     const name = f.x ? f.x.issuerName : "SOME ISSUER";
     // two rows per accession (issuer and owner), as the real file has
     lines.push(`${f.cik}|${name}|4|${day}|edgar/data/${f.cik}/${f.acc}.txt`);
@@ -109,12 +147,24 @@ http
 
     if (path === "/Archives/edgar/daily-index/2026/QTR4/index.json") {
       const item = [];
-      for (const d of DAYS) for (const kind of ["master", "company", "form"]) item.push({ name: `${kind}.${d}.idx`, type: "text" });
+      for (const d of DAYS.filter((d) => !DAILY || DAILY.includes(d))) for (const kind of ["master", "company", "form"]) item.push({ name: `${kind}.${d}.idx`, type: "text" });
       item.push({ name: "sitemap.20261001.xml", type: "text" });
       return send(200, JSON.stringify({ directory: { item } }), "application/json");
     }
     let m = /^\/Archives\/edgar\/daily-index\/2026\/QTR4\/master\.(\d{8})\.idx$/.exec(path);
-    if (m && DAYS.includes(m[1])) return send(200, master(m[1]));
+    if (m && DAYS.includes(m[1]) && (!DAILY || DAILY.includes(m[1]))) return send(200, master(m[1]));
+    if (m) return send(403, "Forbidden"); // the SEC answers 403 for an index file that does not exist
+    if (path === "/Archives/edgar/full-index/2026/QTR4/master.idx") return FULL ? send(200, fullIndex()) : send(403, "Forbidden");
+    if (/^\/submissions\/CIK\d{10}\.json$/.test(path)) {
+      if (path !== "/submissions/CIK0001045810.json") return send(404, "not found");
+      const nv = FILINGS.filter((f) => f.cik === "1045810");
+      const recent = {
+        accessionNumber: [...nv.map((f) => f.acc), "0001045810-26-000999"],
+        filingDate: [...nv.map((f) => `${f.day.slice(0, 4)}-${f.day.slice(4, 6)}-${f.day.slice(6)}`), "2026-10-02"],
+        form: [...nv.map(() => "4"), "8-K"],
+      };
+      return send(200, JSON.stringify({ cik: "0001045810", name: "NVIDIA CORP", filings: { recent } }), "application/json");
+    }
 
     m = /^\/Archives\/edgar\/data\/(\d+)\/(\d{10}-\d{2}-\d{6})\.txt$/.exec(path);
     if (m) {
