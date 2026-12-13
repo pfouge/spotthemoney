@@ -5013,37 +5013,6 @@ hub page `/employer-gifts/`, sections on company and member pages).
 - Next: stage 2 (name join, checked alias list, targeted pass for capped committees, resume a capped or
   budget-stopped committee from its last page), then the hub page and sections.
 
-### Employer gifts page, stages 2 to 4 (2026-12-13)
-
-The hub `/employer-gifts/`, its data file, a CSV, and sections on company and member pages. Reads the stage 1
-tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at build time.
-- **Credit rule, one place:** `web/src/lib/employergifts.ts` exports `CREDIT_ROLES` (principal, leadership) and
-  `CREDIT_SINGLE_MEMBER_JFC` (false). Set it true and a `jfc` row with `members_in_jfc = 1` is credited; a JFC
-  with more than one member is never credited. Flipping the constant is the only change: the methodology
-  paragraph, the guide section and the member-page wording follow it (`creditWording`). `scripts/verify-employer-page.mjs`
-  keeps its own copy of the rule at its top; change both.
-- **Rules:** `employerKey` (shared name rule, "&" to AND, "/" and "-" to space, trailing PBC/LP/LLP/PC/NA/USA/AND
-  dropped); non-employer values in `employer-nonemployer.json` (keys and prefixes, in no ranking, total stated
-  in the methodology numbers and build log); company match only through `employer-aliases.json` (key to
-  ticker, resolved through the page helpers; an alias with no page is dropped and listed in the build log) or a
-  key equal to exactly one page company's name key; `employer-blocked.json` vetoes keys. Sums are whole cents.
-  Groups sharing a matched company merge. Two pools, `site` (default) and `all`, hash `#pool=&co=&cycle=`.
-- **Gate:** shown only when every credited-role committee has an `employer_gift_checked` row for the newest cycle
-  with status complete, capped or empty. Otherwise the hub is noindex, says "N of M committees read", and the
-  sitemap, search, llms.txt, catalogue CSV list, CSV and every section leave it out. Build log line starts
-  `[web] employer gifts: shown|not shown; cycle ...`.
-- **Load order matters:** the load runs after `assignCompanyPages` in `flagship.ts`, because a matched company's
-  page is its ticker page (`stockPath`); before that it is a `/companies/<slug>/` address that does not exist.
-- **Files:** `lib/employergifts.ts` (rules), `employergifts-build.ts` (load), `employergifts-view.ts` (shared
-  with the browser), `pages/employer-gifts.astro`, `pages/data/employer-gifts.json.ts`,
-  `scripts/employergifts.ts` (browser), `components/EmployerGiftsCompany|Member.astro`, CSV
-  `employer-gifts-<cycle>.csv` in `downloads.ts` (500 groups of the all pool), guide section
-  `campaign-donations-fec-data#employer-gifts`, methodology `#employer-gifts`.
-- **Verifier:** `scripts/verify-employer-page.mjs <base-url>` (CSV is the oracle; with `DATABASE_URL` it also
-  recounts from the tables); in the warning-only step of `deploy.yml`. Hidden state is tested by building once
-  with one committee set to `partial`. Seed: `scripts/seed-local.sql` (8 committees, 10 groups, 6 matched).
-- Not done: a `/washington/` hub tile and "At a glance" tiles (not trivial in washhub.ts / the glance builders).
-
 ### Employer gifts: JFC links from the JFC side, and a catch-up chain (2026-12-13)
 
 - **Proven live today:** `GET /v1/committee/{id}/` does not carry `jfc_committee` (294 principal committees asked,
@@ -5089,3 +5058,34 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
 
 - The first manual ingest of both sources timed out at 55 minutes: 20 + 35 minutes of budget plus setup do not fit one matrix slot. The retry then ran the totals again.
 - Defaults are now `FEC_MEMBER_JFC_MAX_MINUTES` 18 and `FEC_EMPLOYER_MAX_MINUTES` 28, so the daily `employer-gifts` slot ends inside its 55 minutes. The catch-up workflow still sets 25 and 30 in its own 65-minute job.
+
+### Employer gifts page, stages 2 to 4 (2026-12-13)
+
+The hub `/employer-gifts/`, its data file, a CSV, and sections on company and member pages. Reads the stage 1
+tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at build time.
+- **Credit rule, one place:** `web/src/lib/employergifts.ts` exports `CREDIT_ROLES` (principal, leadership) and
+  `CREDIT_SINGLE_MEMBER_JFC` (false). Set it true and a `jfc` row with `members_in_jfc = 1` is credited; a JFC
+  with more than one member is never credited. Flipping the constant is the only change: the methodology
+  paragraph, the guide section and the member-page wording follow it (`creditWording`). `scripts/verify-employer-page.mjs`
+  keeps its own copy of the rule at its top; change both.
+- **Rules:** `employerKey` (shared name rule, "&" to AND, "/" and "-" to space, trailing PBC/LP/LLP/PC/NA/USA/AND
+  dropped); non-employer values in `employer-nonemployer.json` (keys and prefixes, in no ranking, total stated
+  in the methodology numbers and build log); company match only through `employer-aliases.json` (key to
+  ticker, resolved through the page helpers; an alias with no page is dropped and listed in the build log) or a
+  key equal to exactly one page company's name key; `employer-blocked.json` vetoes keys. Sums are whole cents.
+  Groups sharing a matched company merge. Two pools, `site` (default) and `all`, hash `#pool=&co=&cycle=`.
+- **Gate:** shown only when every credited-role committee has an `employer_gift_checked` row for the newest cycle
+  with status complete, capped or empty. Otherwise the hub is noindex, says "N of M committees read", and the
+  sitemap, search, llms.txt, catalogue CSV list, CSV and every section leave it out. Build log line starts
+  `[web] employer gifts: shown|not shown; cycle ...`.
+- **Load order matters:** the load runs after `assignCompanyPages` in `flagship.ts`, because a matched company's
+  page is its ticker page (`stockPath`); before that it is a `/companies/<slug>/` address that does not exist.
+- **Files:** `lib/employergifts.ts` (rules), `employergifts-build.ts` (load), `employergifts-view.ts` (shared
+  with the browser), `pages/employer-gifts.astro`, `pages/data/employer-gifts.json.ts`,
+  `scripts/employergifts.ts` (browser), `components/EmployerGiftsCompany|Member.astro`, CSV
+  `employer-gifts-<cycle>.csv` in `downloads.ts` (500 groups of the all pool), guide section
+  `campaign-donations-fec-data#employer-gifts`, methodology `#employer-gifts`.
+- **Verifier:** `scripts/verify-employer-page.mjs <base-url>` (CSV is the oracle; with `DATABASE_URL` it also
+  recounts from the tables); in the warning-only step of `deploy.yml`. Hidden state is tested by building once
+  with one committee set to `partial`. Seed: `scripts/seed-local.sql` (8 committees, 10 groups, 6 matched).
+- Not done: a `/washington/` hub tile and "At a glance" tiles (not trivial in washhub.ts / the glance builders).
