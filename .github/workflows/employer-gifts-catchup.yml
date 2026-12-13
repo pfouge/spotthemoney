@@ -1,0 +1,92 @@
+# Employer gifts to Congress, catch-up for the first full pull (2026-12-13). Runs the two FEC
+# sources of the daily `employer-gifts` group, `fec_member_committees` (the member, leadership PAC
+# and joint-fundraising-committee links; one history request per JFC, about 1,350 for cycle 2026)
+# and `fec_employer_totals` (the by-employer totals of every committee in member_committees),
+# over and over until neither is partial, WITHOUT changing the website: it never calls deploy.
+#
+# Start it once from the Actions tab (Run workflow). Each source stops itself on a time budget
+# and prints "(partial)" when work is left; the last job then starts the next run with `remaining`
+# counted down, so a source that never finishes cannot loop forever. After the first full pull the
+# same two sources run every day inside ingest.yml (group employer-gifts) and this workflow is not
+# needed again.
+#
+# The FEC key allows 1,000 requests an hour and is shared, and both sources pace themselves at one
+# request every 3.7 s. So this workflow joins the SAME concurrency group as ingest.yml (`ingest`,
+# no cancelling): it never runs at the same time as the daily batch or as a second catch-up run, it
+# waits its turn instead (GitHub keeps only ONE waiting run per group: if the daily batch queues at
+# the same moment as the restart, one of the two is dropped; start this workflow again by hand). A failed source is NOT retried here: a red run stops the chain so the
+# cause gets looked at (ingest_runs.stats holds the diagnosis).
+#
+# Reading the result: ingest_runs.stats of fec_member_committees has jfc_listed, jfc_checked_this_run,
+# jfc_remaining, jfc_with_member, jfc_shared_by_members, jfc_not_found, table_jfc_rows; those of
+# fec_employer_totals have committees_checked, remaining, capped, empty, complete.
+
+name: employer-gifts-catchup
+
+on:
+  workflow_dispatch:
+    inputs:
+      remaining:
+        description: "How many more times this may restart itself"
+        required: false
+        default: "12"
+
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    outputs:
+      more: ${{ steps.run.outputs.more }}
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      FEC_API_KEY: ${{ secrets.FEC_API_KEY }}
+      FEC_API_KEY_EMPLOYER: ${{ secrets.FEC_API_KEY_EMPLOYER }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: |
+          set -o pipefail
+          npm ci --no-audit --no-fund
+      - name: Apply migrations
+        run: node db/migrate.mjs
+
+      - name: Load member committees and employer totals
+        id: run
+        env:
+          # Two time budgets that together stay inside the job limit.
+          FEC_MEMBER_JFC_MAX_MINUTES: "25"
+          FEC_EMPLOYER_MAX_MINUTES: "30"
+        run: |
+          set -o pipefail
+          npm run ingest -- fec_member_committees fec_employer_totals 2>&1 | tee run.log
+          if grep -Eq "(fec_member_committees|fec_employer_totals): .*\(partial\)" run.log; then echo "more=true" >> "$GITHUB_OUTPUT"; fi
+
+  # Start the next run while either source reports more to load.
+  again:
+    needs: [load]
+    if: needs.load.result == 'success' && needs.load.outputs.more == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REMAINING: ${{ github.event.inputs.remaining }}
+    steps:
+      - name: Restart
+        run: |
+          left=$(( ${REMAINING:-0} - 1 ))
+          if [ "$left" -lt 0 ]; then echo "restart limit reached; the pull is still partial" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          echo "starting the next run (restarts left: $left)" >> "$GITHUB_STEP_SUMMARY"
+          gh workflow run employer-gifts-catchup.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" -f remaining="$left"
