@@ -4,6 +4,9 @@
 // GET /api/v2/awards/<id>/ answers one award's details for usaspending_details.ts:
 //   FAKE_DETAILS=noshape answers {"unexpected": true} for every id; FAKE_DETAILS=down answers 503;
 //   an id holding GONE answers 404, ODD answers {}, BARE answers the keys with nothing in them.
+// FAKE_CUT_CODE=06 cuts off the body of any search for that award type code asked with a page of
+// 100 rows (answers 200, sends half, closes the connection), as the real API did on 2026-12-12;
+// the same search with a smaller page answers in full.
 // Every search answers one page: three awards that started 10 days ago, keyed by the fields
 // the job asks for. A recipient search answers only awards whose recipient holds the text.
 import { createServer } from "node:http";
@@ -20,6 +23,7 @@ const awards = () => [
 ];
 let requests = 0;
 const detailsMode = process.env.FAKE_DETAILS ?? "ok";
+const cutCode = process.env.FAKE_CUT_CODE ?? "";
 function details(id) {
   if (detailsMode === "down") return [503, { detail: "down" }];
   if (detailsMode === "noshape") return [200, { unexpected: true }];
@@ -48,6 +52,13 @@ createServer((req, res) => {
     let q = {}; try { q = JSON.parse(body || "{}"); } catch { /* empty */ }
     const period = q.filters?.time_period?.[0] ?? {};
     const text = (q.filters?.recipient_search_text?.[0] ?? "").toUpperCase();
+    if (cutCode && (q.filters?.award_type_codes ?? []).includes(cutCode) && (q.limit ?? 100) >= 100) {
+      const full = JSON.stringify({ results: awards(), page_metadata: { hasNext: false } });
+      res.writeHead(200, { "content-type": "application/json", "content-length": String(full.length) });
+      res.write(full.slice(0, Math.floor(full.length / 2)));
+      setTimeout(() => res.socket?.destroy(), 20);
+      return;
+    }
     const results = (q.page ?? 1) > 1 ? [] : awards().filter((a) => a["Start Date"] >= (period.start_date ?? "0000") && a["Start Date"] <= (period.end_date ?? "9999") && (!text || a["Recipient Name"].includes(text)));
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ results, page_metadata: { hasNext: false } }));

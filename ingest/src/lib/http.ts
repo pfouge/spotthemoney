@@ -117,9 +117,65 @@ function backoffMs(attempt: number): number {
   return base + Math.floor(Math.random() * 1000); // jitter
 }
 
+/**
+ * The server answered 200 and then cut the body off (2026-12-12: USAspending's search did this
+ * to one answer of about 650 KB in six from a browser, and to every daily run of
+ * usaspending_assistance from 2026-12-06; Node reports it as "terminated"). A caller can split
+ * the request into smaller ones when even the retries below are cut.
+ */
+export class BodyCutError extends Error {
+  constructor(message: string, readonly bytes: number) {
+    super(message);
+    this.name = "BodyCutError";
+  }
+}
+
+/** Attempts to read one body before BodyCutError: the request is sent again each time. */
+export const BODY_ATTEMPTS = 3;
+
+/** True for an error raised while the body was being read: the connection closed early. */
+export function isBodyReadError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const code = (err as { cause?: { code?: unknown } }).cause?.code;
+  return /terminated|aborted|other side closed|premature close|ECONNRESET/i.test(err.message) ||
+    (typeof code === "string" && /^(UND_ERR_|ECONNRESET)/.test(code));
+}
+
+/**
+ * Text that starts like JSON but does not parse is a body cut short; anything else (an HTML
+ * page answered with 200) is the source's own answer and is not asked again.
+ */
+export function looksCutShort(text: string): boolean {
+  const t = text.trimStart();
+  if (!(t.startsWith("{") || t.startsWith("["))) return false;
+  try { JSON.parse(t); return false; } catch { return true; }
+}
+
 export async function fetchJson<T = unknown>(url: string | URL, opts: PoliteFetchOptions = {}): Promise<T> {
-  const res = await politeFetch(url, opts);
-  return (await res.json()) as T;
+  const u = new URL(String(url));
+  let last = "";
+  let bytes = 0;
+  for (let attempt = 0; attempt < BODY_ATTEMPTS; attempt++) {
+    const res = await politeFetch(url, opts);
+    let text: string;
+    try {
+      text = await res.text();
+    } catch (err) {
+      if (!isBodyReadError(err)) throw err;
+      last = err instanceof Error ? err.message : String(err);
+      bytes = 0;
+      if (attempt < BODY_ATTEMPTS - 1) await sleep(backoffMs(attempt));
+      continue;
+    }
+    if (looksCutShort(text)) {
+      last = `body cut short at ${text.length} characters`;
+      bytes = text.length;
+      if (attempt < BODY_ATTEMPTS - 1) await sleep(backoffMs(attempt));
+      continue;
+    }
+    return JSON.parse(text) as T;
+  }
+  throw new BodyCutError(`body cut off by ${u.host}${u.pathname} on ${BODY_ATTEMPTS} attempts (last: ${last})`, bytes);
 }
 
 /**

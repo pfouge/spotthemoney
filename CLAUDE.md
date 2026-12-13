@@ -4971,3 +4971,23 @@ Peter runs "Validate fix" on both once this is live; recovery check date stays 2
   ~216k characters held, 18 MB kept), `scripts/freshness.test.ts` (5), the three sources' own tests, and
   `DATABASE_URL=<local throwaway> node scripts/verify-edgar-fallback.mjs` (Postgres + `fake-edgar-index.mjs`:
   full fallback, cross-check, recheck once, pending, error + submissions backup, holiday).
+
+### Three write faults that lost filings, and USAspending bodies cut short (2026-12-12, interactive session)
+
+- **Form 4 dates with a time-zone suffix.** Filer agent 0001477932 writes `<value>2026-12-02-05:00</value>`
+  (allowed by XML Schema). postgres.js serialises a date parameter with `new Date(x).toISOString()`, which
+  throws "Invalid time value", so the whole filing was quarantined (52 since 2026-11-16, 2 in September).
+  `isoDateOnly` in `sec_form4.ts` keeps the leading YYYY-MM-DD when it is a real calendar date, else null.
+- **Two insiders with one name** (tracked path): the insert used the name slug alone and failed on the unique
+  slug ("person upsert failed (likely slug collision)", 3 filings). A new person whose slug another CIK holds
+  now gets `-<cik>` appended, as the market path already did. A person on file keeps its slug.
+- **Re-reading lost filings:** `form4-index.yml` has a `full_from` input (passed on when it chains), which
+  sets `SEC_INDEX_FULL_FROM`: every weekday from that date is read again from the quarterly full index and
+  stored filings are skipped. Run with `full_from=2026-10-01` after any write fix of this kind.
+- **`usaspending_assistance` failed every run from 2026-12-06 ("terminated").** USAspending answered HTTP 200
+  and then cut the body (seen in a browser: a 650 KB direct-payment page stopped at 325,960 bytes; the same
+  request again was whole). `fetchJson` (`lib/http.ts`) now reads the body inside the retry: a body cut
+  mid-stream or a JSON body that does not parse is asked again (3 times), then `BodyCutError`. The job's
+  `searchPage` then asks for the same rows as 4 pages of 25; a sub-page still cut is skipped and counted
+  (`bodies_cut_split`, `subpages_skipped`). Five failures in a row still fail the run.
+  Tests: `ingest/src/lib/http-body.test.ts`; fake `FAKE_CUT_CODE` in `scripts/fake-usaspending.mjs`.

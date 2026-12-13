@@ -21,6 +21,10 @@ on:
         description: "How many more times this may restart itself"
         required: false
         default: "8"
+      full_from:
+        description: "Optional YYYY-MM-DD: re-read every weekday from this date from the quarterly full index (stored filings are skipped; picks up filings that failed to store)"
+        required: false
+        default: ""
 
 concurrency:
   group: form4-index
@@ -56,6 +60,7 @@ jobs:
         id: run
         env:
           SEC_INDEX_MAX_MINUTES: "40"
+          SEC_INDEX_FULL_FROM: ${{ github.event.inputs.full_from }}
         run: |
           set -o pipefail
           npm run ingest -- sec_form4_index 2>&1 | tee run.log
@@ -77,4 +82,4 @@ jobs:
           left=$(( ${REMAINING:-0} - 1 ))
           if [ "$left" -lt 0 ]; then echo "restart limit reached; the load is still partial" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           echo "starting the next run (restarts left: $left)" >> "$GITHUB_STEP_SUMMARY"
-          gh workflow run form4-index.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" -f remaining="$left"
+          gh workflow run form4-index.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" -f remaining="$left" -f full_from="${{ github.event.inputs.full_from }}"
