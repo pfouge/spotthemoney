@@ -13,6 +13,7 @@ import { issueIndex } from "../lib/lobbyissues";
 import Assistance from "./Assistance.astro";
 import MilitaryOrders from "./MilitaryOrders.astro";
 import LobbyContribFiler from "./LobbyContribFiler.astro";
+import EmployerGiftsCompany from "./EmployerGiftsCompany.astro";
 import { getDownloads } from "../lib/downloads";
 
 interface Props { model: Flagship; company: Company }
@@ -60,6 +61,7 @@ const dlFiles = (await getDownloads()).files;
 )}
 </section>
 <LobbyContribFiler model={model} companyId={c.id} name={c.name} file={dlFiles.find((f) => f.kind === "lobbycontrib")} />
+<EmployerGiftsCompany model={model} companyId={c.id} name={c.name} />
 </div>
 <style>
   .con-sub { display: block; font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.2; margin-top: var(--s-1); }

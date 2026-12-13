@@ -1,0 +1,36 @@
+---
+// "Largest employers of donors to <member>'s committees" on a member's page (lib/employergifts.ts has the
+// rules). Renders nothing unless the employer hub is shown and the member has at least one group. The
+// groups are people who list an employer, matched to a company page here only by name; money that named no
+// employer, or said retired or not employed, is stated once.
+import type { Flagship } from "../lib/flagship";
+import { num } from "../lib/flagship";
+import { currentGifts, hubShown, creditWording, EG_CAVEAT, NON_EMPLOYER_NOTE } from "../lib/employergifts";
+import { money } from "../lib/employergifts-view";
+
+interface Props { model: Flagship; personId: number; name: string }
+const { model, personId, name } = Astro.props;
+const r = hubShown(model.employer) ? currentGifts(model.employer) : null;
+const p = r?.byPerson.get(personId) ?? null;
+---
+{r && p && p.groups.length > 0 && (
+  <section class="panel" data-panel aria-labelledby="employer-gifts" data-employer-gifts-member data-eg-groups={p.groups.length}>
+    <h2 id="employer-gifts">Largest employers of donors to {name}'s committees</h2>
+    <p data-eg-summary>People who list these employers made the largest itemized contributions {creditWording().to(name)} in the {r.cycle} cycle.</p>
+    <p class="cc-note" data-eg-caveat>{EG_CAVEAT} <a href="/methodology/#employer-gifts">How this is worked out</a> · <a href="/employer-gifts/">All employers</a>.</p>
+    <div class="tablewrap" data-preview="10"><table class="data" data-sortable data-eg-member-groups><thead><tr>
+      <th aria-sort="none" data-type="text"><button type="button" class="sort" aria-label="Sort by employer">Employer group<span class="arr" aria-hidden="true"></span></button></th>
+      <th class="num" aria-sort="none" data-type="num"><button type="button" class="sort" aria-label="Sort by amount">Amount<span class="arr" aria-hidden="true"></span></button></th>
+      <th class="num" aria-sort="none" data-type="num"><button type="button" class="sort" aria-label="Sort by contributions">Contributions<span class="arr" aria-hidden="true"></span></button></th>
+    </tr></thead><tbody>
+      {p.groups.map((x) => (
+        <tr data-key={x.key}>
+          <td class="wrap" data-v={x.label.toLowerCase().replace(/[<>"]/g, "")}>{x.company ? <a href={x.company.path}>{x.label}</a> : x.label}</td>
+          <td class="num" data-v={Math.round(x.cents)}>{money(x.cents)}</td>
+          <td class="num" data-v={x.contributions}>{num(x.contributions)}</td>
+        </tr>
+      ))}
+    </tbody></table></div>
+    {p.noneCents > 0 && <p class="cc-note" data-eg-none>Left out of the table: {money(p.noneCents)} in itemized contributions with {NON_EMPLOYER_NOTE}.</p>}
+  </section>
+)}

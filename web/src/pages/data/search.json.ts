@@ -14,6 +14,8 @@ import { EVENTS_PATH } from "../../lib/events8k";
 import { PAY_PATH } from "../../lib/execpay";
 import { VOTES_PATH } from "../../lib/votes";
 import { OUTSIDE_PATH } from "../../lib/outsidespending";
+import { hubShown as employerShown, currentGifts } from "../../lib/employergifts";
+import { EG_PATH } from "../../lib/employergifts-view";
 import { INDUSTRIES_PATH } from "../../lib/industries";
 import { INST_HUB_PATH, instHubShown } from "../../lib/inst13f-hub";
 import { plannedShown } from "../../lib/plannedsales-build";
@@ -61,6 +63,7 @@ export const GET: APIRoute = async () => {
   if (largeShown(m)) rows.push(["Page", "Large holders (13D and 13G)", "Holders that report more than 5% of a company, by newest statement", LARGE_PATH, 0]);
   if (instHubShown(m)) rows.push(["Page", "Institutional holders", "Which companies the most Form 13F managers report, and the largest managers", INST_HUB_PATH, 0]);
   if (m.votes.shown) rows.push(["Page", "Roll call votes", "Every recorded House and Senate roll call, with how each member voted", VOTES_PATH, 0]);
+  if (employerShown(m.employer)) rows.push(["Employer gifts", "Gifts to Congress by donors' employer", `Itemized contributions to members of Congress in the ${currentGifts(m.employer)!.cycle} cycle, grouped by the employer each donor wrote`, EG_PATH, 0]);
   if (m.outside.shown) rows.push(["Page", "Outside spending", "Independent expenditures in federal races, by candidate and by spender", OUTSIDE_PATH, 0]);
   if (siteFinScreen(m).all.length) rows.push(["Page", "Company financials screener", "Filter companies by revenue, net income and total assets, as filed with the SEC", FIN_SCREENER_PATH, 0]);
   if (siteEventsHub(m).data.rows.length) rows.push(["Page", "Company events (Form 8-K)", "The newest Form 8-K reports from companies on this site, by item", EVENTS_PATH, 0]);

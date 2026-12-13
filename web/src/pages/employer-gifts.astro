@@ -1,0 +1,170 @@
+---
+// Employer gifts to Congress: /employer-gifts/. People who list an employer on their FEC contribution
+// forms, grouped by that employer and added up over the committees credited to each member of Congress
+// (lib/employergifts.ts, unit-tested). The page prints the default view (companies on this site, newest
+// cycle) and the detail of the top three groups itself; scripts/employergifts.ts loads
+// /data/employer-gifts.json and takes over the pool, cycle and group (#co=KEY&pool=all&cycle=2024), so
+// without JavaScript the first rows are still here and the controls are hidden. Shown only when every
+// credited committee has been read for the cycle; until then a noindex page says how far the load is.
+import BaseLayout from "../layouts/BaseLayout.astro";
+import AdSlot from "../components/AdSlot.astro";
+import Crumbs from "../components/Crumbs.astro";
+import Answer from "../components/Answer.astro";
+import JsonLd from "../components/JsonLd.astro";
+import DownloadCsv from "../components/DownloadCsv.astro";
+import Viz from "../components/Viz.astro";
+import { getDownloads } from "../lib/downloads";
+import { getFlagship, num } from "../lib/flagship";
+import { datasetLd } from "../lib/seo";
+import { usdFull } from "../lib/outsidespending";
+import { rankBarsSvg, usd } from "../lib/viz";
+import { currentGifts, hubShown, creditWording, EG_CAVEAT, VIA_LABEL } from "../lib/employergifts";
+import {
+  EG_DATA, EG_PATH, POOLS, POOL_LABEL, CHART_LEGEND, TABLE_ROWS, PRINTED_DETAILS, chartRowsFor, groupHref, packCycle, defaultPool, groupSentence, shareText,
+  type PackedGroup,
+} from "../lib/employergifts-view";
+
+const model = await getFlagship();
+const e = model.employer;
+const shown = hubShown(e);
+const r = currentGifts(e);
+const cycle = e.cycle ?? 0;
+const built = model.builtAt.slice(0, 10);
+const cyc = r ? packCycle(r) : null;
+const pool = cyc ? defaultPool(cyc) : "site";
+const list: PackedGroup[] = cyc ? cyc[pool] : [];
+const stats = cyc ? cyc.stats[pool] : null;
+const credit = creditWording();
+const gate = e.gate;
+const files = (await getDownloads()).files.filter((f) => f.kind === "employer");
+const file = files.find((f) => f.name === `employer-gifts-${cycle}.csv`) ?? files[0];
+
+const poolWords = pool === "site" ? "a company on this site" : "an employer";
+const answer = !shown
+  ? (gate && gate.committees > 0
+    ? `The first load is in progress: ${num(gate.read)} of ${num(gate.committees)} committees read for the ${gate.cycle} cycle. This page fills in once every committee has been read, so that no total is shown from part of the list.`
+    : "No employer figures are on file here yet. They are added once the FEC's itemized contributions, grouped by the employer each donor wrote, have been read for every member's committees.")
+  : `People who list ${poolWords} as their employer made ${stats!.contributions.toLocaleString("en-US")} itemized contributions worth ${usdFull(stats!.total)} to members of Congress in the ${cycle} cycle, through ${credit.via}, in ${num(stats!.groups)} employer groups. The largest group is the people who list ${list[0]?.label ?? "no one"} as their employer, at ${usdFull(list[0]?.total ?? 0)}.`;
+const description = `Which employers do donors to Congress list? Itemized contributions to members' committees in the ${cycle || "current"} cycle, grouped by the employer each donor wrote, from FEC filings.`;
+const ld = shown ? datasetLd({
+  downloads: file ? [file.path] : [], name: "Itemized contributions to members of Congress by donors' employer (FEC)", path: EG_PATH, description,
+  dateModified: built, keywords: ["employer", "campaign contributions", "FEC", "itemized contributions", "members of Congress"],
+  sources: [{ name: "FEC: itemized individual contributions by employer", url: "https://www.fec.gov/data/receipts/individual-contributions/" }], parentCatalogPath: "/washington/",
+}) : null;
+const chart = (g: PackedGroup[], p: typeof pool) => rankBarsSvg(chartRowsFor(g, usd, p), `Itemized contributions to members of Congress by donors' employer, top ${Math.min(20, g.length)} groups, ${cycle} cycle`, 640);
+const sum = (g: PackedGroup[]) => g[0] ? `${g[0].label} is first at ${usdFull(g[0].total)}, with ${usdFull(g[0].dem)} to Democrats and ${usdFull(g[0].rep)} to Republicans.` : "";
+const CHAMBER: Record<string, string> = { h: "House", s: "Senate" };
+const heads: [string, string, string][] = [["Employer group", "text", ""], ["Total", "num", "num"], ["Contributions", "num", "num"], ["Members credited", "num", "num"], ["Share to Democrats", "num", "num"], ["Share to Republicans", "num", "num"]];
+const memberHeads: [string, string, string][] = [["Member", "text", ""], ["Party", "text", ""], ["Chamber", "text", ""], ["State", "text", ""], ["Amount", "num", "num"], ["Contributions", "num", "num"], ["Through", "text", ""]];
+const printed = list.slice(0, PRINTED_DETAILS);
+void VIA_LABEL;
+---
+<BaseLayout title={[`Gifts to Congress by donors' employer, ${cycle} cycle`, "Gifts to Congress by employer"]} description={description} section="Washington · Employer gifts" noindex={!shown}>
+  <Crumbs crumbs={[{ name: "Home", path: "/" }, { name: "Washington", path: "/washington/" }, { name: "Employer gifts", path: EG_PATH }]} />
+  <p class="eyebrow">Washington <span class="x">/</span> Employer gifts</p>
+  <h1>Gifts to Congress by donors' employer</h1>
+  <p class="lede">Itemized contributions to members of Congress, grouped by the employer each donor wrote on the form, as the FEC publishes them. A group is people who list an employer, not the employer.</p>
+  <Answer text={answer} updated={built} sourceNote="Source: Federal Election Commission, itemized individual contributions grouped by employer" />
+
+  {!shown || !cyc || !stats ? (
+    <p class="empty-reason" data-eg-state="loading">{gate && gate.committees > 0 ? `${num(gate.read)} of ${num(gate.committees)} committees read for the ${gate.cycle} cycle.` : "No employer figures on file yet."}</p>
+  ) : (
+    <div data-eg-root data-src={EG_DATA} data-default-cycle={cycle}>
+      <div class="datastrip" data-eg-strip>
+        <div class="cell"><div class="k">Cycle</div><div class="v" data-eg="cycle">{cycle}</div></div>
+        <div class="cell"><div class="k">Employer groups</div><div class="v" data-eg="groups">{num(stats.groups)}</div></div>
+        <div class="cell"><div class="k">Itemized total</div><div class="v" data-eg="total">{usdFull(stats.total)}</div></div>
+        <div class="cell"><div class="k">Contributions</div><div class="v" data-eg="contributions">{num(stats.contributions)}</div></div>
+        <div class="cell"><div class="k">Members credited</div><div class="v" data-eg="members">{num(stats.members)}</div></div>
+      </div>
+      <p class="section-note" data-eg-caveat>{EG_CAVEAT} <a href="/methodology/#employer-gifts">How this is worked out</a> · <a href="/guides/campaign-donations-fec-data/#employer-gifts">Guide</a>.</p>
+
+      <div class="controls eg-controls" role="group" aria-label="Choose what to show" data-eg-controls>
+        <div class="ctl"><label class="lbl" for="eg-pool">Employers</label>
+          <select id="eg-pool" data-eg-ctl="pool">{POOLS.map((p) => <option value={p} selected={p === pool}>{POOL_LABEL[p]}</option>)}</select>
+        </div>
+        {e.cycles.length > 1 && (
+          <div class="ctl"><label class="lbl" for="eg-cycle">Election cycle</label>
+            <select id="eg-cycle" data-eg-ctl="cycle">{e.cycles.map((c) => <option value={c} selected={c === cycle}>{c}</option>)}</select>
+          </div>
+        )}
+      </div>
+      <noscript><p class="section-note">The pool and cycle switches need JavaScript. This page prints companies on this site for the {cycle} cycle; the CSV file below has the top 500 groups of all employers.</p></noscript>
+      {file && <DownloadCsv file={file} note="the top 500 employer groups of all employers, one row per group and member" />}
+
+      <h2 id="top">Largest groups</h2>
+      <div data-eg-chart>
+        <Viz id="employer-gifts-chart" title={`Largest employer groups, ${cycle} cycle`} question="Which employers do the most itemized donors to Congress list, and which party's members get the money?"
+          svg={chart(list, pool)} legend={CHART_LEGEND} summary={sum(list)} />
+      </div>
+      <p class="section-note">Each bar is split by the party of the members credited with the money. Select a bar or a name to see every member in the group.</p>
+
+      <h2 id="table">Top {TABLE_ROWS} groups</h2>
+      <p class="pay-coverage" data-eg="count" aria-live="polite">{num(Math.min(TABLE_ROWS, list.length))} of {num(stats.groups)} groups, largest first. {pool === "site" ? "Only groups matched to a company page on this site." : "Every employer a donor wrote, matched ones linked."}</p>
+      <div class="tablewrap"><table class="data eg-table" data-eg-table>
+        <thead><tr>
+          {heads.map(([label, type, cls]) => <th class={cls} aria-sort={label === "Total" ? "descending" : "none"} data-type={type}><span class="eg-head">{label}</span></th>)}
+          <th>Company page</th>
+        </tr></thead>
+        <tbody data-eg="rows">
+          {list.map((g) => (
+            <tr data-key={g.key}>
+              <td class="wrap"><a href={groupHref(g.key, pool)}>{g.label}</a></td>
+              <td class="num strong">{usdFull(g.total)}</td>
+              <td class="num">{num(g.contributions)}</td>
+              <td class="num">{num(g.members)}</td>
+              <td class="num">{shareText(g.dem, g.total)}</td>
+              <td class="num">{shareText(g.rep, g.total)}</td>
+              <td>{g.company ? <a href={g.company.path}>{g.company.name}</a> : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+
+      <AdSlot />
+
+      <h2 id="detail">Who the money went to</h2>
+      <p class="section-note" data-eg="detailnote">The members credited with each of the top {PRINTED_DETAILS} groups, largest first. With JavaScript, select any group above to see its members.</p>
+      <div data-eg="detail">
+        {printed.map((g) => (
+          <section class="eg-detail" data-co={g.key} aria-label={`Members credited with ${g.label}`}>
+            <h3>{g.label}</h3>
+            <p>{groupSentence(g, cycle)}</p>
+            <div class="tablewrap eg-scroll"><table class="data"><thead><tr>
+              {memberHeads.map(([label, , cls]) => <th class={cls}>{label}</th>)}
+            </tr></thead><tbody>
+              {g.rows.map((m) => (
+                <tr>
+                  <td class="wrap">{m[1] ? <a href={m[1]}>{m[0]}</a> : m[0]}</td>
+                  <td>{m[2]}</td><td>{CHAMBER[m[3]] ?? "—"}</td><td>{m[4] || "—"}</td>
+                  <td class="num strong">{usdFull(m[5])}</td><td class="num">{num(m[6])}</td><td class="wrap">{m[7]}</td>
+                </tr>
+              ))}
+            </tbody></table></div>
+          </section>
+        ))}
+      </div>
+    </div>
+  )}
+
+  <details class="ref" data-remember id="ref-about"><summary><h2 id="about">What these numbers are</h2></summary><div class="ref-body">
+  <p>The FEC publishes, for every committee and election cycle, the total of itemized individual contributions grouped by the employer each donor wrote. This page adds those totals {credit.short}, then groups them by employer. Only itemized money is in the FEC's lists: a donor who gave $200 or less in the cycle is not, so every figure is a floor.</p>
+  <p>An employer is whatever the donor typed, so spellings differ ("Google LLC", "GOOGLE"). The page reads two spellings as one employer when they match after capital letters, punctuation and endings such as Inc, LLC, PBC are set aside, and it matches an employer to a company page here only by a checked list of names and by an exact name match. Anything else stays a group of its own. Words that name no employer (retired, not employed, self-employed, none) are left out of every ranking. A company's own PAC is not part of any group, and nothing here suggests a motive or an effect on any vote. More: <a href="/methodology/#employer-gifts">methodology</a>, <a href="/guides/campaign-donations-fec-data/#employer-gifts">the guide</a>.</p>
+  </div></details>
+  {ld && <JsonLd data={ld} />}
+  <p class="disclaimer"><strong>Not investment advice.</strong> Figures as the FEC publishes them; this page does not say why anyone gave money.</p>
+</BaseLayout>
+
+<style is:global>
+  .eg-scroll { max-height: 26rem; overflow: auto; }
+  .eg-table th .eg-head { font: inherit; }
+  .eg-table th button.sort { font: inherit; }
+  .eg-detail { margin: var(--s-4) 0; }
+  .eg-detail h3 { margin-bottom: var(--s-1); }
+  .eg-controls .ctl select { max-width: 260px; }
+  html:not(.js) .eg-controls { display: none; }
+  [data-eg-chart] .viz-body svg { max-width: 760px; }
+</style>
+<script>
+  import "../scripts/employergifts";
+</script>

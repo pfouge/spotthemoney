@@ -26,7 +26,7 @@
 //
 // PACING: the key allows 1,000 calls an hour and is shared (fec_schedule_a, fec_employer_totals):
 // one request every FEC_MEMBER_GAP_MS (3.7 s). A 429 ends the run as partial. Budget
-// FEC_MEMBER_JFC_MAX_MINUTES (20). 5 failures in a row end the run as failed. About 14 list pages, then one history
+// FEC_MEMBER_JFC_MAX_MINUTES (18). 5 failures in a row end the run as failed. About 14 list pages, then one history
 // request per JFC not read within 30 days (1,347 for 2026); a first full read takes several runs
 // (employer-gifts-catchup.yml). Step C (links) runs from stored data on every run.
 // Key: FEC_API_KEY_EMPLOYER, else FEC_API_KEY. No key: a no-op (stats.skipped).
@@ -57,7 +57,7 @@ export async function ingestFecMemberCommittees(): Promise<IngestRunResult> {
   const sql = getDb();
   const FAILURES_IN_A_ROW = Math.max(1, envNumber("FEC_MEMBER_FAILURES", 5)); // env is for tests
   const gap = envNumber("FEC_MEMBER_GAP_MS", 3700);
-  const maxMinutes = envNumber("FEC_MEMBER_JFC_MAX_MINUTES", 20);
+  const maxMinutes = envNumber("FEC_MEMBER_JFC_MAX_MINUTES", 18);
   const jfcDays = envNumber("FEC_MEMBER_JFC_DAYS", 30);
   const noKeyLimit = Math.max(1, envNumber("FEC_MEMBER_NOKEY_LIMIT", 20)); // env is for tests
   const leadPages = envNumber("FEC_MEMBER_LEADERSHIP_MAX_PAGES", 30);
