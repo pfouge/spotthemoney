@@ -114,6 +114,9 @@ const CHECKS = [
     newest: `select max(spent_at)::date from independent_expenditures` },
   { code: "usaspending_assistance", label: "USAspending grants, loans, direct payments", runDays: 2 },
   { code: "fec_committees", label: "FEC committees", runDays: 8 },
+  // Employer gifts, stage 1 (stored, not shown): by run only; add a data date once a page reads it.
+  { code: "fec_member_committees", label: "FEC members' committees (employer gifts)", runDays: 2 },
+  { code: "fec_employer_totals", label: "FEC donor-employer totals (employer gifts)", runDays: 2 },
   // Receipts appear only after a committee files (monthly or quarterly), hence the long allowance.
   { code: "fec_schedule_a", label: "FEC donations", runDays: 2, dataDays: 75,
     newest: `select max(donated_at) from donations where donated_at <= current_date` },
