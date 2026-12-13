@@ -5092,3 +5092,10 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
   recounts from the tables); in the warning-only step of `deploy.yml`. Hidden state is tested by building once
   with one committee set to `partial`. Seed: `scripts/seed-local.sql` (8 committees, 10 groups, 6 matched).
 - Not done: a `/washington/` hub tile and "At a glance" tiles (not trivial in washhub.ts / the glance builders).
+
+### Employer gifts: the page stays up through a stopped re-read (2026-12-13)
+
+- Migration 0045 adds `employer_gift_checked.last_full_at`. Every read that ends complete, capped or empty sets it. A read stopped on the time budget ("partial") keeps the earlier date. Next free migration number: 0046.
+- `gateFor` (web/src/lib/employergifts.ts) counts a committee as read when its last status is complete, capped or empty, or when it has a `last_full_at`. Before this, the weekly re-read of one large committee stopping halfway would have hidden /employer-gifts/ until the next run.
+- A partial re-read leaves the committee's figures whole: rows are upserted page by page, and only a full read deletes employers it no longer saw.
+- Checked in a browser on the seed build: the pool and cycle switches, `#co=` from the hash and from a bar click, the member panel, no sideways scroll at 390 px.

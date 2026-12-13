@@ -74,15 +74,20 @@ export function creditedCommittees(rows: readonly MemberCommittee[]): { credit: 
 }
 
 // ── the gate ─────────────────────────────────────────────────────────────────────────────
-export interface Checked { committeeId: string; cycle: number; status: string }
+/** fullRead: the committee was read in full at least once (migration 0045); a later read stopped halfway keeps it. */
+export interface Checked { committeeId: string; cycle: number; status: string; fullRead?: boolean }
 export const READ_STATUSES: readonly string[] = ["complete", "capped", "empty"];
 export interface Gate { cycle: number; committees: number; read: number; capped: number; ok: boolean }
-/** Shown only when every credited committee has a row for the cycle that ended as complete, capped or empty. */
+/** Shown only when every credited committee has been read in full for the cycle: its last read ended complete, capped or
+ *  empty, or an earlier one did (fullRead) and the last was a re-read stopped on the time budget. */
 export function gateFor(ids: readonly string[], checked: readonly Checked[], cycle: number): Gate {
-  const st = new Map<string, string>();
-  for (const c of checked) if (c.cycle === cycle) st.set(c.committeeId, c.status);
+  const st = new Map<string, Checked>();
+  for (const c of checked) if (c.cycle === cycle) st.set(c.committeeId, c);
   let read = 0, capped = 0;
-  for (const id of ids) { const s = st.get(id); if (s && READ_STATUSES.includes(s)) { read++; if (s === "capped") capped++; } }
+  for (const id of ids) {
+    const c = st.get(id);
+    if (c && (READ_STATUSES.includes(c.status) || c.fullRead)) { read++; if (c.status === "capped") capped++; }
+  }
   return { cycle, committees: ids.length, read, capped, ok: ids.length > 0 && read === ids.length };
 }
 

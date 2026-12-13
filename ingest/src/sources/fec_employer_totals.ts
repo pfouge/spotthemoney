@@ -195,11 +195,13 @@ export async function ingestFecEmployerTotals(): Promise<IngestRunResult> {
       await sql`delete from employer_gift_totals where committee_fec_id = ${committee} and cycle = ${cycle} and fetched_at < ${readStart}`;
     }
     await sql`
-      insert into employer_gift_checked (committee_fec_id, cycle, status, pages_read, pages_total, rows, checked_at)
-      values (${committee}, ${cycle}, ${outcome}, ${pagesThis}, ${pagesTotal}, ${rows}, now())
+      insert into employer_gift_checked (committee_fec_id, cycle, status, pages_read, pages_total, rows, checked_at, last_full_at)
+      values (${committee}, ${cycle}, ${outcome}, ${pagesThis}, ${pagesTotal}, ${rows}, now(), ${outcome === "partial" ? null : new Date()})
       on conflict (committee_fec_id, cycle) do update
         set status = excluded.status, pages_read = excluded.pages_read, pages_total = excluded.pages_total,
-            rows = excluded.rows, checked_at = excluded.checked_at
+            rows = excluded.rows, checked_at = excluded.checked_at,
+            -- a stopped re-read keeps the date of the last full read (migration 0045)
+            last_full_at = coalesce(excluded.last_full_at, employer_gift_checked.last_full_at)
     `;
     checked++;
     if (outcome === "complete") complete++; else if (outcome === "capped") capped++; else if (outcome === "empty") empty++; else partialCommittees++;

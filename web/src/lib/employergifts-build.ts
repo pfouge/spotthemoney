@@ -48,8 +48,8 @@ export async function loadEmployerGifts(sql: Sql, m: Flagship, builtAt: string):
   const { credit, ids, shared } = creditedCommittees(rows);
   out.sharedCommittees = shared;
   if (!ids.length) return out;
-  const checked = (await sql`select committee_fec_id, cycle::int as cycle, status from employer_gift_checked`) as { committee_fec_id: string; cycle: number; status: string }[];
-  const chk: Checked[] = checked.map((c) => ({ committeeId: c.committee_fec_id, cycle: Number(c.cycle), status: c.status }));
+  const checked = (await sql`select committee_fec_id, cycle::int as cycle, status, (last_full_at is not null) as full_read from employer_gift_checked`) as { committee_fec_id: string; cycle: number; status: string; full_read: boolean }[];
+  const chk: Checked[] = checked.map((c) => ({ committeeId: c.committee_fec_id, cycle: Number(c.cycle), status: c.status, fullRead: !!c.full_read }));
   const allCycles = [...new Set(chk.map((c) => c.cycle))].sort((a, b) => b - a);
   if (!allCycles.length) { out.gate = gateFor(ids, chk, new Date(builtAt).getUTCFullYear()); return out; }
   out.gate = gateFor(ids, chk, allCycles[0]);

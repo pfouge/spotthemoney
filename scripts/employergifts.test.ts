@@ -69,6 +69,8 @@ test("the gate: every credited committee read, partial is not", () => {
   assert.equal(gateFor(ids, all, 2026).ok, true);
   assert.equal(gateFor(ids, [...chk, { committeeId: "C4", cycle: 2026, status: "partial" }], 2026).ok, false);
   assert.equal(gateFor([], all, 2026).ok, false, "no committee, nothing shown");
+  // a weekly re-read stopped on the time budget does not hide the page once the committee was read in full
+  assert.equal(gateFor(ids, [...chk, { committeeId: "C4", cycle: 2026, status: "partial", fullRead: true }], 2026).ok, true);
 });
 
 const cos: PageCompany[] = [
