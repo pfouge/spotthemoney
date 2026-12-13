@@ -22,6 +22,11 @@ import { CSV_GROUPS, TABLE_ROWS } from "./employergifts-view";
 /** Committee roles whose money is credited to the member they belong to. */
 export const CREDIT_ROLES: readonly string[] = ["principal", "leadership"];
 /** When true, a joint fundraising committee that lists exactly one member of Congress is credited to that member too. A JFC with more than one member is never credited. */
+// Kept false, and not offered as the shown wording (lead decision, checked on live FEC data for JON OSSOFF FOR
+// SENATE, cycle 2026): a joint fundraising committee's money reaches a member's campaign as 15J memo entries, one
+// per donor, and the FEC's employer totals for the campaign include them (the five GOOGLE spellings add to 330
+// contributions, equal to the 330 itemized rows with the 15J memo rows). Crediting the committee's own totals as
+// well would count those gifts twice. JFC totals stay stored and are credited to no member.
 export const CREDIT_SINGLE_MEMBER_JFC = false;
 
 export interface MemberCommittee { committeeId: string; personId: number; role: string; membersInJfc: number | null }
@@ -44,7 +49,7 @@ export function creditWording(single = CREDIT_SINGLE_MEMBER_JFC): { short: strin
     }
     : {
       short: "through each member's own campaign committee and any leadership PAC the member sponsors",
-      long: "An amount is credited to a member when it reached the member's own campaign committee or a leadership PAC the member sponsors. Joint fundraising committees are not counted at all, because the money they raise is shared by committees of several members and cannot be credited to one.",
+      long: "An amount is credited to a member when it reached the member's own campaign committee or a leadership PAC the member sponsors. Joint fundraising committees are not counted at all: when one passes money to a member's campaign, the campaign itemizes each donor's share as a memo entry (type 15J) and the FEC's employer totals for the campaign include those entries, so the member's campaign figure already holds its share, and adding the joint committee's own totals would count the same gifts twice.",
       via: "campaign committees and leadership PACs",
       to: (name) => `to ${name}'s campaign committee and any leadership PAC the member sponsors`,
     };

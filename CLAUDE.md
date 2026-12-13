@@ -5068,6 +5068,9 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
   with more than one member is never credited. Flipping the constant is the only change: the methodology
   paragraph, the guide section and the member-page wording follow it (`creditWording`). `scripts/verify-employer-page.mjs`
   keeps its own copy of the rule at its top; change both.
+  Why false: a JFC's money reaches a member's campaign as 15J memo entries that the FEC's employer totals for the
+  campaign already include (checked on JON OSSOFF FOR SENATE, 2026: five GOOGLE spellings = 330 contributions =
+  330 itemized rows incl. 15J memos), so crediting JFC totals too would count gifts twice. JFC totals stay stored.
 - **Rules:** `employerKey` (shared name rule, "&" to AND, "/" and "-" to space, trailing PBC/LP/LLP/PC/NA/USA/AND
   dropped); non-employer values in `employer-nonemployer.json` (keys and prefixes, in no ranking, total stated
   in the methodology numbers and build log); company match only through `employer-aliases.json` (key to

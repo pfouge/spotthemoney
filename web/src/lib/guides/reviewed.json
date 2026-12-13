@@ -8,7 +8,7 @@
       "web/src/components/CampaignCommittee.astro": "b2ca9af1a429e965",
       "web/src/lib/outsidespending.ts": "750b472a9b375703",
       "web/src/components/OutsideSpending.astro": "4c38e557d0a2017e",
-      "web/src/lib/employergifts.ts": "fe36606c0f253265",
+      "web/src/lib/employergifts.ts": "7477d587d5d87862",
       "web/src/components/EmployerGiftsCompany.astro": "5dcd5daf633daa94",
       "web/src/components/EmployerGiftsMember.astro": "7ea9042e641bc0f6",
       "web/src/pages/employer-gifts.astro": "d2f668a1e0e9406c"
