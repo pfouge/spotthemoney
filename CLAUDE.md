@@ -4991,3 +4991,24 @@ Peter runs "Validate fix" on both once this is live; recovery check date stays 2
   `searchPage` then asks for the same rows as 4 pages of 25; a sub-page still cut is skipped and counted
   (`bodies_cut_split`, `subpages_skipped`). Five failures in a row still fail the run.
   Tests: `ingest/src/lib/http-body.test.ts`; fake `FAKE_CUT_CODE` in `scripts/fake-usaspending.mjs`.
+
+### Employer gifts to Congress, stage 1: FEC employer totals stored, not shown (2026-12-13, interactive session) — PR #126
+
+Plan and Peter's decisions: Project doc `claude/employer-gifts-plan.md` (top 20 from companies with a page;
+automatic SEC-name match plus a checked alias list; FEC election cycle; principal + JFC + leadership PAC;
+hub page `/employer-gifts/`, sections on company and member pages).
+- **Migration 0043**: `member_committees` (principal seeded from `committees.person_id`; leadership via FEC
+  sponsor candidate ids; JFCs from each principal committee's `jfc_committee`; `members_in_jfc` > 1 is never
+  credited), `employer_gift_totals` (employer string as the FEC returns it), `employer_gift_checked`. RLS on,
+  no API grants, `site_build` reads. Next free migration number: 0044.
+- **Sources** `fec_member_committees`, `fec_employer_totals` (`/schedules/schedule_a/by_employer/`, current
+  cycle, 100 a page, `FEC_EMPLOYER_MAX_PAGES` 40 then status `capped`, 35-minute budget, shape guard, one-time
+  `employer=GOOGLE` probe in `stats.employer_filter_probe`). Key `FEC_API_KEY_EMPLOYER`, else `FEC_API_KEY`.
+  Own matrix group `employer-gifts`. Fake `scripts/fake-fec-byemployer.mjs`; verifier
+  `scripts/verify-employer-gifts.mjs <local-db>` (44 checks).
+- **Unproven until the first live run** (api.open.fec.gov unreachable from the sandboxes): the by_employer
+  shape; whether `/committees/` results carry `sponsor_candidate_ids` (warning `leadership_shape_warning` if
+  not); whether the employer filter is exact. Read `stats.capped`, `employer_filter_probe`,
+  `leadership_links` and JFC counts after the first run.
+- Next: stage 2 (name join, checked alias list, targeted pass for capped committees, resume a capped or
+  budget-stopped committee from its last page), then the hub page and sections.
