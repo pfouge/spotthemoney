@@ -5,14 +5,24 @@
 //
 // Modes: ok (default); noshape (200, by_employer items lack committee_id/employer/total);
 //        down (HTTP 503 on everything except the roster); limited (HTTP 429 on by_employer after
-//        FAKE_LIMIT_AFTER calls, default 2).
+//        FAKE_LIMIT_AFTER calls, default 2); nokey (JFC history answers have results but no
+//        jfc_committee key).
 // Env:   FAKE_SLOW_MS (delay every answer), FAKE_PROBE=exact|partial (employer=GOOGLE answer),
 //        FAKE_BIG_ROWS (rows of the big committee, default 4500 = 45 pages of 100, over a 40 page cap).
 //
 // Routes
 //   /roster.json                      legislators with FEC candidate ids (H4PA00001, S0TX00002)
 //   /committees/?designation=D        two pages of leadership PACs; sponsors by id
-//   /committee/<id>/                  committee record with jfc_committee
+//   /committees/?designation=J        six JFCs on two pages (3 + 3), sorted by committee_id
+//   /committee/<id>/history/<cycle>/  JFC history record with jfc_committee (the participants):
+//        C00900001 shared: principal committees of members One and Two, plus an outside committee
+//        C00900002 solo: principal committee of member One
+//        C00900003 no member among its participants
+//        C00900004 HTTP 404
+//        C00900005 empty results
+//        C00900006 leadership PAC of member One and principal committee of member Three
+//        any other id: a member's principal committee, jfc_committee []
+//   /committee/<id>/                  committee record WITHOUT jfc_committee (as the live API)
 //   /schedules/schedule_a/by_employer/  committees:
 //        C00000001 small, 150 rows (2 pages)   C00000002 big (FAKE_BIG_ROWS)   C00000003 none
 //        C00000004 exactly 100 rows (one full page, pages 1)
@@ -43,12 +53,14 @@ const leadership = [
   { committee_id: "C00800004", designation: "D", sponsor_candidate_ids: [], sponsor_candidate_list: [] },
 ];
 
-// Principal committee -> JFCs it takes part in.
-const jfcs = {
-  C00000001: [{ joint_committee_id: "C00900001", joint_committee_name: "SHARED JFC" }, { joint_committee_id: "C00900002", joint_committee_name: "SOLO JFC" }],
-  C00000002: [{ joint_committee_id: "C00900001", joint_committee_name: "SHARED JFC" }],
-  C00000003: [],
-  C00000004: undefined, // a record with no jfc_committee key at all
+// JFC id -> participants (as /committee/{jfc}/history/{cycle}/ lists them).
+const jfcList = ["C00900001", "C00900002", "C00900003", "C00900004", "C00900005", "C00900006"];
+const jfcNames = { C00900001: "SHARED JFC", C00900002: "SOLO JFC", C00900003: "NOBODY JFC", C00900004: "GONE JFC", C00900005: "EMPTY JFC", C00900006: "LEADERSHIP JFC" };
+const participants = {
+  C00900001: [{ joint_committee_id: "C00000001", joint_committee_name: "FOR ONE" }, { joint_committee_id: "C00000002", joint_committee_name: "FOR TWO" }, { joint_committee_id: "C00700099", joint_committee_name: "SOME STATE PARTY" }],
+  C00900002: [{ joint_committee_id: "C00000001", joint_committee_name: "FOR ONE" }],
+  C00900003: [{ joint_committee_id: "C00700001", joint_committee_name: "NOT A MEMBER ONE" }, { joint_committee_id: "C00700002", joint_committee_name: "NOT A MEMBER TWO" }],
+  C00900006: [{ joint_committee_id: "C00800001", joint_committee_name: "LEADERSHIP PAC ONE" }, { joint_committee_id: "C00000003", joint_committee_name: "FOR THREE" }],
 };
 
 function employerItem(committee, i) {
@@ -65,16 +77,27 @@ createServer(async (req, res) => {
 
   if (p === "/committees/") {
     const page = Number(u.searchParams.get("page") ?? 1);
+    if (u.searchParams.get("designation") === "J") {
+      const slice = jfcList.slice((page - 1) * 3, page * 3).map((id) => ({ committee_id: id, name: jfcNames[id], designation: "J" }));
+      return send(200, { pagination: { page, pages: 2, per_page: 100, count: jfcList.length }, results: slice });
+    }
     const slice = page === 1 ? leadership.slice(0, 2) : page === 2 ? leadership.slice(2) : [];
     return send(200, { pagination: { page, pages: 2, per_page: 100, count: leadership.length }, results: slice });
+  }
+  const hist = p.match(/^\/committee\/([A-Z0-9]+)\/history\/(\d+)\/$/);
+  if (hist) {
+    const id = hist[1];
+    const cycle = Number(hist[2]);
+    if (id === "C00900004") return send(404, { error: "no such committee" });
+    if (id === "C00900005") return send(200, { pagination: { page: 1, pages: 0, per_page: 20, count: 0 }, results: [] });
+    const rec = { committee_id: id, cycle, name: jfcNames[id] ?? `COMMITTEE ${id}`, designation: jfcNames[id] ? "J" : "P" };
+    if (mode !== "nokey") rec.jfc_committee = participants[id] ?? [];
+    return send(200, { pagination: { page: 1, pages: 1, per_page: 20, count: 1 }, results: [rec] });
   }
   const detail = p.match(/^\/committee\/([A-Z0-9]+)\/$/);
   if (detail) {
     const id = detail[1];
-    if (!(id in jfcs)) return send(404, { error: "no such committee" });
-    const rec = { committee_id: id, name: `COMMITTEE ${id}`, designation: "P" };
-    if (jfcs[id] !== undefined) rec.jfc_committee = jfcs[id];
-    return send(200, { pagination: { page: 1, pages: 1, per_page: 20, count: 1 }, results: [rec] });
+    return send(200, { pagination: { page: 1, pages: 1, per_page: 20, count: 1 }, results: [{ committee_id: id, name: `COMMITTEE ${id}`, designation: "P" }] });
   }
   if (p === "/schedules/schedule_a/by_employer/") {
     byEmployerCalls++;

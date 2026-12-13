@@ -2,7 +2,7 @@
 //   npx tsx --test ingest/src/lib/fecemployer.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanFecId, currentCycle, employerUrl, hasEmployerShape, jfcIds, parseEmployerItem, sponsorIds } from "./fecemployer.js";
+import { cleanFecId, currentCycle, employerUrl, hasEmployerShape, historyRecord, jfcParticipants, jfcQueue, parseEmployerItem, sponsorIds } from "./fecemployer.js";
 
 test("cycle is the even year at or after today", () => {
   assert.equal(currentCycle(new Date("2026-12-13T00:00:00Z")), 2026);
@@ -64,9 +64,28 @@ test("sponsors: from the id list and the sponsor list, deduplicated, bad ids dro
   assert.deepEqual(sponsorIds(null), []);
 });
 
-test("jfc ids: the key counts as seen even when empty; a missing key is reported", () => {
-  assert.deepEqual(jfcIds({ jfc_committee: [{ joint_committee_id: "c00900001" }, { joint_committee_id: "x" }] }), { ids: ["C00900001"], hasKey: true });
-  assert.deepEqual(jfcIds({ jfc_committee: [] }), { ids: [], hasKey: true });
-  assert.deepEqual(jfcIds({ jfc_committee: null }), { ids: [], hasKey: true });
-  assert.deepEqual(jfcIds({ name: "x" }), { ids: [], hasKey: false });
+test("jfc participants: ids cleaned, names kept, an empty key counts as seen, a missing key is reported", () => {
+  assert.deepEqual(
+    jfcParticipants({ jfc_committee: [{ joint_committee_id: "c00718866", joint_committee_name: "JON OSSOFF\u0000 FOR SENATE" }, { joint_committee_id: "x" }, { joint_committee_id: "C00718866" }, { joint_committee_id: "C00913566" }] }),
+    { participants: [{ id: "C00718866", name: "JON OSSOFF  FOR SENATE" }, { id: "C00913566", name: null }], hasKey: true },
+  );
+  assert.deepEqual(jfcParticipants({ jfc_committee: [] }), { participants: [], hasKey: true });
+  assert.deepEqual(jfcParticipants({ jfc_committee: null }), { participants: [], hasKey: true });
+  assert.deepEqual(jfcParticipants({ name: "x" }), { participants: [], hasKey: false });
+  assert.deepEqual(jfcParticipants(undefined), { participants: [], hasKey: false });
+});
+
+test("history record: the matching cycle, else the first result", () => {
+  assert.deepEqual(historyRecord([{ cycle: 2024, a: 1 }, { cycle: 2026, a: 2 }], 2026), { cycle: 2026, a: 2 });
+  assert.deepEqual(historyRecord([{ a: 1 }, { a: 2 }], 2026), { a: 1 });
+  assert.equal(historyRecord([], 2026), undefined);
+  assert.equal(historyRecord(null, 2026), undefined);
+});
+
+test("jfc queue: never checked first, then stale oldest first, fresh ones left out", () => {
+  const now = Date.UTC(2026, 11, 13);
+  const day = 86_400_000;
+  const checked = new Map([["C00000002", now - 40 * day], ["C00000003", now - 5 * day], ["C00000004", now - 90 * day]]);
+  assert.deepEqual(jfcQueue(["C00000001", "C00000002", "C00000003", "C00000004", "C00000005"], checked, now, 30), ["C00000001", "C00000005", "C00000004", "C00000002"]);
+  assert.deepEqual(jfcQueue([], checked, now, 30), []);
 });
