@@ -17,7 +17,7 @@ export const PAGE_TYPES: readonly PageType[] = [
 const SECTION: Record<string, PageType> = {
   "lobbying": "lobbying", "lobbying-issues": "lobbying", "lobbyist-contributions": "lobbying",
   "contracts": "contracts", "grants": "contracts",
-  "donations": "donations", "outside-spending": "donations",
+  "donations": "donations", "outside-spending": "donations", "employer-gifts": "donations",
   "rates": "rates", "markets": "rates",
   "guides": "guide", "faq": "guide", "writing": "guide",
   // lists and screeners that lead to the entity pages

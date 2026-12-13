@@ -36,6 +36,8 @@ import { loadDla } from "./dla-build";
 import { emptyLobbyContrib, lobbyContribLog } from "./lobbygifts";
 import { emptyCampaign, campaignLog } from "./campaign";
 import { loadCampaign } from "./campaign-build";
+import { emptyEmployerGifts, employerLog } from "./employergifts";
+import { loadEmployerGifts } from "./employergifts-build";
 import { loadLobbyContrib } from "./lobbygifts-build";
 import { cleanFootnotes } from "./footnotes";
 import { contractDetailLog } from "./contracts";
@@ -92,7 +94,7 @@ async function load(): Promise<Flagship> {
     builtAt, connected: false, people: new Map(), companies: new Map(), securities: new Map(), filings: new Map(),
     market: emptyMarket(), txns: [], lobbying: [], contracts: [], committees: [], donationsByEmployer: [], donationsByState: [],
     donationWindowDays: 90, counts: {}, latestByPath: new Map(), issueNames: new Map(), companySize: new Map(), companySic: new Map(), seats: new Map(), footnotes: new Map(), form144: emptyForm144(), schedule13: emptySchedule13(), inst: emptyInst(), financials: emptyFinancials(), events: emptyEvents(), execPay: emptyPay(),
-    votes: emptyVotes(), outside: emptyOutside(), assistance: emptyAssistance(), dla: emptyDla(), lobbyContrib: emptyLobbyContrib(), campaign: emptyCampaign(),
+    votes: emptyVotes(), outside: emptyOutside(), assistance: emptyAssistance(), dla: emptyDla(), lobbyContrib: emptyLobbyContrib(), campaign: emptyCampaign(), employer: emptyEmployerGifts(),
   };
   const sql = db();
   if (!sql) { console.warn("[web] DATABASE_URL not set — flagship pages render empty states."); return empty; }
@@ -181,7 +183,7 @@ async function load(): Promise<Flagship> {
     ]);
 
     const model: Flagship = { ...empty, connected: true, issueNames: new Map(), companySize: new Map(), companySic: new Map(), seats: new Map(), footnotes: new Map(), form144: emptyForm144(), schedule13: emptySchedule13(), inst: emptyInst(), financials: emptyFinancials(), events: emptyEvents(), execPay: emptyPay(),
-      votes: emptyVotes(), outside: emptyOutside(), assistance: emptyAssistance(), dla: emptyDla(), lobbyContrib: emptyLobbyContrib(), campaign: emptyCampaign() };
+      votes: emptyVotes(), outside: emptyOutside(), assistance: emptyAssistance(), dla: emptyDla(), lobbyContrib: emptyLobbyContrib(), campaign: emptyCampaign(), employer: emptyEmployerGifts() };
 
     for (const c of companyRows) {
       model.companies.set(c.id, { id: c.id, name: c.name, cik: c.cik, slug: c.slug, primaryTicker: c.primary_ticker, sector: c.sector,
@@ -545,6 +547,16 @@ async function load(): Promise<Flagship> {
 
     // One page per company: a company with a ticker page of its own is shown there (lib/onepage.ts).
     console.log(`[web] ${onePageLog(assignCompanyPages(model))}`);
+
+    // Employer gifts to members of Congress (migration 0043): shown only when every credited committee
+    // has been read for the cycle (lib/employergifts.ts). Own try/catch: a missing table leaves it out.
+    // Runs after assignCompanyPages: a matched company's page is its ticker page (stockPath), set there.
+    try {
+      model.employer = await loadEmployerGifts(sql, model, builtAt);
+      console.log(`[web] ${employerLog(model.employer)}`);
+    } catch (err) {
+      console.warn("[web] employer gifts skipped:", (err as Error).message);
+    }
 
     model.counts = {
       people: model.people.size, companies: model.companies.size, securities: model.securities.size, filings: model.filings.size,

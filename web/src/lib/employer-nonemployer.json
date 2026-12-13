@@ -1,0 +1,10 @@
+{
+  "about": "Employer values that name no employer: what a donor writes when retired, not working or giving no answer. Keys are employerKey() output (lib/employergifts.ts). A group with one of these keys enters no ranking; its total is stated once. Prefixes match the start of a key.",
+  "keys": [
+    "ATTORNEY", "BEST EFFORTS", "CONSULTANT", "DISABLED", "FREELANCE", "FREELANCER", "HOME MAKER", "HOMEMAKER", "HOUSEWIFE",
+    "INDEPENDENT CONTRACTOR", "INFO REQUESTED", "INFORMATION REQUESTED", "INFORMATION REQUESTED PER BEST EFFORTS", "N A", "NA", "NO EMPLOYER",
+    "NONE", "NONE GIVEN", "NOT APPLICABLE", "NOT EMPLOYED", "NOT PROVIDED", "NULL", "PHYSICIAN", "REFUSED", "REQUESTED", "RETIRED",
+    "SELF", "SELF EMPLOYED", "SELFEMPLOYED", "STUDENT", "UNEMPLOYED", "UNKNOWN"
+  ],
+  "prefixes": ["SELF ", "INFORMATION REQUESTED"]
+}
