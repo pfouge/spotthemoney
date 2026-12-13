@@ -40,6 +40,8 @@ import { ingestCongressVotes } from "./sources/congress_votes.js";
 import { ingestTreasuryRealYieldCurve } from "./sources/treasury_real_yield_curve.js";
 import { ingestBlsCpi } from "./sources/bls_cpi.js";
 import { ingestFecCommittees } from "./sources/fec_committees.js";
+import { ingestFecMemberCommittees } from "./sources/fec_member_committees.js";
+import { ingestFecEmployerTotals } from "./sources/fec_employer_totals.js";
 import { ingestCitationCount } from "./jobs/citation_count.js";
 import { ingestSearchConsoleWeekly } from "./jobs/search_console_weekly.js";
 import { runXDaily } from "./jobs/x_daily.js";
@@ -66,6 +68,8 @@ const REGISTRY: Record<string, { label: string; cadence: string; daily: boolean;
   usaspending_details: { label: "USAspending award details by award id (fills blanks)", cadence: "daily", daily: true, run: ingestUsaspendingDetails },
   usaspending_assistance: { label: "USAspending federal financial assistance (grants, loans, direct payments; stored, not yet shown)", cadence: "daily", daily: true, run: ingestUsaspendingAssistance },
   fec_committees: { label: "FEC committee universe (members + top PACs)", cadence: "weekly", daily: true, run: ingestFecCommittees },
+  fec_member_committees: { label: "FEC members' committees (principal, leadership PAC, joint fundraising; employer gifts stage 1)", cadence: "daily", daily: true, run: ingestFecMemberCommittees },
+  fec_employer_totals: { label: "FEC itemized contributions by donor employer, per member committee (stored, not yet shown)", cadence: "daily", daily: true, run: ingestFecEmployerTotals },
   fec_schedule_a: { label: "FEC Schedule A Contributions", cadence: "daily", daily: true, run: ingestFecScheduleA },
   fec_independent_expenditures: { label: "FEC Schedule E independent expenditures (current cycle)", cadence: "daily", daily: true, run: ingestFecIndependentExpenditures },
   sec_company_size: { label: "SEC company size (shares outstanding, public float)", cadence: "daily", daily: true, run: ingestSecCompanySize },

@@ -104,6 +104,8 @@ jobs:
             sources: senate_lda usaspending
           - name: donations
             sources: fec_committees fec_schedule_a fec_independent_expenditures
+          - name: employer-gifts
+            sources: fec_member_committees fec_employer_totals
           - name: company-events
             sources: sec_company_events sec_exec_pay
           - name: proxy-pay
@@ -120,6 +122,7 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       FEC_API_KEY: ${{ secrets.FEC_API_KEY }}
+      FEC_API_KEY_EMPLOYER: ${{ secrets.FEC_API_KEY_EMPLOYER }}
       TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
       LDA_API_KEY: ${{ secrets.LDA_API_KEY }}
       BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
@@ -174,6 +177,8 @@ jobs:
             sources: senate_lda usaspending
           - name: donations
             sources: fec_committees fec_schedule_a fec_independent_expenditures
+          - name: employer-gifts
+            sources: fec_member_committees fec_employer_totals
           - name: company-events
             sources: sec_company_events sec_exec_pay
           - name: proxy-pay
@@ -190,6 +195,7 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       FEC_API_KEY: ${{ secrets.FEC_API_KEY }}
+      FEC_API_KEY_EMPLOYER: ${{ secrets.FEC_API_KEY_EMPLOYER }}
       TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
       LDA_API_KEY: ${{ secrets.LDA_API_KEY }}
       BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
