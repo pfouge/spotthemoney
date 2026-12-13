@@ -326,6 +326,24 @@ function numOrNull(v: string | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * A transaction date as YYYY-MM-DD, or null. XML Schema allows a date with a time-zone suffix,
+ * and some filing agents write one ("2026-12-02-05:00", filer agent 0001477932, 2026-12-12).
+ * The database driver could not read that form, so such a filing failed to store with
+ * "Invalid time value". The suffix says nothing about the day itself and is dropped. Anything
+ * that is not a real calendar date (2026-02-30, 2026-13-01, free text) is null: the row is
+ * stored with no trade date rather than the whole filing being lost.
+ */
+export function isoDateOnly(v: string | null | undefined): string | null {
+  if (v == null) return null;
+  const m = /^\s*(\d{4})-(\d{2})-(\d{2})(?:$|[T\sZ+-])/.exec(v);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return null;
+  return `${m[1]}-${m[2]}-${m[3]}`;
+}
+
 function parseTransactionBlock(block: string, isDerivative: boolean): ParsedTransaction {
   // transactionCode lives inside <transactionCoding>, as direct text (no <value> wrapper).
   const codingBlock = tagBlock(block, "transactionCoding");
@@ -333,7 +351,7 @@ function parseTransactionBlock(block: string, isDerivative: boolean): ParsedTran
 
   // transactionDate, transactionShares, transactionPricePerShare all use the nested
   // <value> wrapper convention.
-  const transactionDate = tagValue(block, "transactionDate");
+  const transactionDate = isoDateOnly(tagValue(block, "transactionDate"));
   const transactionShares = numOrNull(tagValue(block, "transactionShares"));
   const transactionPricePerShare = numOrNull(tagValue(block, "transactionPricePerShare"));
 
@@ -605,9 +623,9 @@ export async function storeForm4Filing(sql: Sql, input: StoreForm4Input): Promis
     companyCreated = Boolean(company!.inserted);
   }
 
-  // people: upsert on cik (0005 partial unique index). Slug collisions are
-  // quarantined rather than guessed at (contract-directed fallback behavior);
-  // the market-wide path suffixes the CIK instead, since collisions are routine there.
+  // people: upsert on cik (0005 partial unique index). A new person whose name-based slug is
+  // taken by someone else gets the CIK appended (both paths; until 2026-12-12 the tracked path
+  // quarantined the filing instead and lost it).
   let personId: number;
   let personCreated = false;
   try {
@@ -628,9 +646,17 @@ export async function storeForm4Filing(sql: Sql, input: StoreForm4Input): Promis
       const [row] = await sql`select id from people where cik = ${ownerCik}`;
       personId = Number(row!.id);
     } else {
+      // A new person whose name another person already uses gets the CIK after the slug, as on
+      // the market-wide path (2026-12-12: three filings were lost to "duplicate key" before).
+      // A person already on file keeps the slug it has: only the name is updated.
+      const ownerCik = clean.rptOwnerCik ?? null;
+      const base = slug || (ownerCik ? `person-${ownerCik}` : "person");
       const [person] = await sql`
         insert into people (full_name, cik, slug)
-        values (${clean.rptOwnerName}, ${clean.rptOwnerCik}, ${slug})
+        values (${clean.rptOwnerName}, ${ownerCik},
+                (case when exists (select 1 from people p2 where p2.slug = ${base}::citext
+                                     and p2.cik is distinct from ${ownerCik})
+                      then ${`${base}-${ownerCik ?? clean.accession}`} else ${base} end)::citext)
         on conflict (cik) where cik is not null do update
           set full_name = excluded.full_name
         returning id, (xmax = 0) as inserted

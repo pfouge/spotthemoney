@@ -2,7 +2,7 @@
 //   npx tsx --test ingest/src/sources/sec_form4.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseForm4Xml, slugifyCompany, primaryTicker, decodeXmlEntities, collectForm4Entries, guardFutureTxnDate, rotateByDay, outageCounter, isNotFound } from "./sec_form4.js";
+import { parseForm4Xml, slugifyCompany, primaryTicker, decodeXmlEntities, collectForm4Entries, guardFutureTxnDate, rotateByDay, outageCounter, isNotFound, isoDateOnly } from "./sec_form4.js";
 
 const XML = `<?xml version="1.0"?>
 <ownershipDocument>
@@ -221,4 +221,24 @@ test("guardFutureTxnDate: a trade date after the filing date is nulled; others u
   assert.deepEqual(guardFutureTxnDate("2026-09-15", "2026-09-17"), { date: "2026-09-15", nulled: false });
   assert.deepEqual(guardFutureTxnDate(null, "2026-09-17"), { date: null, nulled: false });
   assert.deepEqual(guardFutureTxnDate("2026-09-15", null), { date: "2026-09-15", nulled: false });
+});
+
+test("a transaction date with a time-zone suffix is stored as its day (2026-12-12)", () => {
+  // Filer agent 0001477932 writes <value>2026-12-02-05:00</value>; the driver could not read it
+  // and the filing failed to store with "Invalid time value".
+  assert.equal(isoDateOnly("2026-12-02-05:00"), "2026-12-02");
+  assert.equal(isoDateOnly("2026-12-02+01:00"), "2026-12-02");
+  assert.equal(isoDateOnly("2026-12-02Z"), "2026-12-02");
+  assert.equal(isoDateOnly(" 2026-12-02 "), "2026-12-02");
+  assert.equal(isoDateOnly("2026-12-02"), "2026-12-02");
+  assert.equal(isoDateOnly("2026-02-30"), null, "not a calendar date");
+  assert.equal(isoDateOnly("2026-13-01"), null);
+  assert.equal(isoDateOnly("12/02/2026"), null);
+  assert.equal(isoDateOnly("2026-12-021"), null);
+  assert.equal(isoDateOnly(""), null);
+  assert.equal(isoDateOnly(null), null);
+  const p = parseForm4Xml(XML.split("<value>2026-09-15</value>").join("<value>2026-09-15-04:00</value>"));
+  assert.ok(p.transactions.length > 0);
+  for (const t of p.transactions) assert.ok(t.transactionDate == null || /^\d{4}-\d{2}-\d{2}$/.test(t.transactionDate), String(t.transactionDate));
+  assert.ok(p.transactions.some((t) => t.transactionDate === "2026-09-15"));
 });

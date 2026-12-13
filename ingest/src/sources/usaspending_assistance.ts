@@ -40,7 +40,7 @@
 //
 // TEST HOOK: USASPENDING_API_BASE (shared with the contracts job) points at a local fake.
 
-import { fetchJson } from "../lib/http.js";
+import { BodyCutError, fetchJson } from "../lib/http.js";
 import { scrubDeep } from "../lib/sanitize.js";
 import { createRunContext, SystemicFailureError } from "../lib/run.js";
 import { getDb, closeDb } from "../lib/db.js";
@@ -62,6 +62,8 @@ const SEARCH_URL = `${process.env.USASPENDING_API_BASE ?? "https://api.usaspendi
 const PAGE_LIMIT = 100;
 const SLICE_DAYS = 30;
 const COMPANY_PAGES = 3;
+/** A page whose body is cut off on every attempt is asked again as SPLIT pages of PAGE_LIMIT / SPLIT rows. */
+const SPLIT = 4;
 const MAX_CONSECUTIVE_FAILURES = 5;
 
 interface SearchResponse {
@@ -143,7 +145,10 @@ export async function ingestUsaspendingAssistance(): Promise<IngestRunResult> {
   const keptByKind: Record<string, number> = {};
   for (const k of ALL_KINDS) { seenByKind[k] = 0; keptByKind[k] = 0; }
 
-  async function search(kind: AssistanceKind, slice: Slice, page: number, recipientText?: string): Promise<SearchResponse> {
+  let bodiesSplit = 0;
+  let subpagesSkipped = 0;
+
+  async function search(kind: AssistanceKind, slice: Slice, page: number, recipientText?: string, limit = PAGE_LIMIT): Promise<SearchResponse> {
     const spec = KIND_SPECS[kind];
     const n = neg[kind];
     for (;;) {
@@ -157,7 +162,7 @@ export async function ingestUsaspendingAssistance(): Promise<IngestRunResult> {
         requests++;
         const resp = await fetchJson<SearchResponse>(SEARCH_URL, {
           method: "POST",
-          body: { filters, fields, limit: PAGE_LIMIT, page, order: "desc", sort: spec.amountField },
+          body: { filters, fields, limit, page, order: "desc", sort: spec.amountField },
         });
         if (!shapeProven) {
           if (!looksLikeSearchAnswer(resp)) throw new ShapeError("first answer is not {results: [objects with generated_internal_id]}");
@@ -187,6 +192,40 @@ export async function ingestUsaspendingAssistance(): Promise<IngestRunResult> {
           ctx.warn(`${kind}: field "${next}" rejected (${msg}) - continuing without it.`);
         }
       }
+    }
+  }
+
+  /**
+   * One page of PAGE_LIMIT rows. When the API cuts the body off on every attempt (2026-12-12:
+   * large answers of direct payments, about 6 KB a row), the same rows are asked as SPLIT
+   * smaller pages; a small page that is still cut is skipped and counted, not fatal.
+   */
+  async function searchPage(kind: AssistanceKind, slice: Slice, page: number, recipientText?: string): Promise<SearchResponse> {
+    try {
+      return await search(kind, slice, page, recipientText);
+    } catch (err) {
+      if (!(err instanceof BodyCutError)) throw err;
+      bodiesSplit++;
+      consecutiveFailures = Math.max(0, consecutiveFailures - 1);
+      ctx.warn(`${kind} ${recipientText ? "company search" : `slice ${slice.start}`} page ${page}: ${err.message}; asking it as ${SPLIT} smaller pages`);
+      const sub = PAGE_LIMIT / SPLIT;
+      const results: Record<string, unknown>[] = [];
+      let hasNext = false;
+      for (let j = 1; j <= SPLIT; j++) {
+        try {
+          const r = await search(kind, slice, (page - 1) * SPLIT + j, recipientText, sub);
+          results.push(...(r.results ?? []));
+          hasNext = r.page_metadata?.hasNext ?? false;
+          if (!hasNext) break;
+        } catch (subErr) {
+          if (!(subErr instanceof BodyCutError)) throw subErr;
+          subpagesSkipped++;
+          hasNext = true;
+          ctx.warn(`${kind} page ${page} part ${j}: still cut off; ${sub} rows skipped this run`);
+          if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) throw subErr;
+        }
+      }
+      return { results, page_metadata: { hasNext } };
     }
   }
 
@@ -256,7 +295,7 @@ export async function ingestUsaspendingAssistance(): Promise<IngestRunResult> {
         let hasNext = true;
         while (hasNext && page <= pagesPerSlice) {
           if (outOfTime()) { stopped = "time budget reached"; break; }
-          const resp = await search(kind, slice, page);
+          const resp = await searchPage(kind, slice, page);
           for (const row of resp.results ?? []) await store(row, kind, `${kind} slice ${slice.start} page ${page}`);
           hasNext = resp.page_metadata?.hasNext ?? false;
           page++;
@@ -294,7 +333,7 @@ export async function ingestUsaspendingAssistance(): Promise<IngestRunResult> {
             let hasNext = true;
             while (hasNext && page <= COMPANY_PAGES) {
               if (outOfTime()) { stopped = "time budget reached"; break; }
-              const resp = await search(kind, wholeWindow, page, text);
+              const resp = await searchPage(kind, wholeWindow, page, text);
               for (const row of resp.results ?? []) {
                 if (normalizeOrgName(row["Recipient Name"] as string | null) !== key) { seenByKind[kind] = (seenByKind[kind] ?? 0) + 1; continue; }
                 if (await store(row, kind, `company "${name.slice(0, 30)}"`)) kept++;
@@ -340,6 +379,8 @@ export async function ingestUsaspendingAssistance(): Promise<IngestRunResult> {
       from assistance_awards`;
 
   ctx.extra["mode"] = mode;
+  ctx.extra["bodies_cut_split"] = bodiesSplit;
+  ctx.extra["subpages_skipped"] = subpagesSkipped;
   ctx.extra["resumed"] = resume;
   ctx.extra["full_sweep_complete"] = mode === "full" && complete;
   ctx.extra["last_full_sweep_at"] = lastFullAt ? lastFullAt.toISOString() : null;
