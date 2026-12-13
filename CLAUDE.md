@@ -5053,3 +5053,8 @@ hub page `/employer-gifts/`, sections on company and member pages).
   JFC with no member, a 404, an empty answer, a JFC joined through a leadership PAC, and a `nokey` mode);
   `scripts/verify-employer-gifts.mjs` has 62 checks (JFC links end to end, budget-out still derives links, no-key
   failure, employer totals pull JFC committees).
+
+### Employer gifts: time budgets that fit one ingest slot (2026-12-13)
+
+- The first manual ingest of both sources timed out at 55 minutes: 20 + 35 minutes of budget plus setup do not fit one matrix slot. The retry then ran the totals again.
+- Defaults are now `FEC_MEMBER_JFC_MAX_MINUTES` 18 and `FEC_EMPLOYER_MAX_MINUTES` 28, so the daily `employer-gifts` slot ends inside its 55 minutes. The catch-up workflow still sets 25 and 30 in its own 65-minute job.
