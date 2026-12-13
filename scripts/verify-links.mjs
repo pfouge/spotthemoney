@@ -96,7 +96,9 @@ const isFinView = (path, hash) => path === FIN_SCREENER && hash.includes("=") &&
 // Company events and executive pay hubs (web/src/lib/events8k.ts HUB_VIEWS, execpay.ts PAY_HUB_VIEWS).
 const HUB_VIEWS = { "/company-events/": ["q", "item", "division", "form", "w", "sort", "dir", "page", "n"], "/executive-pay/": ["q", "division", "fy", "min", "sort", "dir", "page", "n"] };
 const isHubView = (path, hash) => path in HUB_VIEWS && hash.includes("=") && [...new URLSearchParams(hash).keys()].every((key) => HUB_VIEWS[path].includes(key));
-Object.assign(HUB_VIEWS, { "/planned-sales/": ["q", "division", "form", "plan", "min", "w", "sort", "dir", "page", "n"], "/large-holders/": ["q", "division", "schedule", "pct", "w", "sort", "dir", "page", "n"] });
+Object.assign(HUB_VIEWS, { "/planned-sales/": ["q", "division", "form", "plan", "min", "w", "sort", "dir", "page", "n"], "/large-holders/": ["q", "division", "schedule", "pct", "w", "sort", "dir", "page", "n"],
+  // The employer gifts hub (web/src/lib/employergifts-view.ts hash keys).
+  "/employer-gifts/": ["pool", "co", "cycle"] });
 // The roll call hub's views (web/src/lib/votes.ts KEYS).
 const VOTES_HUB = "/congress-votes/";
 const VOTE_KEYS = ["q", "chamber", "result", "w", "member", "sort", "dir", "page", "n"];

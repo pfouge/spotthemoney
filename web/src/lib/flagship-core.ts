@@ -12,6 +12,7 @@ import type { PayData } from "./execpay";
 import type { VotesModel } from "./votes";
 import type { OutsideData } from "./outsidespending";
 import type { CampaignData } from "./campaign";
+import type { EmployerGifts } from "./employergifts";
 import type { AssistanceData } from "./assistance";
 import type { DlaData } from "./dla";
 import type { LobbyContribData } from "./lobbygifts";
@@ -172,6 +173,8 @@ export interface Flagship {
   lobbyContrib: LobbyContribData;
   /** Campaign committees linked to members and their itemized receipts (lib/campaign.ts). Empty likewise. */
   campaign: CampaignData;
+  /** Employer gifts to members of Congress (lib/employergifts.ts). Empty until every committee has been read for the cycle. */
+  employer: EmployerGifts;
 }
 
 /** "EVP &amp; CFO" → "EVP & CFO". Titles reached the database with XML escapes intact (migration 0016 repairs the stored rows). */

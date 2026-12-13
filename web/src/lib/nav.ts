@@ -36,6 +36,7 @@ export const NAV: NavGroup[] = [
     { href: "/lobbying-issues/", label: "Lobbying by issue", desc: "Filings grouped by the issue they name", live: true },
     { href: "/lobbyist-contributions/", label: "Lobbyist contributions", desc: "Gifts and contributions reported by lobbyists", live: true },
     { href: "/donations/", label: "Donations", desc: "Campaign receipts reported to the FEC", live: true },
+    { href: "/employer-gifts/", label: "Employer gifts", desc: "Donors to Congress by the employer they list", live: true },
     { href: "/contracts/", label: "Contracts", desc: "Federal contract awards by agency", live: true },
     { href: "/grants/", label: "Grants and loans", desc: "Federal grants and loans to recipients", live: true },
   ] },
@@ -74,7 +75,7 @@ const RULES: [prefix: string, key: string][] = [
   ["/congress/", "congress"], ["/congress-", "congress"], ["/outside-spending/", "washington"],
   ["/insiders/", "insiders"], ["/disclosures/", "insiders"], ["/planned-sales/", "insiders"], ["/large-holders/", "insiders"], ["/institutional-holders/", "insiders"],
   ["/stocks/", "companies"], ["/companies/", "companies"], ["/industries/", "companies"], ["/company-", "companies"], ["/executive-pay/", "companies"],
-  ["/washington/", "washington"], ["/lobbying", "washington"], ["/lobbyist-", "washington"], ["/donations/", "washington"], ["/contracts/", "washington"], ["/grants/", "washington"],
+  ["/washington/", "washington"], ["/lobbying", "washington"], ["/lobbyist-", "washington"], ["/donations/", "washington"], ["/employer-gifts/", "washington"], ["/contracts/", "washington"], ["/grants/", "washington"],
   ["/rates/", "markets"], ["/markets/", "markets"],
 ];
 

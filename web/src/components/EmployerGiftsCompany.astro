@@ -1,0 +1,41 @@
+---
+// "Gifts to Congress from people who list <company> as their employer" on a company's page (lib/employergifts.ts
+// has the rules). Renders nothing unless the employer hub is shown and a group is matched to this company.
+// People who list the company as their employer, never the company; itemized money only; the company's own
+// PAC is not in it; nothing here says why anyone gave.
+import type { Flagship } from "../lib/flagship";
+import { num } from "../lib/flagship";
+import { currentGifts, hubShown, EG_CAVEAT } from "../lib/employergifts";
+import { COMPANY_MEMBERS, groupHref, money, shareText } from "../lib/employergifts-view";
+
+interface Props { model: Flagship; companyId: number; name: string }
+const { model, companyId, name } = Astro.props;
+const r = hubShown(model.employer) ? currentGifts(model.employer) : null;
+const g = r?.byCompany.get(companyId) ?? null;
+const rows = g ? g.members.slice(0, COMPANY_MEMBERS) : [];
+---
+{r && g && (
+  <section class="panel" data-panel aria-labelledby="employer-gifts" data-employer-gifts data-eg-total={Math.round(g.cents) / 100} data-eg-members={g.memberCount} data-eg-key={g.key}>
+    <h2 id="employer-gifts">Gifts to Congress from people who list {name} as their employer</h2>
+    <p data-eg-summary>People who list {name} as their employer made {num(g.contributions)} itemized {g.contributions === 1 ? "contribution" : "contributions"} worth {money(g.cents)} to the committees of {num(g.memberCount)} {g.memberCount === 1 ? "member" : "members"} of Congress in the {r.cycle} cycle: {shareText(g.demCents, g.cents)} to Democrats and {shareText(g.repCents, g.cents)} to Republicans.</p>
+    <p class="cc-note" data-eg-caveat>{EG_CAVEAT} <a href="/methodology/#employer-gifts">How this is worked out</a>.</p>
+    <div class="tablewrap" data-preview="10"><table class="data" data-sortable data-eg-company-members><thead><tr>
+      <th aria-sort="none" data-type="text"><button type="button" class="sort" aria-label="Sort by member">Member<span class="arr" aria-hidden="true"></span></button></th>
+      <th aria-sort="none" data-type="text"><button type="button" class="sort" aria-label="Sort by party">Party<span class="arr" aria-hidden="true"></span></button></th>
+      <th aria-sort="none" data-type="text"><button type="button" class="sort" aria-label="Sort by state">State<span class="arr" aria-hidden="true"></span></button></th>
+      <th class="num" aria-sort="none" data-type="num"><button type="button" class="sort" aria-label="Sort by amount">Amount<span class="arr" aria-hidden="true"></span></button></th>
+      <th class="num" aria-sort="none" data-type="num"><button type="button" class="sort" aria-label="Sort by contributions">Contributions<span class="arr" aria-hidden="true"></span></button></th>
+    </tr></thead><tbody>
+      {rows.map((m) => (
+        <tr data-member={m.personId}>
+          <td class="wrap" data-v={m.name.toLowerCase().replace(/[<>"]/g, "")}>{m.path ? <a href={m.path}>{m.name}</a> : m.name}</td>
+          <td data-v={m.bucket}>{m.party ?? "—"}</td>
+          <td data-v={m.state ?? ""}>{m.state ?? "—"}</td>
+          <td class="num" data-v={Math.round(m.cents)}>{money(m.cents)}</td>
+          <td class="num" data-v={m.contributions}>{num(m.contributions)}</td>
+        </tr>
+      ))}
+    </tbody></table></div>
+    <p class="cc-note"><a href={groupHref(g.key, "site")} data-eg-link>All {num(g.memberCount)} {g.memberCount === 1 ? "member" : "members"} and how this compares with other employers</a></p>
+  </section>
+)}

@@ -28,6 +28,7 @@ const FILES: Record<string, [string, PageType]> = {
   "grants/index.astro": ["/grants/", "contracts"],
   "donations/index.astro": ["/donations/", "donations"],
   "outside-spending.astro": ["/outside-spending/", "donations"],
+  "employer-gifts.astro": ["/employer-gifts/", "donations"],
   "rates/index.astro": ["/rates/", "rates"],
   "rates/i-bonds.astro": ["/rates/i-bonds/", "rates"],
   "rates/tips.astro": ["/rates/tips/", "rates"],

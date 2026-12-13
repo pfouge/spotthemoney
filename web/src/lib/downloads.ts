@@ -39,6 +39,8 @@ import { CSV_COLUMNS as LOBBY_CSV_COLUMNS } from "./lobbygifts";
 import { readCsvFile } from "./lobbygifts-build";
 import { RECENT_DAYS, fecCommitteeUrl, type CampaignCommittee } from "./campaign";
 import { WFE, marketCsvRows, type MarketCsvRow } from "./worldmarkets";
+import { currentGifts, hubShown as employerShown } from "./employergifts";
+import { dollars, type Group as EgGroup, type MemberRow } from "./employergifts-view";
 
 export const MAX_ROWS = 50_000;
 export type Group = "congress" | "insiders" | "washington" | "rates" | "markets";
@@ -52,7 +54,7 @@ export interface DownloadFile {
   about: string;           // one line: what the rows are
   rows: number;
   updated: string | null;  // newest date in the file
-  kind: "trades" | "members" | "seats" | "companies" | "notices" | "holders" | "inst" | "financials" | "events" | "execpay" | "lobbying" | "contracts" | "rates" | "markets" | "votes" | "outside" | "assistance" | "lobbycontrib" | "campaign";
+  kind: "trades" | "members" | "seats" | "companies" | "notices" | "holders" | "inst" | "financials" | "events" | "execpay" | "lobbying" | "contracts" | "rates" | "markets" | "votes" | "outside" | "assistance" | "lobbycontrib" | "campaign" | "employer";
   /** Size in bytes when it is known without reading the text (files streamed to disk). */
   bytes?: number;
   columns: { key: string; about: string }[];
@@ -508,6 +510,38 @@ async function build(): Promise<Downloads> {
     ];
     const campRows = [...m.campaign.committees].sort((a, b) => (a.memberName < b.memberName ? -1 : a.memberName > b.memberName ? 1 : a.fecId < b.fecId ? -1 : 1));
     add(file({ name: "campaign-committees.csv", group: "washington", kind: "campaign", title: "Campaign committees linked to members", about: "One row per campaign committee linked to a member of Congress, with counts of the itemized receipts this site holds. No donor names, no sums.", updated: newest(campRows.map((c) => c.newest)) }, campCols, campRows));
+  }
+
+  // Employer gifts (lib/employergifts.ts): one row per (employer group, member) for the 500 largest groups of all
+  // employers in the newest cycle. People who list an employer, not the employer; itemized money only.
+  if (employerShown(m.employer)) {
+    const r = currentGifts(m.employer)!;
+    interface EgRow { g: EgGroup; m: MemberRow }
+    const egCols: Column<EgRow>[] = [
+      { key: "cycle", about: "The FEC election cycle (the even year it ends in).", get: () => r.cycle },
+      { key: "employer_key", about: "The group's key: the employer as written, with capitals, punctuation and endings such as Inc, LLC and PBC set aside. Several spellings are one key; keys that match one company's page here are one group, keyed by the largest.", get: (x) => x.g.key },
+      { key: "employer_label", about: "The company's name when the group is matched to a company page here, otherwise the spelling donors used most.", get: (x) => x.g.label },
+      { key: "company", about: "The company the group is matched to, by a checked list of names or an exact name match. Empty when it is not matched.", get: (x) => x.g.company?.name },
+      { key: "company_page", about: "The company's page on this site, when the group is matched to one.", get: (x) => (x.g.company ? SITE_URL + x.g.company.path : null) },
+      { key: "member", about: "The member of Congress credited with the money, by the credit rule on the Methodology page.", get: (x) => x.m.name },
+      { key: "bioguide_id", about: "The member's id in the Biographical Directory of the U.S. Congress.", get: (x) => x.m.bioguide },
+      { key: "party", about: "The member's party as the roster states it.", get: (x) => x.m.rosterParty },
+      { key: "chamber", about: "house or senate.", get: (x) => x.m.chamber },
+      { key: "state", about: "Two-letter state of the member's seat.", get: (x) => x.m.state },
+      { key: "total", about: "Dollars in itemized individual contributions from people who list the employer, to the member's credited committees in the cycle. A floor: contributions of $200 or less from one donor in the cycle are not itemized.", get: (x) => dollars(x.m.cents) },
+      { key: "contributions", about: "Number of those itemized contributions.", get: (x) => x.m.contributions },
+      { key: "committee_roles", about: "The committees the money went through: campaign committee, leadership PAC or joint fundraising committee.", get: (x) => x.m.via.join("; ") },
+    ];
+    let groups = r.csv;
+    let egRows: EgRow[] = groups.flatMap((g) => g.members.map((mm) => ({ g, m: mm })));
+    let egFile = file({ name: `employer-gifts-${r.cycle}.csv`, group: "washington", kind: "employer", title: `Itemized contributions to members of Congress by donors' employer, ${r.cycle} cycle`, about: `One row per employer group and member of Congress credited, for the ${groups.length} employer groups with the most itemized contribution dollars in the ${r.cycle} cycle, from FEC filings. People who list an employer, not the employer.`, updated: m.employer.builtAt }, egCols, egRows);
+    // Far below Cloudflare's 25 MiB limit: fewer groups, the smallest dropped first, if one file would pass 15 MB.
+    while (groups.length > 10 && Buffer.byteLength(egFile.body(), "utf8") > 15_000_000) {
+      groups = groups.slice(0, Math.floor(groups.length / 2));
+      egRows = groups.flatMap((g) => g.members.map((mm) => ({ g, m: mm })));
+      egFile = file({ name: `employer-gifts-${r.cycle}.csv`, group: "washington", kind: "employer", title: egFile.title, about: egFile.about.replace(/for the \d+ employer groups/, `for the ${groups.length} employer groups`), updated: egFile.updated }, egCols, egRows);
+    }
+    add(egFile);
   }
 
   // Lobbyist contributions (Form LD-203): files streamed to disk by lib/lobbygifts-build.ts.

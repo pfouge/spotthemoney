@@ -1,13 +1,17 @@
 {
   "campaign-donations-fec-data": {
-    "reviewed": "2026-11-28",
+    "reviewed": "2026-12-13",
     "covers": {
       "web/src/pages/donations/index.astro": "b815d9c87ba921ad",
       "ingest/src/sources/fec_committees.ts": "8c61e370f5ab8cc3",
       "web/src/lib/campaign.ts": "9318bf48159367b1",
       "web/src/components/CampaignCommittee.astro": "b2ca9af1a429e965",
       "web/src/lib/outsidespending.ts": "750b472a9b375703",
-      "web/src/components/OutsideSpending.astro": "4c38e557d0a2017e"
+      "web/src/components/OutsideSpending.astro": "4c38e557d0a2017e",
+      "web/src/lib/employergifts.ts": "7477d587d5d87862",
+      "web/src/components/EmployerGiftsCompany.astro": "5dcd5daf633daa94",
+      "web/src/components/EmployerGiftsMember.astro": "7ea9042e641bc0f6",
+      "web/src/pages/employer-gifts.astro": "d2f668a1e0e9406c"
     }
   },
   "congress-stock-trading-rules": {
@@ -86,17 +90,17 @@
     }
   },
   "how-to-cite-and-reuse": {
-    "reviewed": "2026-11-29",
+    "reviewed": "2026-12-13",
     "covers": {
       "web/src/lib/cite.ts": "27f70b9f4d8a4f57",
       "web/src/scripts/share.ts": "6319f437e92b46fc",
       "web/src/components/SourcePanel.astro": "bd43a9bfb0d8c7e2",
       "web/src/pages/terms.astro": "717bde0d44213bfc",
-      "web/src/lib/downloads.ts": "ab99cd334d814ab1",
+      "web/src/lib/downloads.ts": "def0b0bcdc28bebd",
       "web/src/lib/csv.ts": "9e96e24e5bc8a7c8",
-      "web/src/pages/downloads/index.astro": "e6d85649835449f9",
+      "web/src/pages/downloads/index.astro": "2e570208030991a1",
       "web/src/components/DownloadCsv.astro": "73f952882951a423",
-      "web/src/lib/datafiles.ts": "bae8dbba78c85f4a",
+      "web/src/lib/datafiles.ts": "b50a8bc5ec46f016",
       "web/src/pages/developers.astro": "a208e135a937443e"
     }
   },
@@ -121,12 +125,12 @@
     }
   },
   "how-to-read-a-congressional-trade-report": {
-    "reviewed": "2026-11-29",
+    "reviewed": "2026-12-13",
     "covers": {
       "web/src/components/TxnTable.astro": "e308d7ee77201988",
       "ingest/py/senate_import.py": "07fb64601f9adcc9",
       "web/src/lib/profile.ts": "bd5d636516362e3f",
-      "web/src/pages/congress/[slug].astro": "1ebd84037b605c2c",
+      "web/src/pages/congress/[slug].astro": "c85aaad70346fd6b",
       "web/src/lib/directory.ts": "0466a663969706ab",
       "web/src/pages/congress-members.astro": "7f963f509f3e04b3",
       "web/src/lib/committees.ts": "b0ef39eec547918e",
@@ -243,7 +247,7 @@
     }
   },
   "what-is-form-4": {
-    "reviewed": "2026-11-29",
+    "reviewed": "2026-12-13",
     "covers": {
       "web/src/lib/flagship-core.ts#FORM4_DEADLINE_DAYS": "381eeb9c5d6bd607",
       "web/src/lib/flagship-core.ts#isLate": "cab0d94228039fa5",
@@ -253,7 +257,7 @@
       "web/src/lib/links.ts": "66c5bbd9ec7effba",
       "web/src/lib/footnotes.ts": "b97e4487728d6b9e",
       "web/src/components/TxnTable.astro": "e308d7ee77201988",
-      "web/src/lib/server/od.ts": "0ae608e82e114807",
+      "web/src/lib/server/od.ts": "d7cbfbec76070565",
       "web/src/components/OdPageView.astro": "f727b4d29bcd0e7d",
       "web/src/lib/market.ts": "1c1fe024c48cfb64",
       "web/src/pages/stocks/[ticker].astro": "f11e52af8d0cf14e",

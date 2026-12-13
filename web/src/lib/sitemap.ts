@@ -20,6 +20,8 @@ import { EVENTS_PATH } from "./events8k";
 import { PAY_PATH } from "./execpay";
 import { VOTES_PATH } from "./votes";
 import { OUTSIDE_PATH } from "./outsidespending";
+import { hubShown as employerShown } from "./employergifts";
+import { EG_PATH } from "./employergifts-view";
 import { INDUSTRIES_PATH } from "./industries";
 import { INST_HUB_PATH, instHubShown } from "./inst13f-hub";
 import { plannedShown } from "./plannedsales-build";
@@ -96,6 +98,8 @@ export async function buildSitemaps(): Promise<ChildSitemap[]> {
     { loc: "/donations/", lastmod: built, changefreq: "daily", priority: 0.7 },
     { loc: "/lobbying/", lastmod: built, changefreq: "daily", priority: 0.7 },
     ...(model.outside.shown ? [{ loc: OUTSIDE_PATH, lastmod: built, changefreq: "daily" as const, priority: 0.7 }] : []),
+    // Employer gifts: listed only when every credited committee has been read for the cycle (lib/employergifts.ts).
+    ...(employerShown(model.employer) ? [{ loc: EG_PATH, lastmod: built, changefreq: "daily" as const, priority: 0.6 }] : []),
     ...(issues.length ? [{ loc: ISSUES_PATH, lastmod: built, changefreq: "daily" as const, priority: 0.6 }] : []),
     ...issues.map((i) => ({ loc: i.path, lastmod: day(i.latest, built), changefreq: "weekly" as const, priority: 0.5 })),
     { loc: "/contracts/", lastmod: built, changefreq: "daily", priority: 0.7 },

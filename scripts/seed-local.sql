@@ -976,6 +976,48 @@ select id, now() - interval '2 hours', now() - interval '1 hour', 'success', 0, 
   from sources where code in ('congress_votes', 'fec_independent_expenditures', 'senate_lda_contributions');
 
 
+-- Employer gifts to Congress (migration 0043; web/src/lib/employergifts.ts; scripts/verify-employer-page.mjs).
+-- Four seeded members each have a principal committee and a leadership PAC; one JFC is shared by two members and
+-- one lists a single member (never credited while CREDIT_SINGLE_MEMBER_JFC is false); another committee belongs to
+-- nobody. Every credited committee is read (complete) for cycle 2026, and for 2024 as well so the cycle switch
+-- has a second cycle. Employers cover: spellings of one employer (ANTHROPIC / ANTHROPIC PBC, GOOGLE / GOOGLE, LLC),
+-- company names (MICROSOFT CORPORATION, Lockheed Martin Corp), an exact company name that is in no alias
+-- (ADVANCED MICRO DEVICES INC), a hyphen and a slash (Acme/Widgets), non-employer words (RETIRED, N/A,
+-- SELF-EMPLOYED, NOT-EMPLOYED, Information Requested ...) and an unmatched employer (ZEBRA WIDGETS).
+delete from member_committees where committee_fec_id like 'C00SEED00%' or committee_fec_id like 'C00LEAD%' or committee_fec_id like 'C00JFC%';
+delete from employer_gift_totals; delete from employer_gift_checked;
+insert into member_committees (committee_fec_id, person_id, role, members_in_jfc, source) values
+  ('C00SEED001', (select id from people where slug = 'jordan-whitfield'), 'principal', null, 'seed'),
+  ('C00SEED002', (select id from people where slug = 'elena-marsh'), 'principal', null, 'seed'),
+  ('C00SEED004', (select id from people where slug = 'samuel-okafor'), 'principal', null, 'seed'),
+  ('C00SEED005', (select id from people where slug = 'priya-lindqvist'), 'principal', null, 'seed'),
+  ('C00LEAD001', (select id from people where slug = 'jordan-whitfield'), 'leadership', null, 'seed'),
+  ('C00LEAD002', (select id from people where slug = 'elena-marsh'), 'leadership', null, 'seed'),
+  ('C00LEAD003', (select id from people where slug = 'samuel-okafor'), 'leadership', null, 'seed'),
+  ('C00LEAD004', (select id from people where slug = 'priya-lindqvist'), 'leadership', null, 'seed'),
+  ('C00JFC0001', (select id from people where slug = 'jordan-whitfield'), 'jfc', 2, 'seed'),
+  ('C00JFC0001', (select id from people where slug = 'elena-marsh'), 'jfc', 2, 'seed'),
+  ('C00JFC0002', (select id from people where slug = 'samuel-okafor'), 'jfc', 1, 'seed');
+insert into employer_gift_totals (committee_fec_id, cycle, employer, total, count) values
+  ('C00SEED001', 2026, 'ANTHROPIC', 5000, 5), ('C00SEED001', 2026, 'ANTHROPIC PBC', 2500.50, 3), ('C00SEED001', 2026, 'GOOGLE', 3000, 2), ('C00SEED001', 2026, 'GOOGLE, LLC', 1500, 1),
+  ('C00SEED001', 2026, 'MICROSOFT CORPORATION', 4000, 4), ('C00SEED001', 2026, 'RETIRED', 20000, 60), ('C00SEED001', 2026, 'N/A', 500, 2), ('C00SEED001', 2026, 'ZEBRA WIDGETS LLC', 800, 1),
+  ('C00SEED001', 2026, 'ADVANCED MICRO DEVICES INC', 1200, 2), ('C00SEED001', 2026, 'Lockheed Martin Corp', 2000, 2), ('C00SEED001', 2026, 'NVIDIA', 900, 1),
+  ('C00SEED001', 2026, 'SELF-EMPLOYED', 3000, 10), ('C00SEED001', 2026, 'Information Requested Per Best Efforts', 400, 3),
+  ('C00LEAD001', 2026, 'MICROSOFT', 1000, 1), ('C00LEAD001', 2026, 'ANTHROPIC', 1000, 1), ('C00LEAD001', 2026, 'GOOGLE', 200, 1),
+  ('C00SEED002', 2026, 'ANTHROPIC', 4000, 2), ('C00SEED002', 2026, 'GOOGLE LLC', 6000, 3), ('C00SEED002', 2026, 'PALANTIR TECHNOLOGIES INC.', 1500, 1), ('C00SEED002', 2026, 'APPLE INC', 2500, 2),
+  ('C00SEED002', 2026, 'RETIRED', 9000, 30), ('C00SEED002', 2026, 'ZEBRA WIDGETS', 400, 1),
+  ('C00LEAD002', 2026, 'MICROSOFT', 500, 1), ('C00LEAD002', 2026, 'ANTHROPIC PBC', 300, 1),
+  ('C00SEED004', 2026, 'ANTHROPIC', 1000, 1), ('C00SEED004', 2026, 'MICROSOFT', 2000, 2), ('C00SEED004', 2026, 'Acme/Widgets', 700, 1), ('C00SEED004', 2026, 'NOT-EMPLOYED', 1000, 4),
+  ('C00LEAD003', 2026, 'GOOGLE', 800, 1),
+  ('C00SEED005', 2026, 'ANTHROPIC', 600, 1), ('C00SEED005', 2026, 'MICROSOFT', 900, 1), ('C00SEED005', 2026, 'GOOGLE', 450, 1), ('C00SEED005', 2026, 'ZEBRA WIDGETS', 100, 1),
+  ('C00LEAD004', 2026, 'ANTHROPIC', 100, 1),
+  ('C00JFC0001', 2026, 'ANTHROPIC', 99999, 99), ('C00JFC0002', 2026, 'GOOGLE', 88888, 88), ('C00OTHER001', 2026, 'ANTHROPIC', 77777, 77),
+  ('C00SEED001', 2024, 'ANTHROPIC', 1500, 2), ('C00SEED001', 2024, 'MICROSOFT', 3000, 3), ('C00SEED002', 2024, 'GOOGLE', 2200, 2), ('C00SEED002', 2024, 'RETIRED', 800, 4);
+insert into employer_gift_checked (committee_fec_id, cycle, status, pages_read, pages_total, rows)
+select c, y, 'complete', 1, 1, (select count(*) from employer_gift_totals t where t.committee_fec_id = c and t.cycle = y)
+  from unnest(array['C00SEED001','C00SEED002','C00SEED004','C00SEED005','C00LEAD001','C00LEAD002','C00LEAD003','C00LEAD004','C00JFC0001','C00JFC0002','C00OTHER001']) as c,
+       unnest(array[2026, 2024]) as y;
+
 -- Publish the way production does: migration 0009's gates (house_ptr, sec_form4) are approved, and
 -- every ingest run ends with publish_approved_filings(), which publishes auto_approved filings of
 -- confidence >= 0.9. Without this call every seeded filing stayed under review, so charts, the
