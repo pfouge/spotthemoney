@@ -5043,3 +5043,49 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
   recounts from the tables); in the warning-only step of `deploy.yml`. Hidden state is tested by building once
   with one committee set to `partial`. Seed: `scripts/seed-local.sql` (8 committees, 10 groups, 6 matched).
 - Not done: a `/washington/` hub tile and "At a glance" tiles (not trivial in washhub.ts / the glance builders).
+
+### Employer gifts: JFC links from the JFC side, and a catch-up chain (2026-12-13)
+
+- **Proven live today:** `GET /v1/committee/{id}/` does not carry `jfc_committee` (294 principal committees asked,
+  key seen 0 times), so the 0043 JFC pass found nothing. `GET /v1/committee/{id}/history/{cycle}/` returns
+  `results[0].jfc_committee` (key always present, `[]` on a member's own committee); on a JFC's own record it lists the
+  participants (`joint_committee_id`, `joint_committee_name`), e.g. C00915942 COOPER OSSOFF VICTORY FUND lists
+  C00718866 (Ossoff), C00913566, C00165688, C00041269. `/committees/?designation=J&cycle=2026&per_page=100` lists the
+  JFCs (count 1347 for 2026; list results carry no `jfc_committee`). Leadership links already worked (500 links).
+- **Migration 0044** (`jfc_participants`, `jfc_checked`): participants per JFC, participant committee and cycle, and when
+  each JFC was last read (`ok`, `not_found` for a 404, `no_record` for an empty answer). Closed to anon and
+  authenticated, `site_build` may read. It deletes any `member_committees` rows with role `jfc`. Next free migration
+  number: 0045.
+- **`fec_member_committees` JFC pass, rewritten:** A. list every JFC (about 14 pages); B. read the history of each JFC
+  never read for the cycle, then those read more than `FEC_MEMBER_JFC_DAYS` (30) days ago, oldest first, and replace its
+  participants; C. in SQL, every run even when the budget ran out, rebuild the role `jfc` rows as the distinct
+  (JFC, person) where a participant is a stored `principal` or `leadership` committee, and set `members_in_jfc` to the
+  number of distinct members per JFC. Principal and leadership rows are never touched. The member-side
+  `/committee/{id}/` fetch and `jfcIds` are gone. Links still go through FEC ids only, never names.
+- **Guards:** 20 history answers in a row with results but no `jfc_committee` key, none having had it, end the run
+  failed and write nothing for them (`FEC_MEMBER_NOKEY_LIMIT` is a test knob). A list answer with results but no
+  `committee_id` stops the listing (`jfc_list_shape_warning`). Pacing stays 3.7 s a request; 5 failures in a row fail
+  the run; the time budget and 429 give status partial.
+- **Reading the stats** (`ingest_runs.stats` of `fec_member_committees`): `jfc_listed` JFCs the FEC lists;
+  `jfc_checked_this_run` read in this run; `jfc_remaining` still to read (above 0 means partial); `jfc_with_member`
+  JFCs with at least one member link; `jfc_shared_by_members` of those, the ones with `members_in_jfc` above 1;
+  `jfc_not_found` 404s and `jfc_no_record` empty answers; `jfc_odd_answers` answers without the key;
+  `table_jfc_rows` role `jfc` rows now stored.
+- **What `fec_employer_totals` pulls:** every distinct committee in `member_committees`, whatever the role, so all JFC
+  committees are pulled, those with one member and those with several. Stage 2 credits `members_in_jfc = 1` to the
+  member and shows the rest as a separate line.
+- **Catch-up workflow `employer-gifts-catchup.yml`:** dispatch with `remaining` (default 12). Runs migrations, then
+  `npm run ingest -- fec_member_committees fec_employer_totals`, and restarts itself while either source prints
+  `(partial)`. Concurrency group `ingest`, the same as `ingest.yml`, so the two never run together (the FEC key is
+  shared); GitHub keeps one waiting run per group, so start it again by hand if the daily batch displaced it. A failed
+  source ends the chain. It never calls deploy. About 1,350 JFC reads at 3.7 s is 1.4 hours, so expect 3 to 4 runs for
+  the JFCs before the employer pulls get their share.
+- **Verified locally:** `scripts/fake-fec-byemployer.mjs` answers the JFC list and history routes (shared JFC, solo JFC,
+  JFC with no member, a 404, an empty answer, a JFC joined through a leadership PAC, and a `nokey` mode);
+  `scripts/verify-employer-gifts.mjs` has 62 checks (JFC links end to end, budget-out still derives links, no-key
+  failure, employer totals pull JFC committees).
+
+### Employer gifts: time budgets that fit one ingest slot (2026-12-13)
+
+- The first manual ingest of both sources timed out at 55 minutes: 20 + 35 minutes of budget plus setup do not fit one matrix slot. The retry then ran the totals again.
+- Defaults are now `FEC_MEMBER_JFC_MAX_MINUTES` 18 and `FEC_EMPLOYER_MAX_MINUTES` 28, so the daily `employer-gifts` slot ends inside its 55 minutes. The catch-up workflow still sets 25 and 30 in its own 65-minute job.

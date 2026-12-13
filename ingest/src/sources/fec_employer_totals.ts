@@ -23,7 +23,7 @@
 // GUARDS
 //   - Pacing: one request every FEC_EMPLOYER_GAP_MS (3.7 s = 973 an hour at most), because the key
 //     allows 1,000 an hour and is shared with fec_schedule_a and fec_member_committees.
-//   - Budget FEC_EMPLOYER_MAX_MINUTES (35): "partial" with stats.remaining. A 429 also ends the
+//   - Budget FEC_EMPLOYER_MAX_MINUTES (28; the employer-gifts slot of ingest.yml holds both sources in 55 minutes): "partial" with stats.remaining. A 429 also ends the
 //     run as partial (no waiting on a long Retry-After).
 //   - 5 failed requests in a row: "failed".
 //   - Shape guard: nothing is written until one answer has results[] items with committee_id,
@@ -66,7 +66,7 @@ export async function ingestFecEmployerTotals(): Promise<IngestRunResult> {
   }
   const sql = getDb();
   const gap = envNumber("FEC_EMPLOYER_GAP_MS", 3700);
-  const maxMinutes = envNumber("FEC_EMPLOYER_MAX_MINUTES", 35);
+  const maxMinutes = envNumber("FEC_EMPLOYER_MAX_MINUTES", 28);
   const maxPages = Math.max(1, envNumber("FEC_EMPLOYER_MAX_PAGES", 40));
   const recheckDays = envNumber("FEC_EMPLOYER_RECHECK_DAYS", 7);
   // Both limits are the spec's (5 and 20); the env names let tests use a handful of committees.

@@ -9,14 +9,20 @@
 // Scenarios
 //   1 members   seeds 4 people + principal committees; run, then run again (nothing re-asked);
 //               leadership PACs linked by id only (roster ids, incl. a House id of a senator, never a
-//               name); a non-member sponsor and a sponsorless PAC left out; JFC counts (a shared JFC
-//               has members_in_jfc 2 on both rows); a record with no jfc_committee key
+//               name); a non-member sponsor and a sponsorless PAC left out; JFCs listed and read from
+//               their own history record (participants stored; 404 and empty answers marked), links
+//               derived in SQL from principal and leadership committees (a JFC shared by two members
+//               has members_in_jfc 2 on both rows; one with no member has none); second run asks
+//               nothing again; stale participants replaced at a re-read; a stale link removed
 //   2 totals    first run (complete, capped at 40 of 45 pages, empty, one-page), probe recorded
 //               (exact), employer strings kept as filed (NUL scrubbed), second run reads nothing
 //   3 budget    a tiny time budget -> partial with remaining; a second run finishes; probe "partial"
 //   4 noshape   by_employer items without the keys -> failed, nothing written or marked
 //   5 down      503 everywhere -> failed (members and totals), nothing written
 //   6 limited   429 after two calls -> partial, no wait on Retry-After
+//   7 jfcbudget a time budget that ends before any JFC is read -> partial, yet the links are still derived
+//               from stored participants; and history answers with no jfc_committee key -> failed, nothing written
+//   8 pull      fec_employer_totals reads every committee in member_committees, JFCs of one or of several members included
 import { spawn, execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import postgres from "postgres";
@@ -97,24 +103,43 @@ try {
     check(lead.some((r) => r.committee_fec_id === "C00800001" && Number(r.person_id) === ids["Member One"]), "leadership PAC linked by sponsor candidate id to Member One");
     check(lead.some((r) => r.committee_fec_id === "C00800002" && Number(r.person_id) === ids["Member Two"]), "leadership PAC linked through the roster to Member Two by their House id (sponsor_candidate_list)");
     const jfc = by("jfc");
-    check(jfc.length === 3, `3 JFC rows (${jfc.length})`);
+    check(jfc.length === 5, `5 JFC rows (${jfc.length})`);
     const shared = jfc.filter((r) => r.committee_fec_id === "C00900001");
-    check(shared.length === 2 && shared.every((r) => r.members_in_jfc === 2), "a JFC with two members: both rows have members_in_jfc 2");
+    check(shared.length === 2 && shared.every((r) => r.members_in_jfc === 2), "a JFC with two members (principal committees): both rows have members_in_jfc 2");
+    check(shared.some((r) => Number(r.person_id) === ids["Member One"]) && shared.some((r) => Number(r.person_id) === ids["Member Two"]), "the shared JFC is linked to members One and Two");
     const solo = jfc.filter((r) => r.committee_fec_id === "C00900002");
     check(solo.length === 1 && solo[0].members_in_jfc === 1 && Number(solo[0].person_id) === ids["Member One"], "a JFC with one member: members_in_jfc 1");
+    const viaLead = jfc.filter((r) => r.committee_fec_id === "C00900006");
+    check(viaLead.length === 2 && viaLead.some((r) => Number(r.person_id) === ids["Member One"]) && viaLead.some((r) => Number(r.person_id) === ids["Member Three"]) && viaLead.every((r) => r.members_in_jfc === 2), "a JFC joined through a leadership PAC counts for its sponsor (One) and for Three, 2 members");
+    check(!jfc.some((r) => ["C00900003", "C00900004", "C00900005"].includes(r.committee_fec_id)), "no link for a JFC with no member, a 404 and an empty answer");
     check(!rows.some((r) => ["C00800003", "C00800004"].includes(r.committee_fec_id)), "no row for a PAC sponsored by a non-member or with no sponsor");
-    check(s1.stats.jfc_asked === 4 && s1.stats.jfc_key_seen === 3, `4 committee records read, the jfc key seen on 3 (${s1.stats.jfc_asked}, ${s1.stats.jfc_key_seen})`);
+    const parts = await sql`select jfc_fec_id, participant_fec_id, participant_name, cycle from jfc_participants order by 1, 2`;
+    check(parts.length === 8 && parts.every((r) => r.cycle === 2026), `8 participant rows stored for cycle 2026 (${parts.length})`);
+    check(parts.some((r) => r.jfc_fec_id === "C00900001" && r.participant_fec_id === "C00700099" && r.participant_name === "SOME STATE PARTY"), "a participant that is no member's committee is stored with its name");
+    const chk = Object.fromEntries((await sql`select jfc_fec_id, status, participants from jfc_checked order by 1`).map((r) => [r.jfc_fec_id, r]));
+    check(chk.C00900001?.status === "ok" && chk.C00900001.participants === 3 && chk.C00900003?.status === "ok" && chk.C00900006?.status === "ok", "jfc_checked: ok with participant counts");
+    check(chk.C00900004?.status === "not_found" && chk.C00900005?.status === "no_record", "jfc_checked: 404 is not_found, empty answer is no_record");
+    const st1 = s1.stats;
+    check(st1.jfc_listed === 6 && st1.jfc_checked_this_run === 6 && st1.jfc_remaining === 0 && st1.jfc_not_found === 1 && st1.jfc_with_member === 3 && st1.jfc_shared_by_members === 2 && st1.table_jfc_rows === 5, `stats: 6 listed, 6 checked, 0 remaining, 1 not found, 3 JFCs with a member, 2 shared, 5 rows (${JSON.stringify({ l: st1.jfc_listed, c: st1.jfc_checked_this_run, r: st1.jfc_remaining, n: st1.jfc_not_found, w: st1.jfc_with_member, s: st1.jfc_shared_by_members, t: st1.table_jfc_rows })})`);
+    check(st1.jfc_shape_warning === undefined && st1.jfc_list_shape_warning === undefined, "no shape warning");
     const r2 = await run(db, "fec_member_committees");
     const s2 = await lastStats(sql, "fec_member_committees");
-    check(r2.code === 0 && s2.stats.jfc_asked === 0, `second run asks no committee record again (${s2.stats.jfc_asked})`);
+    check(r2.code === 0 && s2.status === "success" && s2.stats.jfc_checked_this_run === 0 && s2.stats.jfc_listed === 6, `second run lists the JFCs but reads none again (${s2.stats.jfc_checked_this_run})`);
     const n2 = (await sql`select count(*)::int as n from member_committees`)[0].n;
     check(n2 === rows.length, `second run leaves the table as it was (${n2} rows)`);
-    // a member drops out of a JFC: the row goes at the next scan of that committee
-    await sql`update member_committees set checked_at = now() - interval '40 days' where role = 'principal' and committee_fec_id = 'C00000002'`;
+    // a link no participant supports any more goes at the next run, with no new request about it
     await sql`insert into member_committees (committee_fec_id, person_id, role, members_in_jfc, source) values ('C00900077', ${ids["Member Two"]}, 'jfc', 1, 'fec_jfc')`;
+    // stale participants: an extra participant row for the solo JFC, and the JFC due for a re-read
+    await sql`insert into jfc_participants (jfc_fec_id, participant_fec_id, participant_name, cycle) values ('C00900002', 'C00000002', 'STALE', 2026)`;
+    await sql`update jfc_checked set checked_at = now() - interval '40 days' where jfc_fec_id = 'C00900002'`;
     await run(db, "fec_member_committees");
-    const gone = (await sql`select count(*)::int as n from member_committees where committee_fec_id = 'C00900077'`)[0].n;
-    check(gone === 0, "a JFC the committee no longer lists is removed at its next scan");
+    const s3 = await lastStats(sql, "fec_member_committees");
+    check(s3.stats.jfc_checked_this_run === 1, `only the JFC checked more than 30 days ago is read again (${s3.stats.jfc_checked_this_run})`);
+    check((await sql`select count(*)::int as n from member_committees where committee_fec_id = 'C00900077'`)[0].n === 0, "a JFC link no participant supports is removed");
+    check((await sql`select count(*)::int as n from jfc_participants where participant_name = 'STALE'`)[0].n === 0, "a re-read replaces the JFC's participants");
+    const soloAfter = await sql`select person_id::text as person_id from member_committees where committee_fec_id = 'C00900002' and role = 'jfc'`;
+    check(soloAfter.length === 1 && Number(soloAfter[0].person_id) === ids["Member One"], "the solo JFC is linked to One only again");
+    check((await sql`select count(*)::int as n from member_committees where role in ('principal', 'leadership')`)[0].n === 6, "principal and leadership rows untouched (6)");
     const noKey = await run(db, "fec_member_committees", { FEC_API_KEY: "", FEC_API_KEY_EMPLOYER: "" });
     const sk = await lastStats(sql, "fec_member_committees");
     check(noKey.code === 0 && typeof sk.stats.skipped === "string", "no key: a skip, not a failure");
@@ -225,9 +250,48 @@ try {
     check(Date.now() - t0 < 60_000, "did not wait on Retry-After: 3600");
     await stop();
   }
+  // 7 jfcbudget + nokey
+  {
+    console.log("\n# 7 jfcbudget and nokey");
+    const db = cloneDb("stm_eg_jfcbudget"); const sql = open(db); const ids = await seed(sql);
+    await sql`insert into member_committees (committee_fec_id, person_id, role, source) select fec_id, person_id, 'principal', 'committees' from committees on conflict do nothing`;
+    // participants stored by an earlier run; this run's budget ends before any JFC is read
+    await sql`insert into jfc_participants (jfc_fec_id, participant_fec_id, participant_name, cycle) values ('C00900001', 'C00000001', 'FOR ONE', 2026), ('C00900001', 'C00000002', 'FOR TWO', 2026)`;
+    await sql`insert into jfc_checked (jfc_fec_id, cycle, status, participants) values ('C00900001', 2026, 'ok', 2)`;
+    const stop = await fake("ok", { FAKE_SLOW_MS: "300" });
+    const r = await run(db, "fec_member_committees", { FEC_MEMBER_JFC_MAX_MINUTES: "0.001" });
+    const s = await lastStats(sql, "fec_member_committees");
+    check(r.code === 0 && s.status === "partial" && s.stats.jfc_remaining === 5 && s.stats.stopped === "budget reached", `budget ended before reading: partial, 5 left (${s.status}, ${s.stats.jfc_remaining})`);
+    const links = await sql`select person_id::text as person_id, members_in_jfc from member_committees where role = 'jfc' and committee_fec_id = 'C00900001'`;
+    check(links.length === 2 && links.every((l) => l.members_in_jfc === 2) && links.some((l) => Number(l.person_id) === ids["Member Two"]), "the links are derived from stored participants even when the budget ran out");
+    await stop();
+    const stop2 = await fake("nokey");
+    const db2 = cloneDb("stm_eg_nokey"); const sql2 = open(db2); await seed(sql2);
+    await sql2`insert into member_committees (committee_fec_id, person_id, role, source) select fec_id, person_id, 'principal', 'committees' from committees on conflict do nothing`;
+    const r2 = await run(db2, "fec_member_committees", { FEC_MEMBER_NOKEY_LIMIT: "3" });
+    const s2 = await lastStats(sql2, "fec_member_committees");
+    check(r2.code === 1 && s2.status === "failed", `history answers without jfc_committee: failed (${s2.status}, exit ${r2.code})`);
+    check((await sql2`select count(*)::int as n from jfc_participants`)[0].n === 0 && (await sql2`select count(*)::int as n from jfc_checked`)[0].n === 0 && (await sql2`select count(*)::int as n from member_committees where role = 'jfc'`)[0].n === 0, "nothing written or marked");
+    await stop2();
+  }
+
+  // 8 pull
+  {
+    console.log("\n# 8 pull");
+    const db = cloneDb("stm_eg_pull"); const sql = open(db); await seed(sql);
+    await sql`insert into member_committees (committee_fec_id, person_id, role, source) select fec_id, person_id, 'principal', 'committees' from committees on conflict do nothing`;
+    const stop = await fake("ok");
+    await run(db, "fec_member_committees");
+    const r = await run(db, "fec_employer_totals");
+    const s = await lastStats(sql, "fec_employer_totals");
+    const got = (await sql`select committee_fec_id from employer_gift_checked order by 1`).map((x) => x.committee_fec_id);
+    check(r.code === 0 && ["C00900001", "C00900002", "C00900006"].every((c) => got.includes(c)), `employer totals reads JFC committees of one member and of several (${got.join(",")})`);
+    check(s.stats.committees_checked === got.length && got.length === 9, `every committee in member_committees is read once: 4 principal + 2 leadership + 3 JFC = 9 (${got.length})`);
+    await stop();
+  }
 } finally {
   for (const s of sqls) await s.end({ timeout: 2 }).catch(() => {});
-  for (const n of ["members", "totals", "budget", "noshape", "down", "limited"]) { try { execFileSync("dropdb", ["--if-exists", `stm_eg_${n}`], { env: pgEnv }); } catch { /* ignore */ } }
+  for (const n of ["members", "totals", "budget", "noshape", "down", "limited", "jfcbudget", "nokey", "pull"]) { try { execFileSync("dropdb", ["--if-exists", `stm_eg_${n}`], { env: pgEnv }); } catch { /* ignore */ } }
 }
 console.log(`\n${checks - failures} of ${checks} checks pass`);
 process.exit(failures ? 1 : 0);
