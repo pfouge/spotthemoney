@@ -118,16 +118,22 @@ ok(csv.every((r) => Number(r.cycle) === cycle), "every CSV row is for the file's
 ok(!(await get("/downloads/")).text.includes(file.name) ? false : true, "/downloads/ lists the CSV file");
 ok(cat.workingFiles.some((w) => w.path === "/data/employer-gifts.json"), "the catalogue lists the data file as a working file");
 
+function partyBucket(party) {
+  const p = String(party ?? "").toLowerCase();
+  return p === "d" || p.startsWith("dem") ? "D" : p === "r" || p.startsWith("rep") ? "R" : "O";
+}
 const groups = new Map();
 for (const r of csv) {
   let g = groups.get(r.employer_key);
   if (!g) { g = { key: r.employer_key, label: r.employer_label, company: r.company, companyPage: r.company_page, rows: [], total: 0, contributions: 0, dem: 0, rep: 0, other: 0 }; groups.set(r.employer_key, g); }
   const c = cents(r.total);
   g.rows.push(r); g.total += c; g.contributions += Number(r.contributions);
-  if (r.party === "D") g.dem += c; else if (r.party === "R") g.rep += c; else g.other += c;
+  // The roster writes the party either as a letter or as a word (production: "Democrat"); bucket as the page does.
+  const pb = partyBucket(r.party);
+  if (pb === "D") g.dem += c; else if (pb === "R") g.rep += c; else g.other += c;
 }
 const all = [...groups.values()];
-ok(all.length <= 500, `the CSV holds at most 500 groups (${all.length})`);
+ok(all.filter((g) => !g.company).length <= 500, `the CSV holds at most 500 unmatched groups (${all.filter((g) => !g.company).length})`);
 for (let i = 1; i < all.length; i++) if (all[i].total > all[i - 1].total) { ok(false, `CSV groups are ordered by total (${all[i - 1].key} then ${all[i].key})`); break; }
 ok(all.every((g) => g.rows.every((r) => r.employer_label === g.label && r.company === g.company && r.company_page === g.companyPage)), "a group's label and company are the same on every row");
 ok(all.every((g) => !nonEmployer(g.key) && !nonEmployer(employerKey(g.label))), "no group is a non-employer word (retired, not employed, none ...)");
@@ -162,7 +168,8 @@ ok(title.length > 0 && title.length <= 70 && /cycle|employer/i.test(title), `the
 const stripVals = Object.fromEntries([...hub.text.matchAll(/data-eg="(cycle|groups|total|contributions|members)">([^<]*)</g)].map((m) => [m[1], m[2]]));
 const poolTotal = pool.reduce((a, g) => a + g.total, 0), poolCount = pool.reduce((a, g) => a + g.contributions, 0);
 ok(stripVals.cycle === String(cycle), `the figures strip says cycle ${cycle}`);
-if (matchedAll.length >= 1 && all.length <= 500) {
+// The CSV holds every matched group, so the default (site) pool can always be recounted from it.
+if (matchedAll.length >= 1 || all.length < 500) {
   ok(stripVals.groups === nf(pool.length), `the strip counts ${pool.length} groups (${stripVals.groups})`);
   ok(stripVals.total === usd(poolTotal / 100), `the strip's total is the CSV's ${usd(poolTotal / 100)} (${stripVals.total})`);
   ok(stripVals.contributions === nf(poolCount), `the strip's contributions are the CSV's ${nf(poolCount)} (${stripVals.contributions})`);

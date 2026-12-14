@@ -513,7 +513,7 @@ async function build(): Promise<Downloads> {
   }
 
   // Employer gifts (lib/employergifts.ts): one row per (employer group, member) for the 500 largest groups of all
-  // employers in the newest cycle. People who list an employer, not the employer; itemized money only.
+  // employers in the newest cycle and every group matched to a company here. People who list an employer, not the employer; itemized money only.
   if (employerShown(m.employer)) {
     const r = currentGifts(m.employer)!;
     interface EgRow { g: EgGroup; m: MemberRow }
@@ -532,14 +532,20 @@ async function build(): Promise<Downloads> {
       { key: "contributions", about: "Number of those itemized contributions.", get: (x) => x.m.contributions },
       { key: "committee_roles", about: "The committees the money went through: campaign committee, leadership PAC or joint fundraising committee.", get: (x) => x.m.via.join("; ") },
     ];
+    const egAbout = (gs: EgGroup[]) => `One row per employer group and member of Congress credited, for the ${gs.filter((g) => !g.company).length} unmatched employer groups with the most itemized contribution dollars in the ${r.cycle} cycle and all ${gs.filter((g) => g.company).length} groups matched to a company on this site, from FEC filings. People who list an employer, not the employer.`;
+    const egMatched = r.csv.filter((g) => g.company);
+    const egOrder = (a: EgGroup, b: EgGroup) => r.csv.indexOf(a) - r.csv.indexOf(b);
+    let egOther = r.csv.filter((g) => !g.company);
     let groups = r.csv;
     let egRows: EgRow[] = groups.flatMap((g) => g.members.map((mm) => ({ g, m: mm })));
-    let egFile = file({ name: `employer-gifts-${r.cycle}.csv`, group: "washington", kind: "employer", title: `Itemized contributions to members of Congress by donors' employer, ${r.cycle} cycle`, about: `One row per employer group and member of Congress credited, for the ${groups.length} employer groups with the most itemized contribution dollars in the ${r.cycle} cycle, from FEC filings. People who list an employer, not the employer.`, updated: m.employer.builtAt }, egCols, egRows);
+    let egFile = file({ name: `employer-gifts-${r.cycle}.csv`, group: "washington", kind: "employer", title: `Itemized contributions to members of Congress by donors' employer, ${r.cycle} cycle`, about: egAbout(groups), updated: m.employer.builtAt }, egCols, egRows);
     // Far below Cloudflare's 25 MiB limit: fewer groups, the smallest dropped first, if one file would pass 15 MB.
-    while (groups.length > 10 && Buffer.byteLength(egFile.body(), "utf8") > 15_000_000) {
-      groups = groups.slice(0, Math.floor(groups.length / 2));
+    // Unmatched groups are dropped first; matched groups stay, so the site pool can be recounted from the file.
+    while (egOther.length > 10 && Buffer.byteLength(egFile.body(), "utf8") > 15_000_000) {
+      egOther = egOther.slice(0, Math.floor(egOther.length / 2));
+      groups = [...egMatched, ...egOther].sort(egOrder);
       egRows = groups.flatMap((g) => g.members.map((mm) => ({ g, m: mm })));
-      egFile = file({ name: `employer-gifts-${r.cycle}.csv`, group: "washington", kind: "employer", title: egFile.title, about: egFile.about.replace(/for the \d+ employer groups/, `for the ${groups.length} employer groups`), updated: egFile.updated }, egCols, egRows);
+      egFile = file({ name: `employer-gifts-${r.cycle}.csv`, group: "washington", kind: "employer", title: egFile.title, about: egAbout(groups), updated: egFile.updated }, egCols, egRows);
     }
     add(egFile);
   }

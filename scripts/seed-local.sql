@@ -101,7 +101,7 @@ insert into people (full_name, first_name, last_name, slug) values
 insert into person_roles (person_id, role_kind, chamber, state, district, party, valid_from) values
   ((select id from people where slug='jordan-whitfield'), 'congress', 'house', 'TX', '21', 'R', '2025-01-03'),
   ((select id from people where slug='elena-marsh'), 'congress', 'house', 'CA', '17', 'D', '2025-01-03'),
-  ((select id from people where slug='samuel-okafor'), 'congress', 'house', 'OH', '11', 'D', '2025-01-03');
+  ((select id from people where slug='samuel-okafor'), 'congress', 'house', 'OH', '11', 'Democrat', '2025-01-03');
 
 -- Members with no trades (for the member directory's filters): two senators, one of them an
 -- independent, and a representative who has left office. Invented names.
