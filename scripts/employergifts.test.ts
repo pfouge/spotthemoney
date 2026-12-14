@@ -177,3 +177,12 @@ test("the hub is shown only with a ranked group; the log line", () => {
   assert.equal(hubShown(s), true);
   assert.match(employerLog(s), /^employer gifts: shown; cycle 2026; committees 5, read 5 \(capped 1\); groups 4 \(matched to companies 2\); non-employer total \$10,000; top five: ANTHROPIC \$/);
 });
+test("the CSV holds the largest groups of all employers and every matched group beyond them", () => {
+  const filler = Array.from({ length: 510 }, (_, i) => ({ committeeId: "C1", employer: `FILLER EMPLOYER ${String(i).padStart(3, "0")}`, total: 5000 + i, count: 1 }));
+  const r = run([...rows, ...filler]);
+  assert.equal(r.csv.filter((g) => !g.company).length, 500, "the 500 largest groups, none of them matched here");
+  assert.deepEqual(r.csv.filter((g) => g.company).map((g) => g.label), ["MICROSOFT CORP", "ADVANCED MICRO DEVICES INC"], "matched groups below the 500 are kept");
+  assert.equal(new Set(r.csv.map((g) => g.key)).size, r.csv.length, "one row set per group");
+  for (let i = 1; i < r.csv.length; i++) assert.ok(r.csv[i - 1].cents >= r.csv[i].cents, "largest first");
+  assert.equal(r.csv.filter((g) => g.company).reduce((a, g) => a + g.cents, 0), r.stats.site.cents, "the site pool can be recounted from the CSV");
+});

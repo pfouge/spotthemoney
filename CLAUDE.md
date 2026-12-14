@@ -5099,3 +5099,15 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
 - `gateFor` (web/src/lib/employergifts.ts) counts a committee as read when its last status is complete, capped or empty, or when it has a `last_full_at`. Before this, the weekly re-read of one large committee stopping halfway would have hidden /employer-gifts/ until the next run.
 - A partial re-read leaves the committee's figures whole: rows are upserted page by page, and only a full read deletes employers it no longer saw.
 - Checked in a browser on the seed build: the pool and cycle switches, `#co=` from the hash and from a bar click, the member panel, no sideways scroll at 390 px.
+
+### Employer gifts are live; CSV holds every matched group; party as a word (2026-12-14)
+
+- The page switched on with the build of 13:21 UTC on 2026-12-14: 1,088 of 1,088 credited committees read (8 capped),
+  140,814 employer groups, 606 matched to a company here, top five ANTHROPIC $4.08M, Blackstone $2.94M, BGR GROUP
+  $1.78M, Alphabet $1.52M, ARNOLD VENTURES $1.52M. One alias dropped (AMERICAN AIRLINES>AAL: no page).
+- `employer-gifts-<cycle>.csv` now holds the 500 largest groups of all employers AND every matched group beyond them
+  (`csv` in `finishCycle`), so the default pool can be recounted from the file. A file past 15 MB drops unmatched
+  groups first. Page, methodology, guide and catalogue say so.
+- The roster writes party as a word on production ("Democrat"); the seed wrote "D", so the verifier's "D"/"R" test
+  passed locally and failed 100 checks on production. `verify-employer-page` buckets as `partyName` does, and the seed
+  now has one member stored as "Democrat".

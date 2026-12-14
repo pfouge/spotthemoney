@@ -193,7 +193,7 @@ export function mostUsedSpelling(spell: ReadonlyMap<string, number>): string {
 export interface CycleResult {
   cycle: number;
   site: Group[]; all: Group[]; extra: Group[];
-  /** The top CSV_GROUPS groups of the all pool, in full: the rows of the CSV file. */
+  /** The rows of the CSV file: the top CSV_GROUPS groups of the all pool and every group matched to a company here, in full, largest first. */
   csv: Group[];
   stats: Record<"site" | "all", PoolStats>;
   /** Every matched group, in full, by company id. */
@@ -295,8 +295,13 @@ export function finishCycle(agg: GiftAggregator, cycle: number, people: Readonly
     const sorted = arr.sort((a, b) => b.cents - a.cents || (a.label < b.label ? -1 : 1)).slice(0, 10);
     byPerson.set(pid, { groups: sorted, noneCents: agg.nonEmployerByPerson.get(pid) ?? 0 });
   }
+  // The CSV holds the CSV_GROUPS largest groups of all employers and, beyond them, every matched group, so the
+  // site pool's figures can be recounted from it. One object per key, in the same order as the pools.
+  const csvByKey = new Map<string, Group>();
+  for (const g of [...topAll.slice(0, CSV_GROUPS), ...siteFull]) if (!csvByKey.has(g.key)) csvByKey.set(g.key, g);
+  const csv = [...csvByKey.values()].sort((a, b) => b.cents - a.cents || (a.label < b.label ? -1 : a.label > b.label ? 1 : a.key < b.key ? -1 : 1));
   return {
-    cycle, site, all: topAll.slice(0, TABLE_ROWS), csv: topAll.slice(0, CSV_GROUPS), extra, stats, byCompany, byPerson,
+    cycle, site, all: topAll.slice(0, TABLE_ROWS), csv, extra, stats, byCompany, byPerson,
     groupCount: lights.length, matchedCount: matchedLights.length, nonEmployerCents: agg.nonEmployerCents, rows: agg.rows,
   };
 }
