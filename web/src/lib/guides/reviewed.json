@@ -125,12 +125,13 @@
     }
   },
   "how-to-read-a-congressional-trade-report": {
-    "reviewed": "2026-12-13",
+    "reviewed": "2026-12-25",
     "covers": {
       "web/src/components/TxnTable.astro": "e308d7ee77201988",
       "ingest/py/senate_import.py": "07fb64601f9adcc9",
       "web/src/lib/profile.ts": "bd5d636516362e3f",
-      "web/src/pages/congress/[slug].astro": "c85aaad70346fd6b",
+      "web/src/pages/congress/[slug].astro": "cb75354fd0b18700",
+      "web/src/lib/portraits.ts": "d1f8f357d5ddfca6",
       "web/src/lib/directory.ts": "0466a663969706ab",
       "web/src/pages/congress-members.astro": "7f963f509f3e04b3",
       "web/src/lib/committees.ts": "b0ef39eec547918e",
@@ -247,7 +248,7 @@
     }
   },
   "what-is-form-4": {
-    "reviewed": "2026-12-13",
+    "reviewed": "2026-12-25",
     "covers": {
       "web/src/lib/flagship-core.ts#FORM4_DEADLINE_DAYS": "381eeb9c5d6bd607",
       "web/src/lib/flagship-core.ts#isLate": "cab0d94228039fa5",
@@ -261,7 +262,8 @@
       "web/src/components/OdPageView.astro": "f727b4d29bcd0e7d",
       "web/src/lib/market.ts": "1c1fe024c48cfb64",
       "web/src/pages/stocks/[ticker].astro": "f11e52af8d0cf14e",
-      "web/src/pages/insiders/[slug].astro": "354f8960a5dfca68",
+      "web/src/pages/insiders/[slug].astro": "53f4379bc379d9cb",
+      "web/src/lib/portraits.ts": "d1f8f357d5ddfca6",
       "web/src/pages/companies/[slug].astro": "2ae307f83ace31c4",
       "web/src/lib/form144.ts": "5792da219a57b938",
       "web/src/lib/plannedsales.ts": "60e8951a617b18bc",

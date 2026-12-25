@@ -1,0 +1,9 @@
+---
+// The credit line for a header portrait. CC BY and BY-SA need the author, the license, a link to it and
+// a note that the photo was changed; public-domain photos get the short form.
+import { portraitFor, type PortraitPerson } from "../lib/portraits";
+interface Props { person: PortraitPerson }
+const pic = portraitFor(Astro.props.person);
+const shareAlike = !!pic && /\bSA\b/i.test(pic.license);
+---
+{pic && <p class="portrait-credit" data-portrait-credit>Photo: {pic.author}, {pic.licenseUrl && /^https?:\/\//.test(pic.licenseUrl) ? <a href={pic.licenseUrl} rel="license noopener nofollow">{pic.license}</a> : pic.license} via <a href={pic.sourceUrl} rel="noopener nofollow">{pic.via}</a>{pic.attributionRequired && ". Background removed and cropped"}{shareAlike && "; this version is under the same license"}.</p>}

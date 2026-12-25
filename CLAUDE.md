@@ -5111,3 +5111,25 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
 - The roster writes party as a word on production ("Democrat"); the seed wrote "D", so the verifier's "D"/"R" test
   passed locally and failed 100 checks on production. `verify-employer-page` buckets as `partyName` does, and the seed
   now has one member stored as "Democrat".
+
+### Portraits on member and insider pages (2026-12-25)
+
+- **What.** `/congress/<member>/` and `/insiders/<person>/` have a portrait cutout beside the name, or an initials badge of
+  the same size; the two member tables on `/congress/` have a 28px version. `Portrait.astro`, `PortraitCredit.astro`,
+  `web/src/lib/portraits.ts` (tests `scripts/portraits.test.ts`), styles in `rd-people.css` section 9.
+- **Pipeline:** `scripts/portraits/` (its README has the rules), run by the manual workflow `portraits.yml`, which opens a pull
+  request with the pictures and a contact sheet. **A person looks at every run before it is merged.** The manifest
+  `web/src/data/portraits.json` started empty, so every page shows initials until the first run is merged.
+- **Rules.** Lookup by Bioguide ID or the filer's own SEC number, never by name. Members: public-domain photos only.
+  Insiders: `insiders.json` lists 51; the photo comes from the one Wikidata person of that name tied to a company with a
+  listed SEC number, licensed public domain, CC0, CC BY or CC BY-SA. Companies, funds and trusts never have one
+  (`isEntityName` also blocks it on the site). Pictures are served from `/portraits/`, never from Wikimedia.
+- `portraits.ts` holds the whole manifest: build time only, never in an on-demand route. The on-demand insider pages
+  have no portrait or badge.
+- The About page's portrait paragraph follows the manifest (empty: it says there are no photographs).
+- Known: "Lucia Kay Ms McBath" has no Bioguide ID in the database, so she shows initials. On 2026-12-25, 20 of 621
+  current and recent members were not in unitedstates/images and depend on the Wikidata route.
+- Tested with a drawn figure and a stand-in for the model. Commons, Wikidata and the model were not reachable from the
+  sandbox: **the first workflow run is the proof of those three.**
+- `astro check` tool versions that work: `typescript@5.9.3 @astrojs/astro2tsx@0.1.5` beside `@astrojs/check` (0.1.6 has no
+  Linux binary, and newer TypeScript crashes it).

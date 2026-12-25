@@ -61,3 +61,29 @@ td.hb > i.dim { background: var(--series-4); }
 @media (max-width: 639px) { .panels { gap: var(--s-6) 0; margin: var(--s-5) 0; } }
 @media (forced-colors: active) { td.hb > i { background: CanvasText; } }
 
+
+/* ---- 9. Portraits (Portrait.astro): a cutout standing on the bottom edge of a quiet card, or initials ------------- */
+:root { --portrait-1: #FFFFFF; --portrait-2: #F6F8FA; --portrait-line: #E6E9EE; }
+html.dark { --portrait-1: #222830; --portrait-2: var(--bg-2); --portrait-line: var(--line); }
+.portrait { display: inline-flex; align-items: flex-end; justify-content: center; flex: none; box-sizing: border-box; overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, var(--portrait-1), var(--portrait-2) 75%); border: 1px solid var(--portrait-line);
+  color: var(--ink-2); font-weight: 600; line-height: 1; user-select: none; }
+.portrait > img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
+.portrait[data-portrait="initials"] { align-items: center; }
+.portrait-lg { width: 128px; height: 128px; border-radius: 8px; font-size: 40px; letter-spacing: .02em; }
+.portrait-sm { width: 28px; height: 28px; border-radius: 50%; font-size: 11px; vertical-align: middle; margin: -4px var(--s-2) -4px 0; }
+.entity-head { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-4); align-items: center; }
+.entity-who { min-width: 0; }
+.portrait-credit { margin: 0 0 var(--s-1); font-size: var(--t-xs); line-height: var(--lh-xs); color: var(--ink-2); }
+@media (max-width: 639px) {
+  .portrait-lg { width: 88px; height: 88px; font-size: 28px; }
+  .entity-who, .entity-who > .entity-id { display: contents; }
+  .entity-head { grid-template-columns: 88px minmax(0, 1fr); column-gap: var(--s-3); align-items: start; }
+  .entity-head > .portrait { grid-area: 1 / 1 / span 2 / auto; }
+  .entity-who h1 { grid-area: 1 / 2; align-self: end; margin: 0; }
+  .entity-who > .lede { grid-area: 2 / 2; }
+  /* the buttons share one row under the portrait */
+  .entity-who > .entity-id > :nth-child(2) { grid-area: 3 / 1; justify-self: start; width: max-content; margin-top: var(--s-3); }
+  .entity-who > .entity-id > .entity-actions { grid-area: 3 / 2; justify-self: end; margin-top: var(--s-3); }
+  .entity-who > dl.facts, .entity-who > .portrait-credit { grid-column: 1 / -1; }
+}

@@ -1,0 +1,4 @@
+{
+  "about": "Corrections made after looking at a portrait, by manifest key (bioguide:X000000 or cik:0000000000). skip: a reason, and the page shows initials. commonsFile: use this Wikimedia Commons file instead (its license is still checked). face: [x, y, width, height] and eyes: [x, y] in source pixels, when the face is not found.",
+  "people": {}
+}

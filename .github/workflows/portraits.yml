@@ -1,0 +1,102 @@
+# Portrait cutouts for member and insider pages (scripts/portraits/README.md). Started by hand from the
+# Actions tab. It runs here because the runner can reach Wikimedia and the matting model. Nothing goes to
+# the site by itself: the last job opens a pull request with the pictures, and a contact sheet to look over.
+name: portraits
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "Whose portraits"
+        type: choice
+        options: [all, members, insiders]
+        default: all
+      only:
+        description: "Only these keys, comma-separated (bioguide:G000583,cik:0001197649); blank for all"
+        required: false
+        default: ""
+      force:
+        description: "Make them again even when the photo has not changed"
+        type: boolean
+        default: false
+
+concurrency:
+  group: portraits
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: scripts/portraits/requirements.txt }
+      - run: pip install -r scripts/portraits/requirements.txt
+      - run: python scripts/portraits/test_rules.py && python scripts/portraits/test_build.py
+
+  cut:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      KIND: ${{ inputs.kind }}
+      ONLY: ${{ inputs.only }}
+      FORCE: ${{ inputs.force }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: scripts/portraits/requirements.txt }
+      - run: pip install -r scripts/portraits/requirements.txt
+      - name: Fetch, cut out and crop
+        run: |
+          args=(--kind "$KIND" --shard "$SHARD/8" --out "part-$SHARD")
+          if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
+          if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          python scripts/portraits/build.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with: { name: "part-${{ matrix.shard }}", path: "part-${{ matrix.shard }}", retention-days: 7 }
+
+  propose:
+    needs: cut
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: portraits/run-${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: scripts/portraits/requirements.txt }
+      - run: pip install -r scripts/portraits/requirements.txt
+      - uses: actions/download-artifact@v4
+        with: { path: "${{ runner.temp }}/parts", pattern: "part-*" }
+      - name: Put the parts together
+        run: |
+          set -o pipefail
+          python scripts/portraits/build.py merge "$RUNNER_TEMP"/parts/part-* | tee "$RUNNER_TEMP/summary.md"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          python scripts/portraits/build.py sheet "$RUNNER_TEMP/contact-sheet.png"
+      - uses: actions/upload-artifact@v4
+        with: { name: contact-sheet, path: "${{ runner.temp }}/contact-sheet.png", retention-days: 30 }
+      - name: Open the pull request
+        run: |
+          git add web/public/portraits web/src/data/portraits.json
+          if git diff --cached --quiet; then echo "No portrait changed." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Portraits: run ${{ github.run_number }}"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          { echo "Portrait cutouts from [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}). Open its **contact-sheet** file and check that each face is the person named under it and has a clean edge. To leave one out, add a \`skip\` for its key to \`scripts/portraits/overrides.json\` and run \`portraits\` again for that key."
+            echo; head -c 50000 "$RUNNER_TEMP/summary.md"; } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "$BRANCH" --title "Portraits: run ${{ github.run_number }}" --body-file "$RUNNER_TEMP/body.md" \
+            || { echo "The pictures are on branch $BRANCH, but this repository does not let Actions open pull requests. Open one from: ${{ github.server_url }}/${{ github.repository }}/compare/$BRANCH?expand=1" | tee -a "$GITHUB_STEP_SUMMARY"; }

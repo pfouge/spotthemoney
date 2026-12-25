@@ -23,12 +23,15 @@ import AdSlot from "../../components/AdSlot.astro";
 import Crumbs from "../../components/Crumbs.astro";
 import { monthlyCounts, monthlyDirection } from "../../lib/glancespark";
 import Follow from "../../components/Follow.astro";
+import Portrait from "../../components/Portrait.astro";
+import PortraitCredit from "../../components/PortraitCredit.astro";
+import { portraitFor, portraitLd } from "../../lib/portraits";
 import Answer from "../../components/Answer.astro";
 import ReviewNote from "../../components/ReviewNote.astro";
 import TxnTable from "../../components/TxnTable.astro";
 import JsonLd from "../../components/JsonLd.astro";
 import { getFlagship, personPath, companyPath, securityPath, roleLabel, sum, avg, money, num, plural, isLate } from "../../lib/flagship";
-import { personLd, edgarFilingUrl, fitDescription } from "../../lib/seo";
+import { personLd, edgarFilingUrl, fitDescription, SITE_URL } from "../../lib/seo";
 import { formatDate } from "../../lib/format";
 import VizPerson from "../../components/VizPerson.astro";
 
@@ -88,8 +91,9 @@ const description = fitDescription([
   `${p.name} (${title}): SEC Form 4 insider transactions on record, with dates, shares, prices and a link to each filing.`,
   `${p.name}: SEC Form 4 insider transactions on record, with dates, shares, prices and a link to each filing.`,
 ]);
-const ld = personLd({ name: p.name, path, jobTitle: role?.officerTitle ?? (role?.isDirector ? "Director" : "Corporate insider"), worksFor: company ? { name: company.name, path: cpath } : null, description,
-  sameAs: p.cik ? [`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${p.cik}&type=4`] : [] });
+const portrait = portraitFor(p);
+const ld = { ...personLd({ name: p.name, path, jobTitle: role?.officerTitle ?? (role?.isDirector ? "Director" : "Corporate insider"), worksFor: company ? { name: company.name, path: cpath } : null, description,
+  sameAs: p.cik ? [`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${p.cik}&type=4`] : [] }), ...(portrait ? { image: portraitLd(portrait, SITE_URL) } : {}) };
 // CSV: insiders have no file each (file-count limit); offer the file of the ticker they file most for.
 const tickerCounts = new Map<number, number>();
 for (const t of txns) if (t.securityId != null) tickerCounts.set(t.securityId, (tickerCounts.get(t.securityId) ?? 0) + 1);
@@ -101,6 +105,9 @@ const tickerFile = topTicker ? (await getDownloads()).stock.get(topTicker.toLowe
   <Crumbs crumbs={[{ name: "Home", path: "/" }, { name: "Insiders", path: "/insiders/" }, { name: p.name, path }]} />
   <div class="entity-top" data-entity-top data-people-top>
   <p class="eyebrow">Insider <span class="x">/</span> {company ? (cpath ? <a href={cpath}>{company.name}</a> : company.name) : "SEC Form 4 filer"}</p>
+  <div class="entity-head">
+  <Portrait person={p} />
+  <div class="entity-who">
   <div class="entity-id"><h1>{p.name}</h1><Follow kind="insider" entity={p.slug!} label={p.name} /><EntityActions /></div>
   <p class="lede">{title}</p>
 
@@ -111,6 +118,9 @@ const tickerFile = topTicker ? (await getDownloads()).stock.get(topTicker.toLowe
     {lastTrade && <div><dt>Latest trade on record</dt><dd>{formatDate(lastTrade)}</dd></div>}
     {p.cik && <div><dt>SEC filings</dt><dd><a href={`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${p.cik}&type=4`} rel="noopener" target="_blank">EDGAR ↗</a></dd></div>}
   </dl>
+  <PortraitCredit person={p} />
+  </div>
+  </div>
 
   <Answer actions={false} text={answer} updated={p.lastFiledAt ?? model.builtAt} sourceNote="Source: SEC EDGAR Form 4 filings" />
   <ReviewNote show={p.underReview} what="These Form 4 rows" />
