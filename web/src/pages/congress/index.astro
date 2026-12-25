@@ -1,5 +1,6 @@
 ---
 // Congress hub: newest STOCK Act disclosures, most active members, late filers, most-traded tickers.
+import Portrait from "../../components/Portrait.astro";
 import DownloadCsv from "../../components/DownloadCsv.astro";
 import { getDownloads } from "../../lib/downloads";
 import BaseLayout from "../../layouts/BaseLayout.astro";
@@ -97,7 +98,7 @@ const ld = datasetLd({ downloads: [(await getDownloads()).files.find((f) => f.na
       {mostActive.length === 0 ? <p class="empty-reason">No member has approved trades in the last 12 months yet.</p> : (
         <div class="tablewrap"><table class="data"><thead><tr><th>Member</th><th>Seat</th><th class="num">Trades (12m)</th><th class="num">Avg. days to report</th><th>Last filed</th></tr></thead><tbody>
           {mostActive.map((p) => { const pp = personPath(p); const y = p.txns.filter((t) => withinDays(t.disclosedAt, 365)); return (
-            <tr><td>{pp ? <a href={pp}>{p.name}</a> : p.name}</td><td>{roleLabel(p, model.companies)}</td><td class="num">{num(y.length)}</td><td class="num">{avg(y.map((t) => t.lagDays))?.toFixed(0) ?? "—"}</td><td class="mono">{formatDate(p.lastFiledAt)}</td></tr>
+            <tr><td class="who"><Portrait person={p} size="sm" />{pp ? <a href={pp}>{p.name}</a> : p.name}</td><td>{roleLabel(p, model.companies)}</td><td class="num">{num(y.length)}</td><td class="num">{avg(y.map((t) => t.lagDays))?.toFixed(0) ?? "—"}</td><td class="mono">{formatDate(p.lastFiledAt)}</td></tr>
           ); })}
         </tbody></table></div>
       )}
@@ -108,7 +109,7 @@ const ld = datasetLd({ downloads: [(await getDownloads()).files.find((f) => f.na
       {lateBoard.length === 0 ? <p class="empty-reason">No trade on record was disclosed more than {CONGRESS_DEADLINE_DAYS} days after the transaction.</p> : (
         <div class="tablewrap"><table class="data"><thead><tr><th>Member</th><th>Seat</th><th class="num">Late trades</th><th class="num">Avg. days to report</th></tr></thead><tbody>
           {lateBoard.map(({ p, late, avgLag }) => { const pp = personPath(p); return (
-            <tr><td>{pp ? <a href={pp}>{p.name}</a> : p.name}</td><td>{roleLabel(p, model.companies)}</td><td class="num neg">{num(late)}</td><td class="num">{avgLag?.toFixed(0) ?? "—"}</td></tr>
+            <tr><td class="who"><Portrait person={p} size="sm" />{pp ? <a href={pp}>{p.name}</a> : p.name}</td><td>{roleLabel(p, model.companies)}</td><td class="num neg">{num(late)}</td><td class="num">{avgLag?.toFixed(0) ?? "—"}</td></tr>
           ); })}
         </tbody></table></div>
       )}

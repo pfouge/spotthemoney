@@ -17,6 +17,9 @@ import AdSlot from "../../components/AdSlot.astro";
 import Crumbs from "../../components/Crumbs.astro";
 import { monthlyCounts, monthlyDirection } from "../../lib/glancespark";
 import Follow from "../../components/Follow.astro";
+import Portrait from "../../components/Portrait.astro";
+import PortraitCredit from "../../components/PortraitCredit.astro";
+import { memberAlt, portraitFor, portraitLd } from "../../lib/portraits";
 import Answer from "../../components/Answer.astro";
 import ReviewNote from "../../components/ReviewNote.astro";
 import TxnTable from "../../components/TxnTable.astro";
@@ -113,10 +116,12 @@ const description = fitDescription([
 // navigation, out of search and out of the sitemap, until a filing lands (audit 2026-10-04:
 // 529 of 539 member pages were empty, 100 of them senators the site does not ingest yet).
 const noindex = txns.length === 0;
+const portrait = portraitFor(p);
 const ld = {
   ...personLd({ name: p.name, path, jobTitle: role.chamber === "senate" ? "United States Senator" : "United States Representative", worksFor: { name: role.chamber === "senate" ? "United States Senate" : "United States House of Representatives" }, description,
     sameAs: p.bioguideId ? [`https://bioguide.congress.gov/search/bio/${p.bioguideId}`] : [] }),
   ...(p.bioguideId ? { identifier: { "@type": "PropertyValue", propertyID: "Bioguide ID", value: p.bioguideId } } : {}),
+  ...(portrait ? { image: portraitLd(portrait, SITE_URL) } : {}),
   ...(party ? { affiliation: { "@type": "Organization", name: party === "Democrat" ? "Democratic Party" : party === "Republican" ? "Republican Party" : party } } : {}),
   ...(groups.length ? { memberOf: groups.map((g) => ({ "@type": "Organization", name: g.seat.name, ...(g.seat.url ? { url: g.seat.url } : {}) })) } : {}),
 };
@@ -151,6 +156,9 @@ const groupList = [
   <Crumbs crumbs={[{ name: "Home", path: "/" }, { name: "Congress", path: "/congress/" }, { name: p.name, path }]} />
   <div class="entity-top" data-entity-top data-people-top>
   <p class="eyebrow">Congress <span class="x">/</span> {role.chamber === "senate" ? "Senate" : "House"}</p>
+  <div class="entity-head">
+  <Portrait person={p} alt={memberAlt({ name: p.name, chamber: role.chamber, party, state: role.state, former })} />
+  <div class="entity-who">
   <div class="entity-id"><h1>{p.name}</h1><Follow kind="member" entity={p.slug!} label={p.name} /><EntityActions /></div>
   <p class="lede">{title}{former && <span class="tag">Former member</span>}</p>
 
@@ -164,6 +172,9 @@ const groupList = [
     {groups.length > 0 && <div><dt>Committees</dt><dd><a href="#committees">{plural(groups.length, "committee")}</a></dd></div>}
     {prof.lastTrade && <div><dt>Latest trade on record</dt><dd>{formatDate(prof.lastTrade)}</dd></div>}
   </dl>
+  <PortraitCredit person={p} />
+  </div>
+  </div>
 
   <Answer actions={false} text={answer} updated={p.lastFiledAt ?? model.builtAt} sourceNote={role.chamber === "senate" ? "Source: Senate eFD periodic transaction reports" : "Source: House Clerk periodic transaction reports"} />
   <ReviewNote show={p.underReview} what="These congressional rows" />

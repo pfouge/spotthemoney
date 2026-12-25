@@ -1,0 +1,14 @@
+---
+// A person's portrait cutout, or their initials when there is none. The box has one fixed size per `size`
+// (rd-people.css), so a page never shifts and never shows a broken image. Data: lib/portraits.ts.
+//   lg: the page header, loaded first. sm: a 28px avatar in a list beside the name, so it has no alt text of its own.
+import { initials, portraitFor, type PortraitPerson } from "../lib/portraits";
+interface Props { person: PortraitPerson; size?: "lg" | "sm"; alt?: string }
+const { person, size = "lg", alt } = Astro.props;
+const pic = portraitFor(person);
+---
+<span class={`portrait portrait-${size}`} data-portrait={pic ? "photo" : "initials"} aria-hidden={size === "sm" || !pic ? "true" : undefined}>{pic
+  ? (size === "lg"
+    ? <img src={pic.imagePath} width={pic.width} height={pic.height} alt={alt ?? `Portrait of ${pic.name}`} fetchpriority="high" decoding="async" />
+    : <img src={pic.thumbPath} width={pic.thumbWidth} height={pic.thumbHeight} alt="" loading="lazy" decoding="async" />)
+  : initials(person)}</span>
