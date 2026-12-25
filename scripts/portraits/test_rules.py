@@ -39,26 +39,56 @@ class Identity(unittest.TestCase):
 
 
 class Crop(unittest.TestCase):
-    face, eyes = (260, 200, 160, 200), (340, 280)
+    face, eyes, top = (260, 200, 160, 200), (340, 280), 150
+    both = {"left": True, "right": True, "bottom": True}
+
+    def crop(self, size, touches, **k):
+        return r.crop_box(size, k.get("face", self.face), k.get("eyes", self.eyes), touches, k.get("top", self.top))[0]
+
+    def inside(self, box, size):
+        self.assertGreaterEqual(box[0], -0.001)
+        self.assertLessEqual(box[2], size[0] + 0.001)
+        self.assertLessEqual(box[3], size[1] + 0.001)
 
     def test_plain(self):
-        box, _ = r.crop_box((680, 850), self.face, self.eyes, {})
+        box = self.crop((680, 850), {})
         side = box[2] - box[0]
         self.assertAlmostEqual(side, 500)
         self.assertAlmostEqual((self.eyes[1] - box[1]) / side, r.EYE_Y)
         self.assertAlmostEqual((box[0] + box[2]) / 2, 340)
         self.assertLessEqual(box[3], 850)
 
-    def test_cut_edges_stay_outside(self):
-        box, _ = r.crop_box((620, 520), self.face, self.eyes, {"left": True, "right": True, "bottom": True})
-        self.assertGreaterEqual(box[0], 0)
-        self.assertLessEqual(box[2], 620)
-        self.assertLessEqual(box[3], 520.0001)
+    def test_shoulders_cut_on_both_sides(self):
+        # What official portraits look like: narrow, face large and off centre (refused before version 2).
+        size = (400, 500)
+        box = self.crop(size, self.both, face=(95, 110, 160, 215), eyes=(172, 195), top=55)
+        self.inside(box, size)
+        self.assertGreater(box[2] - box[0], 380)
+
+    def test_large_head_keeps_its_hair(self):
+        size = (400, 500)
+        box = self.crop(size, self.both, face=(80, 90, 210, 270), eyes=(200, 200), top=25)
+        self.inside(box, size)
+        self.assertLess(box[1], 25)
+
+    def test_many_shapes_never_show_a_cut(self):
+        n = 0
+        for fh in range(120, 330, 15):
+            for ex in range(130, 271, 10):
+                for up in range(0, 90, 15):
+                    eyes, face = (ex, 60 + up + 0.4 * fh), (ex - fh * .37, 60 + up, fh * .74, fh)
+                    box = self.crop((400, 500), self.both, face=face, eyes=eyes, top=60 + up - fh * .15)
+                    if box:
+                        n += 1
+                        self.inside(box, (400, 500))
+                        self.assertLessEqual(box[1], 60 + up - fh * .15)
+                        self.assertTrue(.399 <= (ex - box[0]) / (box[2] - box[0]) <= .601)
+        self.assertGreater(n, 900)
 
     def test_refusals(self):
-        self.assertIsNone(r.crop_box((680, 850), self.face, self.eyes, {"top": True})[0])
-        self.assertIsNone(r.crop_box((680, 420), self.face, self.eyes, {})[0])
-        self.assertIsNone(r.crop_box((90, 110), (30, 20, 30, 40), (45, 36), {})[0])
+        self.assertIsNone(self.crop((680, 850), {"top": True}))
+        self.assertIsNone(self.crop((680, 380), self.both))
+        self.assertIsNone(self.crop((90, 110), {}, face=(30, 20, 30, 40), eyes=(45, 36), top=12))
 
 
 class Config(unittest.TestCase):
