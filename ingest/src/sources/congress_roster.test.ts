@@ -116,6 +116,12 @@ test("the name as filed reaches the roster's shorter name", () => {
   assert.equal(findMember(filer("David H McCormick", "senate"), ROSTER, TODAY)?.name.first, "Dave");
 });
 
+test("a legal given name the dataset does not list, checked by hand", () => {
+  const lucy = { ...leg("Lucy", "McBath", "rep", "GA", "Democrat", "2025-01-03", "2027-01-03"), id: { bioguide: "M001208" } };
+  assert.equal(findMember(filer("Lucia Kay Ms McBath", "house", "GA", "7"), [...ROSTER, lucy], TODAY)?.id.bioguide, "M001208");
+  assert.equal(isSameMember(filer("Lucia Kay Ms McBath", "house", "GA", "7"), { ...lucy, id: { bioguide: "X000001" } }), false);
+});
+
 test("chamber, state and age of the last term all have to fit", () => {
   assert.equal(findMember(filer("Markwayne Mullin", "house"), ROSTER, TODAY), null);            // wrong chamber
   assert.equal(findMember(filer("Marjorie Taylor Greene", "house", "FL"), ROSTER, TODAY), null); // wrong state

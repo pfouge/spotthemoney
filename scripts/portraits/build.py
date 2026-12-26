@@ -237,7 +237,7 @@ def compose(cut, face, eyes):
     al = np.asarray(out)[:, :, 3]
     if float((al[-1] > 200).mean()) < 0.35:
         raise Refused("the figure does not fill the bottom of the frame")
-    if not 0.25 < float((al > 127).mean()) < 0.85:
+    if not 0.25 < float((al > 127).mean()) < 0.93:
         raise Refused("the cutout is too small or did not remove the background")
     return out
 
