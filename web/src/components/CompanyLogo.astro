@@ -1,0 +1,16 @@
+---
+// A company's logo in a white rounded box, or its ticker on a quiet badge when there is none. The box has
+// one fixed size (rd-stock.css section 9), so a page never shifts and never shows a broken picture.
+//   lg: 56px, beside the name in a page header. sm: 28px, beside a ticker in a list; decoration there, so no alt text.
+// The badge letters are drawn by CSS (data-mark), so the page text and its search result stay "LMT", not "LMTLMT".
+// Pass `logo` from lib/logos.ts on a build page; an on-demand page passes null (the manifest is not in the Worker).
+import { badgeText, cellAt, plainName, type LogoCell, type LogoPicture } from "../lib/logos-view";
+interface Props { ticker: string; name: string; size?: "lg" | "sm"; logo: LogoPicture | LogoCell | null }
+const { ticker, name, size = "lg", logo } = Astro.props;
+const src = size === "lg" && logo && "src" in logo ? logo.src : null;
+const at = size === "sm" && logo ? cellAt(logo.cell) : null;
+const text = badgeText(ticker, size);
+---
+<span class={`co-logo co-logo-${size}`} data-logo={src || at ? "picture" : "badge"} data-len={src || at ? undefined : text.length} data-mark={src || at ? undefined : text} aria-hidden={src ? undefined : "true"}>{src
+  ? <img src={src} width="128" height="128" alt={`${plainName(name)} logo`} decoding="async" />
+  : at ? <i><img src={logo!.sheet} width="200" height="200" alt="" loading="lazy" decoding="async" style={`--x:${at.x};--y:${at.y}`} /></i> : null}</span>

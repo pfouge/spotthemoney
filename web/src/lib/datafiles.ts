@@ -77,7 +77,7 @@ export const WORKING_FILES: WorkingFile[] = [
     about: "For each election cycle in which every credited committee has been read: the top 100 employer groups of each pool (companies on this site, all employers) with every member credited, and the matched groups beyond the top 100. Dollars are whole cents; a member row is name, page, party, chamber, state, amount, contributions and committees. The CSV file has the 500 largest groups of all employers and every group matched to a company here.",
     top: ["built", "defaultCycle", "cycles", "data"] },
   { path: "/data/search.json", title: "Search index", usedBy: "/",
-    about: "One row per page the header search can find: kind, title, subtitle, address and a weight.",
+    about: "One row per page the header search can find: kind, title, subtitle, address and a weight; a ticker or company with a logo also has the place of its small copy (sheet, cell, sheet version).",
     top: "array" },
 ];
 

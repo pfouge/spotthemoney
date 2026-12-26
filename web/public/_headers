@@ -40,6 +40,11 @@
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
+# Sheets of small company logos, named the same way (scripts/logos/build.py).
+/logos/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
 /favicon.svg
   ! Cache-Control
   Cache-Control: public, max-age=86400

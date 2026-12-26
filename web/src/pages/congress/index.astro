@@ -3,6 +3,7 @@
 import Portrait from "../../components/Portrait.astro";
 import DownloadCsv from "../../components/DownloadCsv.astro";
 import { getDownloads } from "../../lib/downloads";
+import { logoCell } from "../../lib/logos";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SectionFaq from "../../components/SectionFaq.astro";
 import AdSlot from "../../components/AdSlot.astro";
@@ -89,7 +90,7 @@ const ld = datasetLd({ downloads: [(await getDownloads()).files.find((f) => f.na
       <DownloadCsv file={(await getDownloads()).files.find((f) => f.name === "congress-trades.csv")} note="every congressional trade on record" />
       {senateLine && <p class="section-note" data-senate-asof>{senateLine}.</p>}
       <p class="section-note" data-feed-link>In a feed reader: <a href="/feeds/congress-trades.xml">RSS feed of the newest congressional trades</a> (<a href="/feeds/">about the feeds</a>).</p>
-      <TxnTable model={model} txns={all} showPerson showSecurity limit={100} emptyReason="No approved congressional rows yet. The daily congress-ptr job fills this table." />
+      <TxnTable model={model} txns={all} logoOf={logoCell} showPerson showSecurity limit={100} emptyReason="No approved congressional rows yet. The daily congress-ptr job fills this table." />
       <a slot="note" href="/congress-trades/">Filter and sort every trade in the trade screener.</a>
     </Panel>
 

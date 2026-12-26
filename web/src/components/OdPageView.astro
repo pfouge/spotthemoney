@@ -7,6 +7,7 @@
 // CSV links, Congress tables, contracts and lobbying, the Industry line).
 import BaseLayout from "../layouts/BaseLayout.astro";
 import AdSlot from "./AdSlot.astro";
+import CompanyLogo from "./CompanyLogo.astro";
 import Crumbs from "./Crumbs.astro";
 import Answer from "./Answer.astro";
 import EntityActions from "./EntityActions.astro";
@@ -91,7 +92,7 @@ const showTv = kind === "stock" && !!sec && ["equity", "etf", "adr"].includes(se
   <Crumbs crumbs={crumbs} />
   <div class="entity-top" data-entity-top>
   <div class="entity-id">
-    {kind === "stock" ? <h1><span class="mono">{sec!.ticker}</span> <span class="soft">{name}</span></h1> : <h1>{name}</h1>}
+    {kind === "stock" ? <div class="entity-name"><CompanyLogo ticker={sec!.ticker} name={name} logo={null} /><h1><span class="mono">{sec!.ticker}</span> <span class="soft">{name}</span></h1></div> : <h1>{name}</h1>}
     <EntityActions />
   </div>
   {kind === "insider" && <p class="lede">{roleTitle}</p>}

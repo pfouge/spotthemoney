@@ -93,3 +93,22 @@ details.more-figs[open] > summary { margin-bottom: var(--s-2); }
   .panel > .dl-row { font-size: var(--t-xs); }
   .panel > .dl-row .dl-meta { display: none; }
 }
+
+/* ── 9. Company logos (CompanyLogo.astro, scripts/ui.ts): a white box in both themes, or the ticker on a badge ──── */
+.entity-name { display: flex; align-items: center; gap: var(--s-3); min-width: 0; margin-right: auto; }
+.entity-name h1 { min-width: 0; margin: 0; }
+.co-logo { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; overflow: hidden;
+  background: #FFFFFF; border: 1px solid #E6E9EE; color: #14171A; font-family: var(--font-sans); font-weight: 700; line-height: 1; user-select: none; }
+.co-logo-lg { width: 56px; height: 56px; padding: 8px; border-radius: 12px; font-size: 14px; }
+.co-logo-lg > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.co-logo-sm { width: 28px; height: 28px; padding: 3px; border-radius: 6px; font-size: 12px; vertical-align: middle; margin: -4px var(--s-2) -4px 0; }
+/* One 20px cell of a ten by ten sheet drawn at 200px. */
+.co-logo-sm > i { position: relative; display: block; width: 20px; height: 20px; overflow: hidden; }
+.co-logo-sm img { position: absolute; left: calc(var(--x) * -20px); top: calc(var(--y) * -20px); width: 200px; height: 200px; max-width: none; }
+.co-logo[data-logo="badge"] { padding: 0; background: #F6F8FA; }
+.co-logo[data-mark]::before { content: attr(data-mark); }
+.co-logo-lg[data-len="1"], .co-logo-lg[data-len="2"] { font-size: 20px; }
+.co-logo-lg[data-len="3"] { font-size: 17px; }
+.co-logo-lg[data-len="5"] { font-size: 12px; }
+html.dark .co-logo[data-logo="badge"] { background: var(--bg-2); border-color: var(--line); color: var(--ink); }
+.search-row .co-logo-sm { margin: 0; }

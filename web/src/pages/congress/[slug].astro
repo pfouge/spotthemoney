@@ -11,6 +11,7 @@ import EntityActions from "../../components/EntityActions.astro";
 import PageGroup from "../../components/PageGroup.astro";
 import DownloadCsv from "../../components/DownloadCsv.astro";
 import { getDownloads } from "../../lib/downloads";
+import { logoCell } from "../../lib/logos";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SourcePanel from "../../components/SourcePanel.astro";
 import AdSlot from "../../components/AdSlot.astro";
@@ -239,7 +240,7 @@ const groupList = [
   {senateLine && <p class="section-note" data-senate-asof>{senateLine}.</p>}
   <DownloadCsv file={downloads.member.get(p.slug!)} note={txns.length > 200 ? "every trade on record, not only the newest 200 shown" : "every trade on record"} />
   <ScreenerLink member={p.slug!} n={screenerCountsFor(model, personPath).member.get(p.slug!) ?? 0} of={`by ${p.name}`} />
-  <Preview rows={8}><TxnTable model={model} txns={txns} showSecurity emptyReason={pendingOcr ? "The filings on record are scanned PDFs that need human review before their rows can be shown." : "No approved trades yet."} /></Preview>
+  <Preview rows={8}><TxnTable model={model} txns={txns} logoOf={logoCell} showSecurity emptyReason={pendingOcr ? "The filings on record are scanned PDFs that need human review before their rows can be shown." : "No approved trades yet."} /></Preview>
   </section>
 
   {prof.years.length > 0 && (

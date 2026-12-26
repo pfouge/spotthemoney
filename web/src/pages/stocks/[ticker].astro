@@ -3,6 +3,8 @@
 // this ticker is its company's page (lib/onepage.ts: `home`), everything the company page used to
 // show: federal contracts, lobbying, the holdings the company reports in others, and the
 // company's insider rows that are not in this ticker.
+import CompanyLogo from "../../components/CompanyLogo.astro";
+import { logoPicture } from "../../lib/logos";
 import LearnMore from "../../components/LearnMore.astro";
 import Glance from "../../components/Glance.astro";
 import GroupBar from "../../components/GroupBar.astro";
@@ -179,7 +181,7 @@ const orgLd = home ? organizationLd({ name: company!.name, path, tickerSymbol: s
 <BaseLayout title={[`${s.ticker} Insider Trades & Congress Trades: ${name}`, `${s.ticker} Insider & Congress Trades: ${name}`, `${s.ticker} Insider Trades & Congress Trades`]} description={description} noindex={!hasData} section="Stocks">
   <Crumbs crumbs={[{ name: "Home", path: "/" }, { name: "Stocks", path: "/stocks/" }, { name: s.ticker, path }]} />
   <div class="entity-top" data-entity-top>
-  <div class="entity-id"><h1><span class="mono">{s.ticker}</span> <span class="soft">{name}</span></h1><Follow kind="stock" entity={s.ticker} label={s.ticker} /><EntityActions /></div>
+  <div class="entity-id"><div class="entity-name"><CompanyLogo ticker={s.ticker} name={name} logo={logoPicture({ cik: company?.cik, ticker: s.ticker, type: s.type })} /><h1><span class="mono">{s.ticker}</span> <span class="soft">{name}</span></h1></div><Follow kind="stock" entity={s.ticker} label={s.ticker} /><EntityActions /></div>
   <dl class="facts" data-entity-facts>
     {company && <div><dt>Company</dt><dd>{cpath && !home ? <a href={cpath}>{company.name}</a> : company.name}</dd></div>}
     <div><dt>Security</dt><dd>{s.type === "etf" ? "ETF" : s.type === "adr" ? "ADR" : s.type.charAt(0).toUpperCase() + s.type.slice(1)}</dd></div>

@@ -4,6 +4,7 @@
 // this page so it is one indexable URL set per feed (#cluster-buys etc.).
 import DownloadCsv from "../../components/DownloadCsv.astro";
 import { getDownloads } from "../../lib/downloads";
+import { logoCell } from "../../lib/logos";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SectionFaq from "../../components/SectionFaq.astro";
 import AdSlot from "../../components/AdSlot.astro";
@@ -110,7 +111,7 @@ const feeds = [
           <h2 id="newest">Newest disclosures</h2>
           <DownloadCsv file={(await getDownloads()).files.find((f) => f.name === "insider-trades-latest.csv")} note="every Form 4 row disclosed in the last 90 days; earlier quarters are on the downloads page" />
           <p class="section-note" data-feed-link>In a feed reader: RSS feeds of the newest <a href="/feeds/insider-purchases.xml">open-market purchases</a> and of <a href="/feeds/insider-trades.xml">purchases and sales</a> (<a href="/feeds/">about the feeds</a>).</p>
-          <TxnTable model={model} txns={all} showPerson showSecurity limit={100} emptyReason="No approved Form 4 rows yet. The daily sec_form4 job fills this table (see the ingest status in the footer of the methodology page)." />
+          <TxnTable model={model} txns={all} logoOf={logoCell} showPerson showSecurity limit={100} emptyReason="No approved Form 4 rows yet. The daily sec_form4 job fills this table (see the ingest status in the footer of the methodology page)." />
         </div>
         <div data-lpane="cluster-buys">
           <h2 id="cluster-buys">Cluster buys (30 days)</h2>
@@ -136,7 +137,7 @@ const feeds = [
         {feeds.filter((f) => f.txns).map((f) => (
           <div data-lpane={f.id}>
             <h2 id={f.id}>{f.title}</h2>
-            <TxnTable model={model} txns={f.txns!} showPerson showSecurity limit={50} emptyReason={`Nothing matched this filter in the window (${num(month.length)} transactions checked).`} />
+            <TxnTable model={model} txns={f.txns!} logoOf={logoCell} showPerson showSecurity limit={50} emptyReason={`Nothing matched this filter in the window (${num(month.length)} transactions checked).`} />
           </div>
         ))}
       </div>
