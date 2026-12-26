@@ -4,6 +4,8 @@
 // company's page, that company's contracts and lobbying; then the few companies on file that
 // have no ticker page. /companies/ redirects here (pages/companies/[...rest].astro).
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import CompanyLogo from "../../components/CompanyLogo.astro";
+import { logoCell } from "../../lib/logos";
 import AdSlot from "../../components/AdSlot.astro";
 import SectionFaq from "../../components/SectionFaq.astro";
 import Crumbs from "../../components/Crumbs.astro";
@@ -37,7 +39,7 @@ const rows = [...model.securities.values()]
     const co = s.companyId != null ? model.companies.get(s.companyId) : undefined;
     // Contracts and lobbying belong to the company; they are on this row when the ticker page is the company's page.
     const home = co && companyPath(co) === securityPath(s) ? co : null;
-    return { s, name: co?.name ?? s.name ?? "", ins: y.filter((t) => t.source === "sec_form4"), con: y.filter((t) => t.source !== "sec_form4"), value: sum(y.map((t) => t.value)),
+    return { s, cik: co?.cik ?? null, name: co?.name ?? s.name ?? "", ins: y.filter((t) => t.source === "sec_form4"), con: y.filter((t) => t.source !== "sec_form4"), value: sum(y.map((t) => t.value)),
       contracts: home ? sum(home.contracts.map((r) => r.amount)) : 0, lobbying: home ? sum(home.lobbying.filter((r) => r.year === year).map((r) => r.amount)) : 0 };
   })
   .sort((a, b) => (b.ins.length + b.con.length) - (a.ins.length + a.con.length) || a.s.ticker.localeCompare(b.s.ticker));
@@ -69,7 +71,7 @@ const description = "Every tracked stock and company: insider trades (SEC Form 4
   {rows.length > 0 && <div class="tb-find" data-stock-find hidden><label for="stockFind" class="sr-only">Find a stock or company</label><input id="stockFind" type="search" placeholder="Find a ticker or company" autocomplete="off" /><span class="tb-find-n" aria-live="polite"></span></div>}
   {rows.length === 0 ? <p class="empty-reason">No securities tracked yet. The universe job seeds them on the first ingest run.</p> : (
     <div class="tablewrap" data-preview="8"><table class="data" data-sortable data-stock-list><thead><tr><th>Ticker</th><th>Company or fund</th><th class="num">Insider txns (12m)</th><th class="num">Congress trades (12m)</th><th class="num">Value at reported prices</th><th class="num">Contracts (180d)</th><th class="num">Lobbying (YTD)</th></tr></thead><tbody>
-      {rows.map((r) => <tr><td class="mono"><a href={securityPath(r.s)}>{r.s.ticker}</a></td><td>{r.name}</td><td class="num">{num(r.ins.length)}</td><td class="num">{num(r.con.length)}</td><td class="num">{money(r.value)}</td><td class="num">{r.contracts ? money(r.contracts) : "—"}</td><td class="num">{r.lobbying ? money(r.lobbying) : "—"}</td></tr>)}
+      {rows.map((r) => <tr><td class="mono"><CompanyLogo size="sm" ticker={r.s.ticker} name={r.name} logo={logoCell({ cik: r.cik, ticker: r.s.ticker, type: r.s.type })} /><a href={securityPath(r.s)}>{r.s.ticker}</a></td><td>{r.name}</td><td class="num">{num(r.ins.length)}</td><td class="num">{num(r.con.length)}</td><td class="num">{money(r.value)}</td><td class="num">{r.contracts ? money(r.contracts) : "—"}</td><td class="num">{r.lobbying ? money(r.lobbying) : "—"}</td></tr>)}
     </tbody></table></div>
   )}
   </Panel>

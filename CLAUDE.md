@@ -5148,3 +5148,19 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
   the 127 people refused in run 2 fit. `PIPELINE_VERSION` stays 2 on purpose: approved portraits are kept as they are.
 - **Heads still too large are shown smaller** (`SHRUNK_HEAD` in `rules.py`, `round_shoulders` in `build.py`): the square is
   then wider than the photo, and each side where the photo cut the body gets a rounded shoulder.
+
+### Company logos (2026-12-26)
+
+- **What.** `/stocks/<ticker>/` has the company's logo in a 56px white box beside the ticker, or a badge with the ticker; the
+  trade tables on `/congress/`, member, committee and `/insiders/` pages, the `/stocks/` list and the header search have a
+  28px one. `CompanyLogo.astro`, `web/src/lib/logos.ts` (build only) and `logos-view.ts` (safe anywhere), styles in
+  `rd-stock.css` section 9, tests `scripts/logos.test.ts`.
+- **Pipeline:** `scripts/logos/` (its README has the rules), run by the manual workflow `logos.yml`, which opens a pull request
+  with a contact sheet. **Someone looks at every run before it is merged.** Lookup by SEC number; a ticker is used only for a
+  share with no company row, never for an option or a fund.
+- **No public file per logo, on purpose.** The deploy of `b4f6802` has about 20,500 files (19,238 built routes plus 1,283 in
+  `web/public`), over the 20,000 that Cloudflare documents for the free plan; it was accepted, and why is not known. The older
+  "headroom" notes undercount: wrangler's "Read N files" counts folders too. So the header logo is a data address in the page
+  and the small ones are cells of shared sheets (100 a sheet). Do not add a file per company or per person without solving this.
+- On-demand stock pages show the badge: the manifest must not enter the Worker (a test guards it).
+- Badge letters are drawn by CSS (`data-mark`), so the page text does not read "LMTLMT".

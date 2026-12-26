@@ -1,0 +1,110 @@
+# Company logos for the stock pages (scripts/logos/README.md). Started by hand from the Actions tab. Nothing
+# goes to the site by itself: the last job opens a pull request with the pictures, and a contact sheet.
+# The job that reads the database and the jobs that open other people's websites are kept apart.
+name: logos
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Only these tickers or SEC numbers, comma-separated; blank for all"
+        required: false
+        default: ""
+      limit:
+        description: "Only the first N companies (most important first); blank for all"
+        required: false
+        default: ""
+      force:
+        description: "Make them again even when the picture has not changed"
+        type: boolean
+        default: false
+
+concurrency:
+  group: logos
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: List the companies with a stock page
+        env:
+          DATABASE_URL: ${{ secrets.BUILD_DATABASE_URL || secrets.DATABASE_URL }}
+        run: |
+          PGOPTIONS="-c default_transaction_read_only=on" psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f scripts/logos/issuers.sql
+          wc -l issuers.csv
+      - uses: actions/upload-artifact@v4
+        with: { name: issuers, path: issuers.csv, retention-days: 7 }
+
+  fetch:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      ONLY: ${{ inputs.only }}
+      LIMIT: ${{ inputs.limit }}
+      FORCE: ${{ inputs.force }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: scripts/logos/requirements.txt }
+      - run: pip install -r scripts/logos/requirements.txt
+      - run: python scripts/logos/test_logos.py
+      - uses: actions/download-artifact@v4
+        with: { name: issuers }
+      - name: Find, check and size the logos
+        run: |
+          args=(--issuers issuers.csv --shard "$SHARD/8" --out "part-$SHARD")
+          if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
+          if [ -n "$LIMIT" ]; then args+=(--limit "$LIMIT"); fi
+          if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          python scripts/logos/build.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with: { name: "part-${{ matrix.shard }}", path: "part-${{ matrix.shard }}", retention-days: 7 }
+
+  propose:
+    needs: fetch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: logos/run-${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: scripts/logos/requirements.txt }
+      - run: pip install -r scripts/logos/requirements.txt
+      - uses: actions/download-artifact@v4
+        with: { path: "${{ runner.temp }}/parts", pattern: "part-*" }
+      - name: Put the parts together
+        run: |
+          set -o pipefail
+          python scripts/logos/build.py merge "$RUNNER_TEMP"/parts/part-* | tee "$RUNNER_TEMP/summary.md"
+          head -c 900000 "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          python scripts/logos/build.py sheet "$RUNNER_TEMP/contact-sheet.png"
+      - uses: actions/upload-artifact@v4
+        with: { name: contact-sheet, path: "${{ runner.temp }}/contact-sheet.png", retention-days: 30 }
+      - name: Open the pull request
+        run: |
+          git add web/public/logos web/src/assets/logos web/src/data/logos.json
+          if git diff --cached --quiet; then echo "No logo changed." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Logos: run ${{ github.run_number }}"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          { echo "Company logos from [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}). Open its **contact-sheet** file and check that each mark belongs to the company under it. To leave one out, add a \`skip\` for its SEC number to \`scripts/logos/overrides.json\` and run \`logos\` again for that ticker."
+            echo; head -c 50000 "$RUNNER_TEMP/summary.md"; } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "$BRANCH" --title "Logos: run ${{ github.run_number }}" --body-file "$RUNNER_TEMP/body.md" \
+            || { echo "The pictures are on branch $BRANCH, but this repository does not let Actions open pull requests. Open one from: ${{ github.server_url }}/${{ github.repository }}/compare/$BRANCH?expand=1" | tee -a "$GITHUB_STEP_SUMMARY"; }

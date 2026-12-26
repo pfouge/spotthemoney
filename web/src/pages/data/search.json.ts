@@ -1,7 +1,9 @@
 // /data/search.json — the index behind the header search (scripts/ui.ts). One row per page a
 // reader might look for: members and insiders with trades on record, tickers, companies.
-// Row = [kind, title, subtitle, url, weight]; weight (trades on record) breaks ranking ties.
+// Row = [kind, title, subtitle, url, weight, logo?]; weight (trades on record) breaks ranking ties. `logo`, on a
+// ticker or company with one, is its sheet's address and cell (lib/logos.ts).
 import type { APIRoute } from "astro";
+import { logoCell, logoSheets } from "../../lib/logos";
 import { getFlagship, personPath, securityPath, companyPath } from "../../lib/flagship";
 import { buildCommittees, COMMITTEES_PATH } from "../../lib/committees";
 import { buildIssues, ISSUES_PATH } from "../../lib/lobbyissues";
@@ -26,11 +28,12 @@ import { getGuides, guidePath, GROUPS } from "../../lib/guides";
 
 export const GET: APIRoute = async () => {
   const m = await getFlagship();
-  const rows: [string, string, string, string, number][] = [];
+  const rows: [string, string, string, string, number, string?][] = [];
+  const logo = (s: Parameters<typeof logoCell>[0]): [string?] => { const c = logoCell(s); return c ? [`${logoSheets().indexOf(c.sheet)}:${c.cell}:${c.sheet.match(/-([0-9a-f]+)\.webp$/)![1]}`] : []; };
   for (const s of m.securities.values()) {
     if (s.txns.length === 0) continue;
     const name = s.name ?? (s.companyId != null ? m.companies.get(s.companyId)?.name : null) ?? "";
-    rows.push(["Ticker", s.ticker, name, securityPath(s), s.txns.length]);
+    rows.push(["Ticker", s.ticker, name, securityPath(s), s.txns.length, ...logo({ cik: s.companyId != null ? m.companies.get(s.companyId)?.cik : null, ticker: s.ticker, type: s.type })]);
   }
   for (const p of m.people.values()) {
     const path = personPath(p);
@@ -41,7 +44,7 @@ export const GET: APIRoute = async () => {
     const path = companyPath(c);
     if (!path) continue;
     // A company shown on its ticker page is found by name and lands there (one page per company).
-    rows.push(["Company", c.name, c.stockPath ? c.stockPath.replace(/^\/stocks\/|\/$/g, "").toUpperCase() : (c.primaryTicker ?? ""), path, c.txns.length]);
+    rows.push(["Company", c.name, c.stockPath ? c.stockPath.replace(/^\/stocks\/|\/$/g, "").toUpperCase() : (c.primaryTicker ?? ""), path, c.txns.length, ...logo({ cik: c.cik })]);
   }
   for (const [title, sub, url] of ([
     ["Congress trades", "Every disclosed trade by members", "/congress/"], ["Member directory", "Members of Congress by chamber, party, state, committee", "/congress-members/"], ["Congress trade screener", "Filter every disclosed trade by member, ticker, party, state, committee, amount", "/congress-trades/"], ["Insider trades", "Form 4 filings", "/insiders/"],

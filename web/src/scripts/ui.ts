@@ -1,6 +1,7 @@
 // Site chrome behaviour: theme switch, the phone menu, the header search, and "show more" on
 // long answer blocks. No dependencies. Everything degrades: without this script the menu
 // links are simply visible (html lacks the `js` class) and search does nothing.
+import { badgeText, cellAt } from "../lib/logos-view";
 
 function initTheme(): void {
   document.getElementById("themeBtn")?.addEventListener("click", () => {
@@ -43,7 +44,7 @@ function initNavMenus(): void {
   nav.addEventListener("focusout", (e) => { const to = (e as FocusEvent).relatedTarget as Node | null; if (to && !nav.contains(to)) closeAll(); });
 }
 
-type Row = [kind: string, title: string, sub: string, url: string, weight: number];
+type Row = [kind: string, title: string, sub: string, url: string, weight: number, logo?: string];
 
 function initSearch(): void {
   const dlg = document.getElementById("searchDlg") as HTMLDialogElement | null;
@@ -64,6 +65,14 @@ function initSearch(): void {
     if (t.includes(q) || s.includes(q)) return 4;
     return -1;
   };
+  // The company's small logo, or its letter, before a ticker or company row (the markup of CompanyLogo.astro).
+  const avatar = (r: Row): string => {
+    if (r[0] !== "Ticker" && r[0] !== "Company") return "";
+    const m = /^(\d+):(\d+):([0-9a-f]+)$/.exec(r[5] ?? "");
+    if (!m) return `<span class="co-logo co-logo-sm" data-logo="badge" data-mark="${esc(badgeText(r[0] === "Ticker" ? r[1] : r[2] || r[1], "sm"))}" aria-hidden="true"></span>`;
+    const at = cellAt(Number(m[2]));
+    return `<span class="co-logo co-logo-sm" data-logo="picture" aria-hidden="true"><i><img src="/logos/sheet-${m[1]}-${m[3]}.webp" width="200" height="200" alt="" loading="lazy" decoding="async" style="--x:${at.x};--y:${at.y}"></i></span>`;
+  };
   const render = (): void => {
     const q = input.value.trim().toLowerCase();
     if (!rows) { list.innerHTML = `<p class="search-note">Loading…</p>`; return; }
@@ -74,7 +83,7 @@ function initSearch(): void {
     list.innerHTML = shown.length === 0
       ? `<p class="search-note">Nothing on record matches “${esc(input.value.trim())}”.</p>`
       : (q === "" ? `<p class="search-note">Most active on record</p>` : "") + shown.map((r, i) =>
-          `<a class="search-row${i === active ? " on" : ""}" href="${esc(r[3])}" role="option" aria-selected="${i === active}"><span class="tk">${esc(r[0] === "Ticker" ? r[1] : r[0])}</span><span class="nm"><b>${esc(r[0] === "Ticker" ? r[2] || "Stock" : r[1])}</b>${r[0] !== "Ticker" && r[2] ? `<small>${esc(r[2])}</small>` : ""}</span></a>`).join("");
+          `<a class="search-row${i === active ? " on" : ""}" href="${esc(r[3])}" role="option" aria-selected="${i === active}">${avatar(r)}<span class="tk">${esc(r[0] === "Ticker" ? r[1] : r[0])}</span><span class="nm"><b>${esc(r[0] === "Ticker" ? r[2] || "Stock" : r[1])}</b>${r[0] !== "Ticker" && r[2] ? `<small>${esc(r[2])}</small>` : ""}</span></a>`).join("");
   };
   const open = (): void => { if (dlg.open) return; dlg.showModal(); input.value = ""; active = 0; render(); void load().then(render); input.focus(); };
   document.querySelectorAll("[data-search-open]").forEach((b) => b.addEventListener("click", open));

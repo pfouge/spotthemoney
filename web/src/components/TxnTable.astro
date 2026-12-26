@@ -7,6 +7,8 @@ import { amountLabel, assetLabel, sideLabel, isLate, personPath, securityPath, n
 import { edgarFilingUrl } from "../lib/seo";
 import { formatDate } from "../lib/format";
 import Empty from "./Empty.astro";
+import CompanyLogo from "./CompanyLogo.astro";
+import type { LogoCell } from "../lib/logos-view";
 import { tradeSentence } from "../lib/sharetext";
 import { flagHref } from "../lib/links";
 import { dayKey, numKey } from "../lib/tablesort";
@@ -18,6 +20,8 @@ import { histFlags, histTitle, isHistFlag } from "../lib/tickerhistory";
 interface Props {
   /** Rows shown before "Show all N rows" (3 to 12; the kit default is 5). */
   preview?: number;
+  /** Small logos beside the tickers: pass `logoCell` of lib/logos.ts from a build page. Never set on an on-demand page. */
+  logoOf?: (s: { cik?: string | null; ticker?: string | null; type?: string | null }) => LogoCell | null;
   model: Flagship;
   txns: Txn[];
   showPerson?: boolean;
@@ -26,7 +30,7 @@ interface Props {
   emptyReason?: string;
   caption?: string;
 }
-const { model, txns, showPerson = false, showSecurity = false, limit = 200, emptyReason = "No disclosed transactions in this set yet.", caption, preview } = Astro.props;
+const { model, txns, showPerson = false, showSecurity = false, limit = 200, emptyReason = "No disclosed transactions in this set yet.", caption, preview, logoOf } = Astro.props;
 const rows = txns.slice(0, limit);
 // Row anchors (#t<id>) for "share this trade". A trade can sit in two tables on one page (the
 // preset feeds on /insiders/): only its first appearance gets the id, so ids stay unique.
@@ -109,7 +113,7 @@ const valueKey = (t: Txn) => numKey(t.value ?? t.amountHigh ?? t.amountLow);
           return (
             <tr class={!t.isPublished ? "review" : undefined} id={first ? `t${t.id}` : undefined}>
               {showPerson && <td data-v={p?.name ?? ""}>{p ? (pp ? <a href={pp}>{p.name}</a> : p.name) : "—"}</td>}
-              {showSecurity && <td class="mono" data-v={s?.ticker ?? ""}>{s ? <a href={securityPath(s)}>{s.ticker}</a> : <span class="soft">{assetLabel(t.assetType)}</span>}</td>}
+              {showSecurity && <td class="mono" data-v={s?.ticker ?? ""}>{s ? <>{logoOf && <CompanyLogo size="sm" ticker={s.ticker} name={s.ticker} logo={logoOf({ cik: s.companyId != null ? model.companies.get(s.companyId)?.cik : null, ticker: s.ticker, type: s.type })} />}<a href={securityPath(s)}>{s.ticker}</a></> : <span class="soft">{assetLabel(t.assetType)}</span>}</td>}
               <td class={`side ${t.side}`}>{sideLabel(t)}{t.code && t.source === "sec_form4" ? <span class="code"> {t.code}</span> : null}</td>
               <td class="mono" data-v={dayKey(t.txnDate)}>{short(t.txnDate)}</td>
               <td class="mono" data-v={dayKey(t.disclosedAt)}>{short(t.disclosedAt)}</td>
