@@ -5131,5 +5131,8 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
   current and recent members were not in unitedstates/images and depend on the Wikidata route.
 - Tested with a drawn figure and a stand-in for the model. Commons, Wikidata and the model were not reachable from the
   sandbox: **the first workflow run is the proof of those three.**
+- **Version 2 of the crop, same day:** the first run proved the photo source and the model, and refused 10 of the first 14
+  members as "framed too tightly". Official portraits are cut at both shoulders with the face often off centre; the rule
+  now allows that (`OFF_CENTER`, `EYE_Y_LOW` in `rules.py`). Run 1 is superseded: do not merge its pictures.
 - `astro check` tool versions that work: `typescript@5.9.3 @astrojs/astro2tsx@0.1.5` beside `@astrojs/check` (0.1.6 has no
   Linux binary, and newer TypeScript crashes it).

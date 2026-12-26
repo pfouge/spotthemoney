@@ -9,7 +9,7 @@ import unicodedata
 
 CANVAS = 400          # profile header image, square
 THUMB = 96            # list avatar, square
-PIPELINE_VERSION = 1  # raise it when the output changes, so every portrait is made again
+PIPELINE_VERSION = 2  # raise it when the output changes, so every portrait is made again
 
 # ---- Licenses ----------------------------------------------------------------------------------
 # Only these. NonCommercial and NoDerivatives never match: the site carries ads, and a cutout is a
@@ -76,35 +76,47 @@ def pick_person(name: str, candidates: list[dict]) -> tuple[dict | None, str]:
 
 # ---- Crop --------------------------------------------------------------------------------------
 EYE_Y = 0.42        # eye line, share of the canvas from the top
+EYE_Y_LOW = 0.50    # the lowest the eye line may go, when a large head needs the room above it
+HEADROOM = 0.03     # clear space over the hair
 FACE_H = 0.40       # detected face box (hairline to chin), share of the canvas height
-MAX_ENLARGE = 1.45  # how far past FACE_H the head may grow to hide a cut edge of the source
+OFF_CENTER = 0.10   # how far the face may sit from the middle when the source is cut at the shoulders
 MAX_UPSCALE = 1.6   # source pixels may be enlarged at most this much
 
 
 def crop_box(size: tuple[int, int], face: tuple[float, float, float, float], eyes: tuple[float, float],
-             touches: dict[str, bool]) -> tuple[tuple[float, float, float, float] | None, str]:
+             touches: dict[str, bool], head_top: float) -> tuple[tuple[float, float, float, float] | None, str]:
     """The square of the source to show, as (left, top, right, bottom) in source pixels.
 
-    face = x, y, w, h of the face; eyes = the point between the eyes; touches = which edges of the
-    source the cutout runs into. A cutout that is cut off by the source's edge must not show that cut:
-    the square's bottom is always on or above the source's bottom, and a side the figure runs into is
-    kept outside the square. The head grows a little when that is needed, and past a limit the photo
-    is refused (it can be placed by hand in overrides.json).
+    face = x, y, w, h of the face; eyes = the point between the eyes; touches = which edges of the source
+    the cutout runs into; head_top = the first row of the cutout. A cut made by the source's edge must not
+    show: the square's bottom is on or above the source's bottom, and a side the figure runs into is on or
+    outside the square's side. Official portraits are cut at both shoulders, so there the square is at most
+    the photo's width: the head comes out larger, the face may sit a little off centre, and the eye line
+    goes down as far as the hair needs. Only a head that still does not fit is refused.
     """
     w, h = size
     ex, ey = eyes
-    want = face[3] / FACE_H
-    side = want
-    side = min(side, (h - ey) / (1 - EYE_Y))              # bottom flush with the chest
-    if touches.get("left"):
-        side = min(side, ex * 2)
-    if touches.get("right"):
-        side = min(side, (w - ex) * 2)
     if touches.get("top"):
         return None, "the top of the head is cut off in the source"
-    if side <= 0 or want / side > MAX_ENLARGE:
-        return None, "the source is framed too tightly for a head-and-shoulders crop"
+    near = 0.5 - OFF_CENTER
+    side = min(face[3] / FACE_H, (h - ey) / (1 - EYE_Y))
+    if touches.get("left"):
+        side = min(side, ex / near)
+    if touches.get("right"):
+        side = min(side, (w - ex) / near)
+    if touches.get("left") and touches.get("right"):
+        side = min(side, w)
+    if side <= 0:
+        return None, "the face is not inside the source"
+    eye_y = max(EYE_Y, (ey - head_top) / side + HEADROOM)
+    if eye_y > EYE_Y_LOW:
+        return None, f"the head does not fit a head-and-shoulders crop (face {face[3] / side:.2f}, eye line {eye_y:.2f}, face at {ex / w:.2f} of the width)"
     if CANVAS / side > MAX_UPSCALE:
-        return None, "the source is too small"
-    left, top = ex - side / 2, ey - side * EYE_Y
+        return None, f"the source is too small ({side:.0f} px for the crop)"
+    left = ex - side / 2
+    if touches.get("right"):
+        left = min(left, w - side)
+    if touches.get("left"):
+        left = max(left, 0.0)
+    top = ey - side * eye_y
     return (left, top, left + side, top + side), "ok"

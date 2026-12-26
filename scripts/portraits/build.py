@@ -225,7 +225,8 @@ def compose(cut, face, eyes):
     # Judge the sides over the lower half, where shoulders are.
     low = a[a.shape[0] // 2:]
     touches = {"left": share(low[:, 0]) > 0.03, "right": share(low[:, -1]) > 0.03, "top": share(a[0]) > 0.03}
-    box, why = rules.crop_box(cut.size, face, eyes, touches)
+    head_top = float(np.argmax(a.any(axis=1)))
+    box, why = rules.crop_box(cut.size, face, eyes, touches, head_top)
     if box is None:
         raise Refused(why)
     pad = [max(0, int(-box[0]) + 2), max(0, int(-box[1]) + 2), max(0, int(box[2] - cut.width) + 2)]
