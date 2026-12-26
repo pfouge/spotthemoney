@@ -1,4 +1,83 @@
 {
   "about": "Corrections made after looking at a logo, by SEC number (ten digits). skip: a reason, and the page shows the ticker badge. domain: the company's own website, when the one on file is wrong. icon: the full address of a picture on the company's own site. commonsFile: a Wikimedia Commons file (its license is still checked). shared: true when two companies really use the same mark.",
-  "logos": {}
+  "logos": {
+    "0000016732": {
+      "skip": "icon is the web agency's"
+    },
+    "0000022356": {
+      "skip": "Sitecore default icon"
+    },
+    "0000065172": {
+      "skip": "generic letter icon"
+    },
+    "0000765880": {
+      "skip": "icon says NYSE listed, not the company's mark"
+    },
+    "0000771992": {
+      "skip": "WordPress default icon"
+    },
+    "0001037868": {
+      "domain": "ametek.com"
+    },
+    "0001157408": {
+      "skip": "icon is an unrelated drawing"
+    },
+    "0001326110": {
+      "skip": "too coarse"
+    },
+    "0001331875": {
+      "skip": "not confirmed as the company's mark"
+    },
+    "0001426800": {
+      "skip": "placeholder HTML5 icon"
+    },
+    "0001520504": {
+      "skip": "too coarse"
+    },
+    "0001657788": {
+      "skip": "generic gears icon"
+    },
+    "0001661460": {
+      "skip": "icon is Genentech's"
+    },
+    "0001702744": {
+      "skip": "icon is the Atkins brand's"
+    },
+    "0001740332": {
+      "skip": "icon is Flipboard's"
+    },
+    "0001780312": {
+      "skip": "icon is a photo"
+    },
+    "0001795250": {
+      "skip": "icon is MSG Entertainment's"
+    },
+    "0001829794": {
+      "skip": "served from a site builder; not confirmed as the company's mark"
+    },
+    "0001899883": {
+      "skip": "icon is FTAI Aviation's"
+    },
+    "0001922331": {
+      "skip": "site is not confirmed as the company's"
+    },
+    "0001995807": {
+      "skip": "icon is a photo"
+    },
+    "0002062583": {
+      "skip": "icon is Medtronic's, the former parent"
+    },
+    "0002078416": {
+      "skip": "icon is Liberty Media's"
+    },
+    "0002082247": {
+      "skip": "icon is a photo"
+    },
+    "0002088281": {
+      "skip": "icon is Middleby's"
+    },
+    "0002105139": {
+      "skip": "icon is Flipboard's"
+    }
+  }
 }
