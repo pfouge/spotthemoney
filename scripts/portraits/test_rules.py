@@ -71,6 +71,14 @@ class Crop(unittest.TestCase):
         self.inside(box, size)
         self.assertLess(box[1], 25)
 
+    def test_very_large_head(self):
+        # face 0.62 of the photo's width, tall hair: refused before 2026-12-26
+        size = (400, 500)
+        box = self.crop(size, self.both, face=(105, 150, 185, 248), eyes=(200, 250), top=30)
+        self.inside(box, size)
+        self.assertLess(box[1], 30)
+        self.assertGreater(box[3], 150 + 248)
+
     def test_many_shapes_never_show_a_cut(self):
         n = 0
         for fh in range(120, 330, 15):
@@ -88,7 +96,7 @@ class Crop(unittest.TestCase):
     def test_refusals(self):
         self.assertIsNone(self.crop((680, 850), {"top": True}))
         self.assertIsNone(self.crop((680, 380), self.both))
-        self.assertIsNone(self.crop((90, 110), {}, face=(30, 20, 30, 40), eyes=(45, 36), top=12))
+        self.assertIsNone(self.crop((90, 110), {}, face=(30, 20, 20, 26), eyes=(40, 30), top=14))
 
 
 class Config(unittest.TestCase):

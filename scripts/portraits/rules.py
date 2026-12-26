@@ -9,7 +9,7 @@ import unicodedata
 
 CANVAS = 400          # profile header image, square
 THUMB = 96            # list avatar, square
-PIPELINE_VERSION = 2  # raise it when the output changes, so every portrait is made again
+PIPELINE_VERSION = 2  # raise it when the output changes, so every portrait is made again (not when only refusals change)
 
 # ---- Licenses ----------------------------------------------------------------------------------
 # Only these. NonCommercial and NoDerivatives never match: the site carries ads, and a cutout is a
@@ -76,11 +76,12 @@ def pick_person(name: str, candidates: list[dict]) -> tuple[dict | None, str]:
 
 # ---- Crop --------------------------------------------------------------------------------------
 EYE_Y = 0.42        # eye line, share of the canvas from the top
-EYE_Y_LOW = 0.50    # the lowest the eye line may go, when a large head needs the room above it
+EYE_Y_LOW = 0.60    # the lowest the eye line may go, when a large head needs the room above it
+CHIN_MAX = 0.985    # the chin stays inside the square
 HEADROOM = 0.03     # clear space over the hair
 FACE_H = 0.40       # detected face box (hairline to chin), share of the canvas height
 OFF_CENTER = 0.10   # how far the face may sit from the middle when the source is cut at the shoulders
-MAX_UPSCALE = 1.6   # source pixels may be enlarged at most this much
+MAX_UPSCALE = 2.3   # source pixels may be enlarged at most this much (the page shows 400 px at 128)
 
 
 def crop_box(size: tuple[int, int], face: tuple[float, float, float, float], eyes: tuple[float, float],
@@ -109,8 +110,11 @@ def crop_box(size: tuple[int, int], face: tuple[float, float, float, float], eye
     if side <= 0:
         return None, "the face is not inside the source"
     eye_y = max(EYE_Y, (ey - head_top) / side + HEADROOM)
-    if eye_y > EYE_Y_LOW:
-        return None, f"the head does not fit a head-and-shoulders crop (face {face[3] / side:.2f}, eye line {eye_y:.2f}, face at {ex / w:.2f} of the width)"
+    if eye_y > 0.5:  # a very large head: give up most of the headroom to keep the chin
+        eye_y = max(0.5, eye_y - HEADROOM + 0.01)
+    chin = eye_y + (face[1] + face[3] - ey) / side
+    if eye_y > EYE_Y_LOW or chin > CHIN_MAX:
+        return None, f"the head does not fit a head-and-shoulders crop (face {face[3] / side:.2f}, eye line {eye_y:.2f}, chin {chin:.2f}, face at {ex / w:.2f} of the width)"
     if CANVAS / side > MAX_UPSCALE:
         return None, f"the source is too small ({side:.0f} px for the crop)"
     left = ex - side / 2

@@ -5127,7 +5127,7 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
 - `portraits.ts` holds the whole manifest: build time only, never in an on-demand route. The on-demand insider pages
   have no portrait or badge.
 - The About page's portrait paragraph follows the manifest (empty: it says there are no photographs).
-- Known: "Lucia Kay Ms McBath" has no Bioguide ID in the database, so she shows initials. On 2026-12-25, 20 of 621
+- On 2026-12-25, 20 of 621
   current and recent members were not in unitedstates/images and depend on the Wikidata route.
 - Tested with a drawn figure and a stand-in for the model. Commons, Wikidata and the model were not reachable from the
   sandbox: **the first workflow run is the proof of those three.**
@@ -5136,3 +5136,13 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
   now allows that (`OFF_CENTER`, `EYE_Y_LOW` in `rules.py`). Run 1 is superseded: do not merge its pictures.
 - `astro check` tool versions that work: `typescript@5.9.3 @astrojs/astro2tsx@0.1.5` beside `@astrojs/check` (0.1.6 has no
   Linux binary, and newer TypeScript crashes it).
+
+### Lucy McBath's split record; portraits for large heads (2026-12-26)
+
+- House report 20035402 (filed 2026-12-22: 3,013 trades, 2019 to 2026, 2,616 of them her spouse's; equal to press counts) is
+  signed "McBath, Lucia Kay Ms", GA07. The dataset has "Lucy", GA-6, so neither the name nor the seat rule matched and the
+  House job made a second person with no party. `FILED_GIVEN_NAMES` in `congress_roster.ts` maps such legal names by
+  Bioguide ID (hand-checked); the roster job then folds the duplicate into the member. **A later report under the same name
+  makes a duplicate again until the next roster run.** `web/public/_redirects` sends the mistaken address to her page.
+- Portraits: the eye line may go to 0.60 with the chin inside the frame, and a source may be enlarged 2.3 times, so most of
+  the 127 people refused in run 2 fit. `PIPELINE_VERSION` stays 2 on purpose: approved portraits are kept as they are.

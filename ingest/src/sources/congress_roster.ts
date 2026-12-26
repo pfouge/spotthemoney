@@ -134,6 +134,10 @@ export function fullNameFor(name: LegislatorName): string {
 export interface UnlinkedFiler { id: number; fullName: string; chamber: Chamber; state: string | null; district: string | null }
 
 const NAME_SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv", "v", "dr", "hon", "mr", "mrs", "ms"]);
+/** Given names a member files under that the dataset does not list and no spelling rule can reach. Checked by hand. */
+const FILED_GIVEN_NAMES: Record<string, string[]> = {
+  M001208: ["Lucia"], // Lucy McBath signs reports as "Lucia Kay Ms McBath" (House Clerk 20035402, filed 2026-12-22)
+};
 const nameTokens = (s: string | undefined): string[] => foldName(s ?? "").split(" ").filter((t) => t && !NAME_SUFFIXES.has(t));
 
 /**
@@ -151,7 +155,7 @@ export function isSameMember(filer: UnlinkedFiler, leg: Legislator): boolean {
   const surname = nameTokens(leg.name.last);
   if (!surname.length || !surname.every((t) => filed.includes(t))) return false;
   const given = filed.filter((t) => !surname.includes(t));
-  const theirs = [leg.name.first, leg.name.nickname, leg.name.official_full?.trim().split(/\s+/)[0]].flatMap((n) => nameTokens(n)).filter((t) => !surname.includes(t));
+  const theirs = [leg.name.first, leg.name.nickname, leg.name.official_full?.trim().split(/\s+/)[0], ...(FILED_GIVEN_NAMES[leg.id.bioguide] ?? [])].flatMap((n) => nameTokens(n)).filter((t) => !surname.includes(t));
   return given.some((a) => theirs.some((b) => a.length > 1 && b.length > 1 && (a === b || (Math.min(a.length, b.length) >= 3 && (a.startsWith(b) || b.startsWith(a))))));
 }
 
