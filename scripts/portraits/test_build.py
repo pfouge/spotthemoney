@@ -87,6 +87,17 @@ class Imaging(unittest.TestCase):
         except build.Refused:
             pass
 
+    def test_shrunk_has_no_straight_sides(self):
+        img, mask = figure()
+        w, h = 460, 620
+        at = (180, 160, 180 + w, 160 + h)
+        img, mask = img.crop(at), mask.crop(at)
+        cut = build.cut_out(img, Session(mask))
+        out = np.asarray(build.compose(cut, (70.0, 40.0, 320.0, 440.0), (230.0, 200.0)))[:, :, 3] > 127
+        left = [int(np.argmax(r)) for r in out if r.any()][-60:]
+        self.assertGreater(min(left), 5, "the figure is smaller than the frame")
+        self.assertGreater(len(set(left)), 15, "the shoulder is a curve, not a vertical cut")
+
     def test_no_face(self):
         with self.assertRaises(build.Refused):
             build.find_face(Image.new("RGB", (400, 500), BG))

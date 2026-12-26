@@ -5146,3 +5146,5 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
   makes a duplicate again until the next roster run.** `web/public/_redirects` sends the mistaken address to her page.
 - Portraits: the eye line may go to 0.60 with the chin inside the frame, and a source may be enlarged 2.3 times, so most of
   the 127 people refused in run 2 fit. `PIPELINE_VERSION` stays 2 on purpose: approved portraits are kept as they are.
+- **Heads still too large are shown smaller** (`SHRUNK_HEAD` in `rules.py`, `round_shoulders` in `build.py`): the square is
+  then wider than the photo, and each side where the photo cut the body gets a rounded shoulder.

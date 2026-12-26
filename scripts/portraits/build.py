@@ -216,6 +216,28 @@ def load(data: bytes):
     return img
 
 
+def round_shoulders(cut, touches, floor):
+    """A photo cut at the shoulders, shown smaller, would have straight vertical sides. Each cut side is
+    given a shoulder: a quarter ellipse from the figure's own outline down to the bottom of the frame."""
+    import numpy as np
+    from PIL import Image
+    px = np.array(cut)
+    w, r = cut.width, round(cut.width * 0.24)
+    yy = np.arange(cut.height)[:, None]
+    for side in ("left", "right"):
+        if not touches[side]:
+            continue
+        col = px[:, r if side == "left" else w - 1 - r, 3] > 127
+        ry = max(1.0, floor - float(np.argmax(col))) if col.any() else 1.0
+        dx = (r - np.arange(r) - 0.5) / r  # 1 at the edge, 0 at the figure's own outline
+        line = floor - ry * np.sqrt(1 - dx ** 2)
+        keep = np.clip(yy - line + 0.5, 0, 1)
+        part = px[:, :r, 3] if side == "left" else px[:, ::-1, 3][:, :r]
+        part[:] = (part * keep).round().astype("uint8")
+    px[px[:, :, 3] == 0] = 0
+    return Image.fromarray(px, "RGBA")
+
+
 def compose(cut, face, eyes):
     """The 400 px portrait: same eye line and head size for everyone, bottom flush at the chest."""
     import numpy as np
@@ -229,6 +251,8 @@ def compose(cut, face, eyes):
     box, why = rules.crop_box(cut.size, face, eyes, touches, head_top)
     if box is None:
         raise Refused(why)
+    if why == "shrunk":
+        cut = round_shoulders(cut, touches, box[3])
     pad = [max(0, int(-box[0]) + 2), max(0, int(-box[1]) + 2), max(0, int(box[2] - cut.width) + 2)]
     big = Image.new("RGBA", (cut.width + pad[0] + pad[2], cut.height + pad[1]), (0, 0, 0, 0))
     big.paste(cut, (pad[0], pad[1]))
