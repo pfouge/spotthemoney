@@ -78,6 +78,8 @@ def pick_person(name: str, candidates: list[dict]) -> tuple[dict | None, str]:
 EYE_Y = 0.42        # eye line, share of the canvas from the top
 EYE_Y_LOW = 0.60    # the lowest the eye line may go, when a large head needs the room above it
 CHIN_MAX = 0.985    # the chin stays inside the square
+SHRUNK_HEAD = 0.88  # hair to chin, share of the canvas, for a head too large for the rule above
+MAX_SHRINK = 1.4    # a shrunk square is at most this many times the photo's width
 HEADROOM = 0.03     # clear space over the hair
 FACE_H = 0.40       # detected face box (hairline to chin), share of the canvas height
 OFF_CENTER = 0.10   # how far the face may sit from the middle when the source is cut at the shoulders
@@ -114,6 +116,12 @@ def crop_box(size: tuple[int, int], face: tuple[float, float, float, float], eye
         eye_y = max(0.5, eye_y - HEADROOM + 0.01)
     chin = eye_y + (face[1] + face[3] - ey) / side
     if eye_y > EYE_Y_LOW or chin > CHIN_MAX:
+        # Show it smaller. The square is then wider than the photo, so the caller rounds the cut shoulders ("shrunk").
+        small = (face[1] + face[3] - head_top) / SHRUNK_HEAD
+        top = head_top - HEADROOM * small
+        if small <= MAX_SHRINK * w and top + small <= h and CANVAS / small <= MAX_UPSCALE:
+            left = min(max(ex - small / 2, w - small), 0.0) if small > w else min(max(ex - small / 2, 0.0), w - small)
+            return (left, top, left + small, top + small), "shrunk"
         return None, f"the head does not fit a head-and-shoulders crop (face {face[3] / side:.2f}, eye line {eye_y:.2f}, chin {chin:.2f}, face at {ex / w:.2f} of the width)"
     if CANVAS / side > MAX_UPSCALE:
         return None, f"the source is too small ({side:.0f} px for the crop)"

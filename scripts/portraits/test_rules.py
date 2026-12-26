@@ -79,14 +79,27 @@ class Crop(unittest.TestCase):
         self.assertLess(box[1], 30)
         self.assertGreater(box[3], 150 + 248)
 
+    def test_too_large_is_shrunk(self):
+        # hair to chin is wider than the photo: shown smaller, whole, with the bottom still inside the photo
+        args = ((400, 500), (45, 90, 300, 350), (200, 230), self.both, 30)
+        box, why = r.crop_box(*args)
+        self.assertEqual(why, "shrunk")
+        side = box[2] - box[0]
+        self.assertGreater(side, 400)
+        self.assertLess(box[1], 30)
+        self.assertGreater(box[3], 420)
+        self.assertLessEqual(box[3], 500)
+        self.assertLessEqual(box[0], 0)
+        self.assertGreaterEqual(box[2], 400)
+
     def test_many_shapes_never_show_a_cut(self):
         n = 0
         for fh in range(120, 330, 15):
             for ex in range(130, 271, 10):
                 for up in range(0, 90, 15):
                     eyes, face = (ex, 60 + up + 0.4 * fh), (ex - fh * .37, 60 + up, fh * .74, fh)
-                    box = self.crop((400, 500), self.both, face=face, eyes=eyes, top=60 + up - fh * .15)
-                    if box:
+                    box, why = r.crop_box((400, 500), face, eyes, self.both, 60 + up - fh * .15)
+                    if box and why != "shrunk":
                         n += 1
                         self.inside(box, (400, 500))
                         self.assertLessEqual(box[1], 60 + up - fh * .15)
