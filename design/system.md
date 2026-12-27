@@ -90,7 +90,7 @@ On a phone a row of tiles is one swipeable line.
 - Numbers right-aligned (`td.num`, `th.num`, and any cell with `data-v` holding a number), text left-aligned.
 - Row rule: 1px `--line` under each row. No cell borders, no zebra, no outer border, no rounded corners.
 - Head: `--t-xs`, `--ink-2`, weight 600, fill `--bg-2`, sticky at the top of its scroll box.
-- Row height: comfortable 40px (default), compact 32px (`html[data-density="compact"]`); a switch in the header.
+- Row height: comfortable 40px (default), compact 32px (`html[data-density="compact"]`); a switch in the header's Settings or Account menu.
 - Sortable columns keep the existing `data-sortable` behaviour; the arrow is `--accent`.
 - A table taller than 12 rows sits in a scroll box (`.tablewrap`, max-height = head + 12 rows) so the page stays
   short and the head stays in view; a "Show all rows" button under it removes the limit. Every row stays in the page.
@@ -122,8 +122,9 @@ sells in `--pos`/`--neg` when the series is a direction). Small multiples: the s
 in the caption.
 
 ### Header and footer
-Header: 48px, ground `--bg`, hairline under it, sticky. Logo, search field (always visible from 768px), five menus,
-density switch, theme switch, watchlist. Footer: link groups in `--t-xs`, no fills.
+Header: 48px, ground `--bg`, hairline under it, sticky. Logo, four menus (Congress, Insiders, Stocks, More),
+search in the spare width, Watchlist, then Sign in, Sign up free and Settings, or Account once signed in. Dark mode and
+Compact rows are in Settings or Account. Search shrinks to its icon first; the menus fold under 960px. Footer: link groups in `--t-xs`, no fills.
 
 ## 7. Page skeletons
 

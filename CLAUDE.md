@@ -5191,3 +5191,22 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
 - **Google's consent message** is sized by CSS at the end of `global.css` (a corner card, no overlay). The class names are
   from knowledge of Google's markup: checked against a stand-in only, because Google's hosts are not reachable from the
   sandbox and Peter's Chrome blocks ads. **Look at it from an EEA address, or with `?fc=alwaysshow&fctype=gdpr`.**
+
+### Header reorganised (2026-12-27, interactive session): Peter's brief
+
+- **`components/SiteHeader.astro`** is the whole header (it was inline in `BaseLayout`); `HeaderPrefs.astro` holds the
+  Dark mode and Compact rows switches, used in Settings (signed out) and Account (signed in).
+- **`lib/nav.ts` has two lists:** `NAV` and `FOOT_ABOUT` are the footer only and did not change; `HEADER` is the header
+  (Congress, Insiders, Stocks, More). A new page needs a line in both, and a prefix in `RULES` so its section is bold.
+  `groupFor` is now `headerKeyFor`.
+- **One menu pattern:** `.navm > [data-menu-btn] + .navm-panel`, run by `initMenus` in `scripts/ui.ts` (one open at a
+  time; Escape, outside click, focus leaving). Congress, Insiders and Stocks are a link plus an arrow button; under 960px
+  the link is hidden and the button carries the label. The old `details.navm` markup is gone.
+- **Switches:** every `[data-theme-toggle]` (`ui.ts`) and `[data-density-toggle]` (`uistate.ts`); storage is unchanged
+  (`theme`, `stm.ui`). The ids `themeBtn` and `densityBtn` are gone.
+- **Signed in or out** is CSS on `html.signed-in` (`.if-in`, `.if-out`). The new-trades count is on every
+  `#siteHeader .acct-badge` (the row and the phone menu).
+- **Widths:** menus fold under 960px; search is an icon under 840px and from 960 to 1119px; phone row under 640px.
+- **The Newest tape is on the home page only.** On-demand pages still pass `tape={false}`.
+- **Verifier:** `node scripts/verify-header.mjs <base-url> [--shots <dir>]` (13 widths, light and dark, signed in and
+  out, every menu link). Run it after any header change.

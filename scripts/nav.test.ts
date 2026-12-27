@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NAV, FOOT_ABOUT, liveItems, groupFor } from "../web/src/lib/nav";
+import { NAV, FOOT_ABOUT, liveItems, HEADER, headerKeyFor } from "../web/src/lib/nav";
 
 test("live hrefs are unique and well formed", () => {
   const seen = new Set<string>();
@@ -27,22 +27,40 @@ test("items that are not live stay out of liveItems", () => {
   assert.ok(liveItems(NAV[0]!).some((i) => i.href === "/congress-votes/"));   // live since the roll call page shipped
 });
 
-test("group order and footer links", () => {
+test("footer groups and links", () => {
   assert.deepEqual(NAV.map((g) => g.key), ["congress", "insiders", "companies", "washington", "markets"]);
   assert.equal(FOOT_ABOUT.length, 14);
   assert.equal(FOOT_ABOUT[0]!.label, "About");
   assert.equal(FOOT_ABOUT.at(-1)!.href, "/llms.txt");
 });
 
-test("groupFor on real paths", () => {
+test("the header menus hold the agreed pages in order", () => {
+  const menus = Object.fromEntries(HEADER.map((g) => [g.key, g.columns.map((c) => c.items.map((i) => i.href))]));
+  assert.deepEqual(HEADER.map((g) => [g.label, g.href]), [["Congress", "/congress/"], ["Insiders", "/insiders/"], ["Stocks", "/stocks/"], ["More", null]]);
+  assert.deepEqual(menus.congress, [["/congress/", "/congress-trades/", "/congress-members/", "/congress-committees/", "/congress-votes/"]]);
+  assert.deepEqual(menus.insiders, [["/insiders/", "/disclosures/", "/planned-sales/", "/large-holders/", "/institutional-holders/"]]);
+  assert.deepEqual(menus.stocks, [["/stocks/", "/industries/", "/company-financials/", "/company-events/", "/executive-pay/"]]);
+  assert.deepEqual(HEADER[3]!.columns.map((c) => c.label), ["Washington", "Rates and markets", "Learn"]);
+  assert.deepEqual(menus.more, [
+    ["/washington/", "/lobbying/", "/lobbying-issues/", "/lobbyist-contributions/", "/donations/", "/employer-gifts/", "/outside-spending/", "/contracts/", "/grants/"],
+    ["/rates/", "/rates/i-bonds/", "/rates/treasury-yields/", "/rates/tips/", "/markets/largest-stock-exchanges/"],
+    ["/guides/", "/writing/", "/faq/", "/methodology/"]]);
+});
+
+test("every page the footer groups name is in the header, once, with a short plain line", () => {
+  const items = HEADER.flatMap((g) => g.columns.flatMap((c) => c.items)), hrefs = items.map((i) => i.href);
+  assert.equal(new Set(hrefs).size, hrefs.length);
+  for (const g of NAV) for (const i of liveItems(g)) assert.ok(hrefs.includes(i.href), i.href);
+  for (const i of items) assert.ok(i.desc.length > 0 && i.desc.length < 60 && !/[–—]/.test(i.desc + i.label), i.href);
+});
+
+test("headerKeyFor on real paths", () => {
   const cases: [string, string | null][] = [
     ["/congress/", "congress"], ["/congress/nancy-pelosi/", "congress"], ["/congress-trades/", "congress"], ["/congress-committees/house-financial-services/", "congress"],
     ["/insiders/", "insiders"], ["/insiders/huang-jen-hsun/", "insiders"], ["/disclosures/", "insiders"],
-    ["/stocks/", "companies"], ["/stocks/nvda/", "companies"], ["/companies/nvidia-corp/", "companies"], ["/industries/manufacturing/", "companies"], ["/company-financials/", "companies"],
-    ["/washington/", "washington"], ["/lobbying/", "washington"], ["/lobbying-issues/tax/", "washington"], ["/donations/", "washington"], ["/contracts/", "washington"],
-    ["/rates/i-bonds/", "markets"], ["/markets/largest-stock-exchanges/", "markets"], ["/outside-spending/", "washington"],
-    ["/about/", null], ["/", null], ["/guides/", null],
+    ["/stocks/", "stocks"], ["/stocks/nvda/", "stocks"], ["/companies/nvidia-corp/", "stocks"], ["/industries/manufacturing/", "stocks"], ["/company-financials/", "stocks"],
+    ["/washington/", "more"], ["/lobbying/", "more"], ["/lobbying-issues/tax/", "more"], ["/outside-spending/", "more"], ["/rates/i-bonds/", "more"], ["/markets/largest-stock-exchanges/", "more"],
+    ["/guides/what-is-form-4/", "more"], ["/faq/", "more"], ["/methodology/", "more"], ["/about/", null], ["/", null], ["/watchlist/", null],
   ];
-  assert.ok(cases.length >= 20);
-  for (const [p, k] of cases) assert.equal(groupFor(p)?.key ?? null, k, p);
+  for (const [p, k] of cases) assert.equal(headerKeyFor(p), k, p);
 });

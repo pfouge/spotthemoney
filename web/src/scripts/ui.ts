@@ -4,44 +4,59 @@
 import { badgeText, cellAt } from "../lib/logos-view";
 
 function initTheme(): void {
-  document.getElementById("themeBtn")?.addEventListener("click", () => {
-    const root = document.documentElement, next = root.classList.contains("dark") ? "light" : "dark";
+  const root = document.documentElement, all = [...document.querySelectorAll<HTMLElement>("[data-theme-toggle]")];
+  const paint = (): void => { for (const b of all) b.setAttribute("aria-checked", String(root.classList.contains("dark"))); };
+  paint();
+  for (const b of all) b.addEventListener("click", () => {
+    const next = root.classList.contains("dark") ? "light" : "dark";
     root.classList.remove("dark", "light"); root.classList.add(next);
     document.getElementById("themeColor")?.setAttribute("content", next === "dark" ? "#0F1215" : "#FFFFFF");
     // Keep the browser's own surfaces (form controls, scrollbars, the canvas before CSS loads) on the chosen scheme.
     document.getElementById("colorScheme")?.setAttribute("content", next);
     try { localStorage.setItem("theme", next); } catch { /* private mode */ }
+    paint();
     window.dispatchEvent(new CustomEvent("themechange", { detail: next }));
   });
 }
 
-function initMenu(): void {
-  const btn = document.getElementById("menuBtn"), menu = document.getElementById("siteMenu");
-  if (!btn || !menu) return;
-  const set = (open: boolean): void => { menu.classList.toggle("open", open); btn.setAttribute("aria-expanded", String(open)); };
-  btn.addEventListener("click", (e) => { e.stopPropagation(); set(!menu.classList.contains("open")); });
-  document.addEventListener("click", (e) => { if (!menu.contains(e.target as Node)) set(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
-}
-
-// Header menus (details.navm). The shared name makes them exclusive where the browser supports it;
-// this also covers older browsers, and closes a menu on an outside click, on Escape (focus goes
-// back to its summary) and when focus leaves the nav. Nothing opens on hover.
-function initNavMenus(): void {
-  const nav = document.getElementById("siteMenu");
-  const all = [...document.querySelectorAll<HTMLDetailsElement>("details.navm")];
-  if (!nav || all.length === 0) return;
-  for (const d of all) d.addEventListener("toggle", () => { if (d.open) for (const o of all) if (o !== d) o.open = false; });
-  const closeAll = (): void => { for (const d of all) d.open = false; };
-  document.addEventListener("click", (e) => { if (!nav.contains(e.target as Node)) closeAll(); });
+// Every menu in the header is .navm > [data-menu-btn] + .navm-panel: the four sections, Settings and
+// Account. One is open at a time. An outside click, Escape (focus goes back to the button) and focus
+// leaving the menu close it. Under 960px the sections sit in #siteMenu, which #menuBtn opens; it
+// counts as a menu too, so opening Account closes it. Nothing opens on hover.
+function initMenus(): void {
+  const header = document.getElementById("siteHeader"), sheet = document.getElementById("siteMenu"), sheetBtn = document.getElementById("menuBtn");
+  if (!header || !sheet) return;
+  const menus = [...header.querySelectorAll<HTMLElement>(".navm")];
+  const btnOf = (m: HTMLElement) => m.querySelector<HTMLButtonElement>("[data-menu-btn]")!;
+  const set = (m: HTMLElement, open: boolean): void => { m.classList.toggle("open", open); btnOf(m).setAttribute("aria-expanded", String(open)); };
+  const setSheet = (open: boolean): void => { sheet.classList.toggle("open", open); sheetBtn?.setAttribute("aria-expanded", String(open)); };
+  const closeMenus = (except?: HTMLElement): void => { for (const m of menus) if (m !== except && m.classList.contains("open")) set(m, false); };
+  const folded = (): boolean => !!sheetBtn && getComputedStyle(sheetBtn).display !== "none";
+  for (const m of menus) {
+    btnOf(m).addEventListener("click", () => {
+      const open = !m.classList.contains("open");
+      closeMenus(m);
+      if (!sheet.contains(m)) setSheet(false);
+      set(m, open);
+    });
+    m.addEventListener("focusout", (e) => {
+      const to = (e as FocusEvent).relatedTarget as Node | null;
+      if (to && !m.contains(to) && !(folded() && sheet.contains(m))) set(m, false);
+    });
+  }
+  sheetBtn?.addEventListener("click", () => { const open = !sheet.classList.contains("open"); closeMenus(); setSheet(open); });
+  document.addEventListener("click", (e) => {
+    const t = e.target as Node;
+    if (sheet.contains(t) || sheetBtn?.contains(t)) { if (!(t as Element).closest?.(".navm")) closeMenus(); return; }
+    setSheet(false);
+    if (!menus.some((m) => m.contains(t))) closeMenus();
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    const open = all.find((d) => d.open);
-    if (!open) return;
-    open.open = false;
-    open.querySelector("summary")?.focus();
+    const m = menus.find((x) => x.classList.contains("open"));
+    if (m) { const back = m.contains(document.activeElement); set(m, false); if (back) btnOf(m).focus(); return; }
+    if (sheet.classList.contains("open")) { setSheet(false); sheetBtn?.focus(); }
   });
-  nav.addEventListener("focusout", (e) => { const to = (e as FocusEvent).relatedTarget as Node | null; if (to && !nav.contains(to)) closeAll(); });
 }
 
 type Row = [kind: string, title: string, sub: string, url: string, weight: number, logo?: string];
@@ -114,8 +129,7 @@ function initAnswerMore(): void {
 }
 
 initTheme();
-initMenu();
-initNavMenus();
+initMenus();
 initSearch();
 initAnswerMore();
 

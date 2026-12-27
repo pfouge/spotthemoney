@@ -15,15 +15,14 @@ export function updateUi(change: (u: UiState) => void): void {
   try { const u = readUi(); change(u); sessionStorage.setItem(UI_KEY, JSON.stringify(u)); } catch { /* storage refused */ }
 }
 
-// The density switch in the header (#densityBtn). The inline script in the layout head has already
-// applied the stored choice before first paint; this wires the button.
+// The Compact rows switches in the Settings and Account menus ([data-density-toggle]). The inline script in the layout head has already
+// applied the stored choice before first paint; this wires them.
 function initDensity(): void {
-  const btn = document.getElementById("densityBtn");
+  const all = [...document.querySelectorAll<HTMLElement>("[data-density-toggle]")];
   const root = document.documentElement;
-  if (!btn) return;
-  const paint = (): void => btn.setAttribute("aria-pressed", String(root.getAttribute("data-density") === "compact"));
+  const paint = (): void => { for (const b of all) b.setAttribute("aria-checked", String(root.getAttribute("data-density") === "compact")); };
   paint();
-  btn.addEventListener("click", () => {
+  for (const b of all) b.addEventListener("click", () => {
     const compact = root.getAttribute("data-density") !== "compact";
     if (compact) root.setAttribute("data-density", "compact"); else root.removeAttribute("data-density");
     updateUi((u) => { u.density = compact ? "compact" : "comfortable"; });

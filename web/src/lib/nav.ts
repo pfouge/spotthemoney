@@ -1,5 +1,6 @@
-// The site's navigation, in one place: the header menus, the footer columns and the group a page
-// belongs to. Pure data and small helpers, so the unit test can read it.
+// The site's navigation, in one place: the footer columns (NAV, FOOT_ABOUT) and the header menus
+// (HEADER). Pure data and small helpers, so the unit test can read it. The two are grouped
+// differently on purpose: the header folds Washington, rates and guides into one "More" panel.
 //
 // An item with live: false is never rendered anywhere (its page does not exist yet); the change
 // that builds the page flips the flag. Descriptions are one plain line, under 60 characters.
@@ -69,19 +70,45 @@ export const FOOT_ABOUT: { href: string; label: string }[] = [
 
 export function liveItems(group: NavGroup): NavItem[] { return group.items.filter((i) => i.live); }
 
-// Prefix rules for groupFor: the longest matching prefix wins. A prefix ending in "-" matches a
-// family of pages (/congress-trades/, /congress-members/ ...).
-const RULES: [prefix: string, key: string][] = [
-  ["/congress/", "congress"], ["/congress-", "congress"], ["/outside-spending/", "washington"],
-  ["/insiders/", "insiders"], ["/disclosures/", "insiders"], ["/planned-sales/", "insiders"], ["/large-holders/", "insiders"], ["/institutional-holders/", "insiders"],
-  ["/stocks/", "companies"], ["/companies/", "companies"], ["/industries/", "companies"], ["/company-", "companies"], ["/executive-pay/", "companies"],
-  ["/washington/", "washington"], ["/lobbying", "washington"], ["/lobbyist-", "washington"], ["/donations/", "washington"], ["/employer-gifts/", "washington"], ["/contracts/", "washington"], ["/grants/", "washington"],
-  ["/rates/", "markets"], ["/markets/", "markets"],
+// ── the header ──────────────────────────────────────────────────────────────────────────────
+export interface HeaderItem { href: string; label: string; desc: string }
+export interface HeaderColumn { key: string; label: string | null; items: HeaderItem[] }
+/** href null: the menu has no page of its own, so its word only opens the panel. */
+export interface HeaderMenu { key: "congress" | "insiders" | "stocks" | "more"; label: string; href: string | null; columns: HeaderColumn[] }
+
+const DESC = new Map(NAV.flatMap((g) => liveItems(g)).map((i) => [i.href, i]));
+/** An item by address: the label and line NAV gives it, or a label of the header's own. */
+const item = (href: string, label?: string, desc?: string): HeaderItem => {
+  const n = DESC.get(href);
+  if (!n && (!label || !desc)) throw new Error(`nav: no label for ${href}`);
+  return { href, label: label ?? n!.label, desc: desc ?? n!.desc };
+};
+const one = (...items: HeaderItem[]): HeaderColumn[] => [{ key: "all", label: null, items }];
+
+export const HEADER: HeaderMenu[] = [
+  { key: "congress", label: "Congress", href: "/congress/", columns: one(item("/congress/"), item("/congress-trades/"), item("/congress-members/"), item("/congress-committees/"), item("/congress-votes/")) },
+  { key: "insiders", label: "Insiders", href: "/insiders/", columns: one(item("/insiders/"), item("/disclosures/"), item("/planned-sales/"), item("/large-holders/"), item("/institutional-holders/")) },
+  { key: "stocks", label: "Stocks", href: "/stocks/", columns: one(item("/stocks/", "All stocks"), item("/industries/"), item("/company-financials/"), item("/company-events/"), item("/executive-pay/")) },
+  { key: "more", label: "More", href: null, columns: [
+    { key: "washington", label: "Washington", items: [item("/washington/"), item("/lobbying/"), item("/lobbying-issues/"), item("/lobbyist-contributions/"), item("/donations/"), item("/employer-gifts/"), item("/outside-spending/"), item("/contracts/"), item("/grants/")] },
+    { key: "rates", label: "Rates and markets", items: [item("/rates/"), item("/rates/i-bonds/"), item("/rates/treasury-yields/"), item("/rates/tips/"), item("/markets/largest-stock-exchanges/")] },
+    { key: "learn", label: "Learn", items: [item("/guides/", "Guides", "How to read each kind of filing"), item("/writing/", "Writing", "Articles by our contributors"), item("/faq/", "FAQ", "Short answers to common questions"), item("/methodology/", "Methodology", "Where the data comes from and the rules we use")] },
+  ] },
 ];
 
-/** The group a page belongs to, or null (home, About, Guides, Writing and so on). */
-export function groupFor(pathname: string): NavGroup | null {
-  let best: [string, string] | null = null;
+// Prefix rules for headerKeyFor: the longest matching prefix wins. A prefix ending in "-" matches a
+// family of pages (/congress-trades/, /congress-members/ ...).
+const RULES: [prefix: string, key: HeaderMenu["key"]][] = [
+  ["/congress/", "congress"], ["/congress-", "congress"],
+  ["/insiders/", "insiders"], ["/disclosures/", "insiders"], ["/planned-sales/", "insiders"], ["/large-holders/", "insiders"], ["/institutional-holders/", "insiders"],
+  ["/stocks/", "stocks"], ["/companies/", "stocks"], ["/industries/", "stocks"], ["/company-", "stocks"], ["/executive-pay/", "stocks"],
+  ["/washington/", "more"], ["/lobbying", "more"], ["/lobbyist-", "more"], ["/donations/", "more"], ["/employer-gifts/", "more"], ["/outside-spending/", "more"], ["/contracts/", "more"], ["/grants/", "more"],
+  ["/rates/", "more"], ["/markets/", "more"], ["/guides/", "more"], ["/writing/", "more"], ["/faq/", "more"], ["/methodology/", "more"],
+];
+
+/** The header menu a page belongs to, or null (home, About, Watchlist and so on). */
+export function headerKeyFor(pathname: string): HeaderMenu["key"] | null {
+  let best: [string, HeaderMenu["key"]] | null = null;
   for (const r of RULES) if (pathname.startsWith(r[0]) && (!best || r[0].length > best[0].length)) best = r;
-  return best ? NAV.find((g) => g.key === best![1]) ?? null : null;
+  return best ? best[1] : null;
 }

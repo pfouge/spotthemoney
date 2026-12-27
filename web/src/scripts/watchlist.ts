@@ -63,6 +63,8 @@ async function ownPage(root: HTMLElement): Promise<void> {
   }
   out.hidden = false;
   await render(out, me);
+  // The header's Account link points at a section this script has only now written.
+  if (location.hash === "#wl-acct") document.getElementById("wl-acct")?.scrollIntoView();
 }
 
 async function render(out: HTMLElement, me: Me): Promise<void> {
@@ -105,7 +107,7 @@ async function render(out: HTMLElement, me: Me): Promise<void> {
 
   out.replaceChildren(head, feedSec, h("h2", { id: "wl-lists" }, "Your lists"), ...(total ? [cardsNote(cards)] : []), ...listSecs, newList, ...(digest ? [digest] : []), acct);
   if (fresh.length || (me.new_count ?? 0) > 0) {
-    api("seen", {}).then(() => { const b = document.querySelector<HTMLElement>("#acctBtn .acct-badge"); if (b) b.hidden = true; }).catch(() => {});
+    api("seen", {}).then(() => { for (const b of document.querySelectorAll<HTMLElement>("#siteHeader .acct-badge")) b.hidden = true; }).catch(() => {});
   }
 }
 

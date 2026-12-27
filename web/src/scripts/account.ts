@@ -72,9 +72,10 @@ function paintHeader(me: Me): void {
   if (!btn) return;
   document.documentElement.classList.toggle("signed-in", me.signedIn);
   btn.hidden = !me.available;   // shown only once accounts are switched on
-  const badge = btn.querySelector<HTMLElement>(".acct-badge");
   const n = me.signedIn ? me.new_count ?? 0 : 0;
-  if (badge) { badge.hidden = n === 0; badge.textContent = n > 99 ? "99+" : String(n); }
+  for (const badge of document.querySelectorAll<HTMLElement>("#siteHeader .acct-badge")) { badge.hidden = n === 0; badge.textContent = n > 99 ? "99+" : String(n); }
+  const mail = document.querySelector<HTMLElement>("[data-acct-email]");
+  if (mail) { mail.hidden = !me.email; mail.textContent = me.email ?? ""; }
   btn.setAttribute("aria-label", me.signedIn ? (n ? `Watchlist, ${n} new` : "Watchlist") : "Watchlist (sign in)");
 }
 

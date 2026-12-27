@@ -1,0 +1,93 @@
+---
+// The site header (2026-12-27): logo, four menus, search, watchlist, then the account links and
+// Settings (signed out) or the Account menu (signed in). The menus' content is HEADER in lib/nav.ts;
+// the footer's columns are NAV in the same file and are separate on purpose.
+//
+// Every menu, Settings and Account included, is one pattern: .navm > button[data-menu-btn] +
+// .navm-panel, opened and closed by scripts/ui.ts (one at a time). Congress, Insiders and Stocks are
+// a link plus an arrow button; under 960px the link is hidden and the button carries the label, so
+// the row expands. Which of the signed-in and signed-out parts shows is CSS on html.signed-in.
+import Mark from "./Mark.astro";
+import Wordmark from "./Wordmark.astro";
+import HeaderPrefs from "./HeaderPrefs.astro";
+import { ACCOUNTS_ENABLED } from "../lib/account";
+import { HEADER, headerKeyFor } from "../lib/nav";
+
+const path = Astro.url.pathname;
+const active = headerKeyFor(path);
+const current = (href: string) => (path === href ? "page" : undefined);
+// 22px line icons, drawn on one grid.
+const ICON: Record<string, string> = {
+  congress: "M3 21h18M5 21V10M9 21V10M15 21V10M19 21V10M3 10h18M12 3l9 5H3z",
+  insiders: "M4 7h16v13H4zM9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M4 13h16",
+  stocks: "M4 21V8l6-3v16M10 21V11l10-3v13M3 21h18M6.5 11h1M6.5 14h1M6.5 17h1M14 14h1M14 17h1M17.5 14h1M17.5 17h1",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  watchlist: "M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z",
+  signin: "M14 4h5v16h-5M4 12h11M11 8l4 4-4 4",
+  account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0",
+  settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM9 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
+  moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5",
+};
+const svg = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" } as const;
+const chev = { ...svg, width: 14, height: 14, "stroke-width": "2.2" } as const;
+---
+<header class="site" id="siteHeader">
+  <div class="container">
+    <a class="brand" href="/" aria-label="Spot the Money home">
+      <Mark size={28} />
+      <Wordmark height={11} />
+    </a>
+    <nav class="site" id="siteMenu" aria-label="Primary">
+      {ACCOUNTS_ENABLED && <a class="navm-row" href="/watchlist/" aria-current={current("/watchlist/")}><svg {...svg}><path d={ICON.watchlist}/></svg><span>Watchlist</span><span class="acct-badge" hidden></span></a>}
+      {ACCOUNTS_ENABLED && <a class="navm-row if-out" href="/auth/login" rel="nofollow" data-signin><svg {...svg}><path d={ICON.signin}/></svg><span>Sign in</span></a>}
+      {ACCOUNTS_ENABLED && <a class="navm-row if-in" href="/watchlist/#wl-acct"><svg {...svg}><path d={ICON.account}/></svg><span>Account</span></a>}
+      {HEADER.map((g) => (
+        <div class:list={["navm", g.columns.length > 1 && "navm-wide", g.href && "navm-split"]} data-nav={g.key}>
+          {g.href && <a class="navm-top" href={g.href} aria-current={current(g.href) ?? (active === g.key ? "true" : undefined)}>{g.label}</a>}
+          <button class="navm-btn" type="button" data-menu-btn aria-expanded="false" aria-controls={`nav-${g.key}`} data-current={active === g.key ? "" : undefined}>
+            <svg class="navm-ic" {...{ ...svg, "stroke-width": g.key === "more" ? "3" : "1.8" }}><path d={ICON[g.key]}/></svg>
+            <span class="navm-name">{g.label}{g.href ? <span class="sr-only"> menu</span> : active === g.key && <span class="sr-only"> (current section)</span>}</span>
+            <svg class="navm-chev" {...chev}><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="navm-panel" id={`nav-${g.key}`}>
+            {g.columns.map((c) => (
+              <div class="navm-col">
+                {c.label && <p class="navm-h" id={`nav-${g.key}-${c.key}`}>{c.label}</p>}
+                <ul aria-labelledby={c.label ? `nav-${g.key}-${c.key}` : undefined}>
+                  {c.items.map((i) => <li><a href={i.href} aria-current={current(i.href)}><span class="navm-l">{i.label}</span><span class="navm-d">{i.desc}</span></a></li>)}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      <button class="navm-row pref" type="button" role="switch" aria-checked="false" data-theme-toggle><svg {...svg}><path d={ICON.moon}/></svg><span>Dark mode</span><i class="pref-sw" aria-hidden="true"></i></button>
+    </nav>
+    <button class="search-pill" type="button" data-search-open aria-haspopup="dialog" aria-label="Search stocks or people">
+      <svg {...svg}><path d={ICON.search}/></svg><span>Search stocks or people</span><kbd aria-hidden="true">/</kbd>
+    </button>
+    {ACCOUNTS_ENABLED && <a class="hdr-link acct-btn" id="acctBtn" href="/watchlist/" aria-current={current("/watchlist/")}><svg {...svg}><path d={ICON.watchlist}/></svg><span>Watchlist</span><span class="acct-badge" hidden></span></a>}
+    {ACCOUNTS_ENABLED && <a class="hdr-link hdr-in if-out" href="/auth/login" rel="nofollow" data-signin>Sign in</a>}
+    {ACCOUNTS_ENABLED && <a class="hdr-up if-out" href="/auth/login?signup=1" rel="nofollow" data-signin>Sign up<span class="hdr-free">&nbsp;free</span></a>}
+    <div class="navm navm-end hdr-set if-out" data-nav="settings">
+      <button class="icon-btn" type="button" data-menu-btn aria-expanded="false" aria-controls="nav-settings" aria-label="Settings" title="Settings"><svg {...svg}><path d={ICON.settings}/></svg></button>
+      <div class="navm-panel" id="nav-settings"><ul><HeaderPrefs /></ul></div>
+    </div>
+    {ACCOUNTS_ENABLED && (
+      <div class="navm navm-end hdr-acct if-in" data-nav="account">
+        <button class="hdr-link" type="button" data-menu-btn aria-expanded="false" aria-controls="nav-account" aria-label="Account"><svg {...svg}><path d={ICON.account}/></svg><span class="acct-l">Account</span><svg class="navm-chev" {...chev}><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="navm-panel" id="nav-account">
+          <p class="acct-mail" data-acct-email hidden></p>
+          <ul>
+            <li><a href="/watchlist/#wl-acct"><span class="navm-l">Your account</span></a></li>
+            <HeaderPrefs />
+            <li><form method="post" action="/auth/logout"><button class="pref" type="submit">Sign out</button></form></li>
+          </ul>
+        </div>
+      </div>
+    )}
+    <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="siteMenu"><svg {...svg}><path d={ICON.menu}/></svg></button>
+  </div>
+</header>

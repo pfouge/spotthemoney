@@ -1,0 +1,8 @@
+---
+// Dark mode and Compact rows, as two switches. Used in the Settings menu (signed out) and the
+// Account menu (signed in), so there can be two of each on a page: scripts/ui.ts and
+// scripts/uistate.ts wire every [data-theme-toggle] and [data-density-toggle]. What they save is
+// unchanged: localStorage "theme", sessionStorage "stm.ui".
+---
+<li><button class="pref" type="button" role="switch" aria-checked="false" data-theme-toggle><span>Dark mode</span><i class="pref-sw" aria-hidden="true"></i></button></li>
+<li><button class="pref" type="button" role="switch" aria-checked="false" data-density-toggle><span>Compact rows</span><i class="pref-sw" aria-hidden="true"></i></button></li>
