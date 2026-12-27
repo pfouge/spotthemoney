@@ -45,7 +45,7 @@ import TxnTable from "../../components/TxnTable.astro";
 import ScreenerLink from "../../components/ScreenerLink.astro";
 import { screenerCountsFor } from "../../lib/screener";
 import JsonLd from "../../components/JsonLd.astro";
-import { getFlagship, securityPath, companyPath, personPath, withinDays, num, plural, money, sum, senateShown } from "../../lib/flagship";
+import { getFlagship, securityPath, companyPath, personPath, withinDays, num, plural, worth, money, sum, senateShown } from "../../lib/flagship";
 import { datasetLd, organizationLd, SOURCES, fitDescription } from "../../lib/seo";
 import { formatDate } from "../../lib/format";
 import VizStock from "../../components/VizStock.astro";
@@ -110,7 +110,7 @@ const yIns = y.filter((t) => t.source === "sec_form4");
 const yCon = y.filter((t) => t.source !== "sec_form4");
 const insiders = new Set(yIns.map((t) => t.personId));
 const members = new Set(yCon.map((t) => t.personId));
-const buys = yIns.filter((t) => t.code === "P").length;
+const buys = yIns.filter(isOpenBuy).length;
 const sells = yIns.filter(isOpenSale).length;
 const underReview = siblings.some((x) => x.underReview);
 // The company's Form 4 rows that are not in this ticker: another class of its shares, or a row
@@ -166,7 +166,7 @@ const washington = !home ? "" : ` ${contracts.length ? `USAspending shows ${plur
 
 const answer = txns.length === 0
   ? `${s.ticker} (${name}) is in the tracked set but has no disclosed insider or congressional transactions that met the publishing bar yet. Rows appear here the day after they are filed.${washington}`
-  : `${s.ticker} (${name}) has ${plural(yIns.length, "disclosed insider transaction")} from ${plural(insiders.size, "insider")} in the last 12 months (${plural(buys, "open-market buy")}, ${plural(sells, "open-market sale")}, about ${money(sum(yIns.map((t) => t.value)))} at reported prices) and ${plural(yCon.length, "congressional trade")} from ${plural(members.size, "member")} of Congress. The most recent disclosure was filed ${formatDate(txns[0]!.filedAt)}.${washington}`;
+  : `${s.ticker} (${name}) has ${plural(yIns.length, "disclosed insider transaction")} from ${plural(insiders.size, "insider")} in the last 12 months (${plural(buys, "open-market buy")}${worth(yIns.filter(isOpenBuy))} and ${plural(sells, "open-market sale")}${worth(yIns.filter(isOpenSale))} at reported prices) and ${plural(yCon.length, "congressional trade")} from ${plural(members.size, "member")} of Congress. The most recent disclosure was filed ${formatDate(txns[0]!.filedAt)}.${washington}`;
 
 const description = fitDescription([
   `${s.ticker} (${name}) insider trades and congressional stock trades: SEC Form 4 and STOCK Act disclosures on record, with dates, values and source links.`,

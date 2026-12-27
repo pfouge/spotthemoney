@@ -5,14 +5,16 @@
 // block is shareable without each page template having to place one — and its Cite button,
 // which opens the same dialog at the citation. `data-updated` is the date a citation quotes.
 import { formatDate } from "../lib/format";
-interface Props { text: string; updated: string | null; sourceNote?: string; actions?: boolean }
-const { text, updated, sourceNote, actions = true } = Astro.props;
+interface Props { text: string; updated: string | null; sourceNote?: string; actions?: boolean;
+  /** Separate dates where the sources are not equally current (House and Senate). Shown in place of the single date. */
+  dates?: { label: string; date: string | null }[] }
+const { text, updated, sourceNote, actions = true, dates } = Astro.props;
 ---
 <section class="answer" data-answer data-updated={updated ? updated.slice(0, 10) : undefined}>
   <p class="answer-text">{text}</p>
   <div class="answer-foot">
     <p class="answer-meta">
-      <span>Last updated {updated ? formatDate(updated) : "—"}</span>
+      {dates?.length ? <span data-source-dates>Last updated: {dates.map((d, i) => <Fragment>{i > 0 ? " · " : ""}<span data-source={d.label}>{d.label} {d.date ? formatDate(d.date) : "no reports yet"}</span></Fragment>)}</span> : <span>Last updated {updated ? formatDate(updated) : "—"}</span>}
       {sourceNote && <span> · {sourceNote}</span>}
     </p>
     {actions && <div class="answer-actions">

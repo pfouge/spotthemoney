@@ -12,9 +12,9 @@
 /* Headline figures */
 .hubfigs { margin: var(--s-2) 0 var(--s-4); }
 
-/* Filter row: one line on desktop, one swipeable line on phones. */
+/* Filter row: wraps onto more lines at every width, so no filter is hidden past the edge. */
 .evhub .controls, .hubscr .controls, .paycompare .controls, .votes-hub .controls, .scr-controls, .fs-controls, .dir-controls {
-  display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s-2); overflow-x: auto; scrollbar-width: none; padding: var(--s-1) 0; margin: var(--s-2) 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-1) 0; margin: var(--s-2) 0;
 }
 .evhub .controls::-webkit-scrollbar, .hubscr .controls::-webkit-scrollbar, .paycompare .controls::-webkit-scrollbar, .votes-hub .controls::-webkit-scrollbar { display: none; }
 .evhub .controls > *, .hubscr .controls > *, .paycompare .controls > *, .votes-hub .controls > * { flex: none; }

@@ -7,6 +7,7 @@ import GroupBar from "../../components/GroupBar.astro";
 import EntityActions from "../../components/EntityActions.astro";
 import PageGroup from "../../components/PageGroup.astro";
 import LearnMore from "../../components/LearnMore.astro";
+import { medianOf } from "../../lib/flagship-core";
 import { codeRows, yearRows, colleagues } from "../../lib/entity";
 import DownloadCsv from "../../components/DownloadCsv.astro";
 import { getDownloads } from "../../lib/downloads";
@@ -30,7 +31,7 @@ import Answer from "../../components/Answer.astro";
 import ReviewNote from "../../components/ReviewNote.astro";
 import TxnTable from "../../components/TxnTable.astro";
 import JsonLd from "../../components/JsonLd.astro";
-import { getFlagship, personPath, companyPath, securityPath, roleLabel, sum, avg, money, num, plural, isLate } from "../../lib/flagship";
+import { getFlagship, personPath, companyPath, securityPath, roleLabel, sum, money, num, plural, worth, isLate } from "../../lib/flagship";
 import { personLd, edgarFilingUrl, fitDescription, SITE_URL } from "../../lib/seo";
 import { formatDate } from "../../lib/format";
 import VizPerson from "../../components/VizPerson.astro";
@@ -54,6 +55,7 @@ const eventCount = company?.cik && cpath ? eventsInYear(model, company.cik).leng
 const txns = p.txns;
 const buys = txns.filter((t) => t.side === "buy");
 const sells = txns.filter((t) => t.side === "sell");
+const medLag = medianOf(txns.map((t) => t.lagDays));
 const openMarketBuys = txns.filter((t) => t.code === "P");
 const tickers = [...new Set(txns.map((t) => t.securityId).filter((x): x is number => x != null))].map((sid) => model.securities.get(sid)!).filter(Boolean);
 const primary = tickers[0];
@@ -72,7 +74,7 @@ const noData = txns.length === 0;
 const glance = noData ? [] : [
   { label: "Transactions", value: num(txns.length), bars: monthlyDirection(txns.map((t) => ({ date: t.disclosedAt, side: t.side })), model.builtAt), note: lastTrade ? `Latest ${formatDate(lastTrade)}` : undefined, href: "#transactions" },
   { label: "Open-market buys", value: num(openMarketBuys.length), href: "#by-type" },
-  { label: "Sales", value: num(sells.length), href: "#by-type" },
+  { label: "Open-market sales", value: num(sells.length), href: "#by-type" },
   ...(filedN ? [{ label: "Planned sales", value: num(filedN), note: "Form 144 notices, 12 months", href: "#filed-notices" }] : []),
   ...(holdingsN ? [{ label: "Large holdings reported", value: num(holdingsN), note: "Schedules 13D and 13G", href: "#reported-holdings" }] : []),
   ...(p.filings.length ? [{ label: "Filings", value: num(p.filings.length), href: "#filings" }] : []),
@@ -85,7 +87,7 @@ const groupList = noData ? [] : [
 
 const answer = txns.length === 0
   ? `${p.name}, ${title}, has ${plural(p.filings.length, "Form 4 filing")} on record but no transactions that met the publishing bar (approved review, confidence ≥ 0.9). Filings and source links are listed below.`
-  : `${p.name}, ${title}, has disclosed ${plural(txns.length, "transaction")} in ${tickers.map((s) => s.ticker).slice(0, 3).join(", ")}${tickers.length > 3 ? ` and ${tickers.length - 3} more` : ""} since ${formatDate(p.firstFiledAt)}: ${plural(buys.length, "purchase")} (${plural(openMarketBuys.length, "open-market buy")}) and ${plural(sells.length, "sale")}, worth about ${money(sum(txns.map((t) => t.value)))} at the reported prices. The latest was filed ${formatDate(p.lastFiledAt)}${latest?.lagDays != null ? `, ${latest.lagDays} day${latest.lagDays === 1 ? "" : "s"} after the trade` : ""}${lateCount ? `; ${plural(lateCount, "filing was late", "filings were late")} against the 2-business-day Form 4 deadline` : ""}.`;
+  : `${p.name}, ${title}, has disclosed ${plural(txns.length, "transaction")} in ${tickers.map((s) => s.ticker).slice(0, 3).join(", ")}${tickers.length > 3 ? ` and ${tickers.length - 3} more` : ""} since ${formatDate(p.firstFiledAt)}: ${plural(openMarketBuys.length, "open-market buy")}${worth(openMarketBuys)} and ${plural(sells.length, "open-market sale")}${worth(sells)} at the reported prices. The latest was filed ${formatDate(p.lastFiledAt)}${latest?.lagDays != null ? `, ${latest.lagDays} day${latest.lagDays === 1 ? "" : "s"} after the trade` : ""}${lateCount ? `; ${plural(lateCount, "filing was late", "filings were late")} against the 2-business-day Form 4 deadline` : ""}.`;
 
 const description = fitDescription([
   `${p.name} (${title}): SEC Form 4 insider transactions on record, with dates, shares, prices and a link to each filing.`,
@@ -134,8 +136,8 @@ const tickerFile = topTicker ? (await getDownloads()).stock.get(topTicker.toLowe
   <section class="datastrip">
     <div class="cell"><div class="k">Transactions</div><div class="v">{num(txns.length)}</div></div>
     <div class="cell"><div class="k">Open-market buys</div><div class="v pos">{num(openMarketBuys.length)}</div></div>
-    <div class="cell"><div class="k">Sales</div><div class="v neg">{num(sells.length)}</div></div>
-    <div class="cell"><div class="k">Avg. disclosure lag</div><div class="v">{avg(txns.map((t) => t.lagDays)) == null ? "—" : `${avg(txns.map((t) => t.lagDays))!.toFixed(1)}d`}</div></div>
+    <div class="cell"><div class="k">Open-market sales</div><div class="v neg">{num(sells.length)}</div></div>
+    <div class="cell"><div class="k">Median disclosure lag</div><div class="v">{medLag == null ? "—" : `${Math.round(medLag)}d`}</div></div>
   </section>
   </details>
 
@@ -150,7 +152,7 @@ const tickerFile = topTicker ? (await getDownloads()).stock.get(topTicker.toLowe
 
   <section class="panel" data-panel data-span="12" aria-labelledby="transactions">
   <h2 id="transactions">Transactions</h2>
-  <p class="pn-sentence">{num(txns.length)} transactions on record: {num(openMarketBuys.length)} open-market buys, {num(sells.length)} sales.</p>
+  <p class="pn-sentence">{num(txns.length)} transactions on record: {num(openMarketBuys.length)} open-market buys, {num(sells.length)} open-market sales.</p>
   <DownloadCsv file={tickerFile} label={tickerFile ? `Download ${tickerFile.name.replace(".csv", "").toUpperCase()} trades (CSV)` : undefined} note="every filer in this ticker, this insider included" />
   <Preview rows={8}><TxnTable model={model} txns={txns} showSecurity emptyReason="No approved transactions yet. The filings below may be amendments, holdings-only reports, or rows still under review." /></Preview>
   </section>

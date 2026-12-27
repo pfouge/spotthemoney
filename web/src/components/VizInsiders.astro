@@ -4,10 +4,11 @@ import Viz from "./Viz.astro";
 import VizFlow from "./VizFlow.astro";
 import { getFlagship } from "../lib/flagship";
 import { usd } from "../lib/viz";
-import { clusterBuys, isInsiderTxn } from "../lib/vizdata";
+import { monthClusterBuys } from "../lib/notable-build";
+import { isInsiderTxn } from "../lib/vizdata";
 const model = await getFlagship();
 const all = model.txns.filter((t) => t.isPublished && isInsiderTxn(t));
-const clusters = clusterBuys(model);
+const buys = monthClusterBuys(model).list, clusters = buys.slice(0, 6);
 ---
 {all.length > 0 && (
   <section aria-label="Charts">
@@ -15,10 +16,10 @@ const clusters = clusterBuys(model);
     <div class="viz-grid">
       <VizFlow txns={all} who="corporate insiders" gauge={true} />
       <Viz compact tall title="Cluster buys" question="Where are several insiders buying the same stock at once? A cluster is three or more buyers within 30 days." show={clusters.length > 0}
-        summary={clusters.length ? `${clusters.length} ${clusters.length === 1 ? "stock has" : "stocks have"} three or more insiders buying on the open market in the last 30 days, led by ${clusters[0]!.ticker} with ${clusters[0]!.buyers} buyers. Each dot is one buyer.` : undefined}>
+        summary={clusters.length ? `${buys.length} ${buys.length === 1 ? "stock has" : "stocks have"} a cluster buy filed in the last 30 days, counted over every company, led by ${clusters[0]!.ticker} with ${clusters[0]!.buyers} buyers. ${buys.length > clusters.length ? `The ${clusters.length} with the most buyers are shown. ` : ""}Each dot is one buyer.` : undefined}>
         <div class="viz-cards" tabindex="0" role="region" aria-label="Cluster buys, scrollable list">
           {clusters.map((c) => (
-            <a class="viz-card" href={c.href}>
+            <a class="viz-card" href={c.href ?? undefined}>
               <div class="t">{c.ticker}</div>
               <div class="m"><strong>{c.buyers} insiders</strong> bought {usd(c.total)}</div>
               <div class="m">{c.roles}</div>

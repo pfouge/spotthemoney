@@ -9,7 +9,7 @@ import Glance from "../../components/Glance.astro";
 import GroupBar from "../../components/GroupBar.astro";
 import PageGroup from "../../components/PageGroup.astro";
 import { shownYears, shownQuarters } from "../../lib/financials";
-import { insiderRows, memberRows, relatedCompanies, sizeOf, industryOf, tickerPages } from "../../lib/entity";
+import { insiderRows, memberRows, relatedCompanies, sizeOf, industryOf, tickerPages, isOpenBuy, isOpenSale } from "../../lib/entity";
 import { industryHref } from "../../lib/industries";
 import DownloadCsv from "../../components/DownloadCsv.astro";
 import { getDownloads } from "../../lib/downloads";
@@ -39,7 +39,7 @@ import { statementsFiledBy } from "../../lib/schedule13-build";
 import { financialsOf } from "../../lib/financials-build";
 import { holderCount } from "../../lib/schedule13";
 import JsonLd from "../../components/JsonLd.astro";
-import { getFlagship, companyPath, personPath, securityPath, withinDays, num, plural, money, sum, roleLabel } from "../../lib/flagship";
+import { getFlagship, companyPath, personPath, securityPath, withinDays, num, plural, worth, money, sum, roleLabel } from "../../lib/flagship";
 import { organizationLd, fitDescription, SOURCES } from "../../lib/seo";
 import { formatDate } from "../../lib/format";
 import VizStock from "../../components/VizStock.astro";
@@ -58,8 +58,8 @@ const securities = c.securityIds.map((sid) => model.securities.get(sid)!).filter
 const txns = c.txns.filter((t) => t.source === "sec_form4"); // insider rows only; Congress trades live on the ticker page
 const congressTxns = c.txns.filter((t) => t.source !== "sec_form4");
 const y = txns.filter((t) => withinDays(t.disclosedAt, 365));
-const buys = y.filter((t) => t.code === "P").length;
-const sells = y.filter((t) => t.side === "sell").length;
+const buys = y.filter(isOpenBuy).length;
+const sells = y.filter(isOpenSale).length;
 const contractsTotal = sum(c.contracts.map((r) => r.amount));
 const lobbyingYear = new Date().getUTCFullYear();
 const lobbyingYtd = c.lobbying.filter((r) => r.year === lobbyingYear);
@@ -120,7 +120,7 @@ const groupList = hasData ? [
 ] : [];
 const lastUpdated = [txns[0]?.filedAt, c.contracts[0]?.createdAt, c.lobbying[0]?.createdAt].filter(Boolean).sort().reverse()[0] ?? model.builtAt;
 
-const answer = `${c.name}${c.primaryTicker ? ` (${c.primaryTicker})` : ""} has ${plural(c.insiders.length, "insider")} on file who disclosed ${plural(y.length, "transaction")} in the last 12 months (${plural(buys, "open-market buy")}, ${plural(sells, "sale")}, about ${money(sum(y.map((t) => t.value)))} at reported prices)${congressTxns.length ? `, and ${plural(congressTxns.length, "congressional trade")} in its stock ${congressTxns.length === 1 ? "is" : "are"} on record` : ""}. ${c.contracts.length ? `USAspending shows ${plural(c.contracts.length, "federal contract award")} with a combined value of ${money(contractsTotal)} to a recipient with this name that started in the last 180 days` : "No federal contract award that started in the last 180 days was found for a recipient with exactly this name"}${lobbyingYtd.length ? `, and ${plural(lobbyingYtd.length, "lobbying filing")} naming it as client report ${money(lobbyingTotal)} in ${lobbyingYear}.` : "; no lobbying filing names it as client this year."}`;
+const answer = `${c.name}${c.primaryTicker ? ` (${c.primaryTicker})` : ""} has ${plural(c.insiders.length, "insider")} on file who disclosed ${plural(y.length, "transaction")} in the last 12 months (${plural(buys, "open-market buy")}${worth(y.filter(isOpenBuy))} and ${plural(sells, "open-market sale")}${worth(y.filter(isOpenSale))} at reported prices)${congressTxns.length ? `, and ${plural(congressTxns.length, "congressional trade")} in its stock ${congressTxns.length === 1 ? "is" : "are"} on record` : ""}. ${c.contracts.length ? `USAspending shows ${plural(c.contracts.length, "federal contract award")} with a combined value of ${money(contractsTotal)} to a recipient with this name that started in the last 180 days` : "No federal contract award that started in the last 180 days was found for a recipient with exactly this name"}${lobbyingYtd.length ? `, and ${plural(lobbyingYtd.length, "lobbying filing")} naming it as client report ${money(lobbyingTotal)} in ${lobbyingYear}.` : "; no lobbying filing names it as client this year."}`;
 
 const description = fitDescription([
   `${c.name}: insider trades from SEC Form 4 filings, federal contracts and lobbying disclosures under the same name, with source links.`,

@@ -5164,3 +5164,30 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
   and the small ones are cells of shared sheets (100 a sheet). Do not add a file per company or per person without solving this.
 - On-demand stock pages show the badge: the manifest must not enter the Worker (a test guards it).
 - Badge letters are drawn by CSS (`data-mark`), so the page text does not read "LMTLMT".
+
+### Audit fixes (2026-12-27, interactive session): Peter's 20-item list
+
+- **One cluster rule.** `monthClusterBuys` (`lib/notable-build.ts`) feeds the home page, `/insiders/` and
+  `VizInsiders`; the Insiders page no longer has its own rule. Every company, 30 days, with the 7-day count beside it.
+- **Company-plan purchases are not cluster buyers.** `shared/src/planpurchase.ts` (`isPlanPurchase`) reads the filing's
+  footnotes (ESPP, dividend reinvestment, 401(k)); used by `notable.ts` (`NRow.plan`, `isChosenBuy`) and `x_daily`.
+  Footnotes are per filing; bulk-loaded filings have none. Build log: `[web] cluster buys: ...` and `[web] plan
+  purchases (market): ...`.
+- **Form 4 codes F and D are no longer "sell".** `buildTxn` gives them side `other`; `sideLabel` says "Withheld for tax" /
+  "Returned to company". The database still stores `sell`. CSV `side` changed, so `CATALOG_VERSION` is 2 (stated on
+  `/developers/`). Summary sentences give open-market buys and sales separately (`worth()`), equal to the 12-month table.
+- **ADS and ordinary shares** (`lib/adsratio.ts`): the "Prices insiders traded at" chart multiplies ordinary-share prices
+  by the ratio stated in the footnotes when the prices fall in two clear groups. Tables stay as filed.
+- **Reporting delay is a median** everywhere (`medianOf`, now in `flagship-core.ts`). `dominantMember` (`profile.ts`) adds a
+  note on `/congress/` when one member has over half of the month's trades. `Answer` has `dates` (House and Senate apart;
+  `chamberDates`).
+- **Feed rows are sentences** (`sentence()` in `notable.ts`, used by the build and the browser). The row grid lives in
+  `rd-home.css` only.
+- **Header:** the menu folds under 1280px (was 1024). "Watchlist" is written beside its icon; "Sign in" and "Sign up free"
+  hide when `html.signed-in` is set (head script, from the `stm_signed_in` cookie). Follow while signed out opens a short
+  dialog first (`explainFollow`). `/auth/` is disallowed in robots.txt; `verify-links` does not fetch it.
+- **WorkOS** production sign-in heading is "Sign in or create a free account" (with 35 localised versions; other languages
+  use the English default).
+- **Google's consent message** is sized by CSS at the end of `global.css` (a corner card, no overlay). The class names are
+  from knowledge of Google's markup: checked against a stand-in only, because Google's hosts are not reachable from the
+  sandbox and Peter's Chrome blocks ads. **Look at it from an EEA address, or with `?fc=alwaysshow&fctype=gdpr`.**

@@ -19,12 +19,13 @@ const agencies = c ? contractsByAgency(c) : [];
 const lobbyTotal = lobby.reduce((a, q) => a + q.value, 0), contractTotal = c ? c.contracts.reduce((a, r) => a + Math.max(0, r.amount ?? 0), 0) : 0;
 const name = s?.ticker ?? c?.name ?? "";
 const whoSvg = pairBarsSvg(who, true), whoPhone = pairBarsSvg(who, true, PHONE_W);
-const prices = s ? tradePrices(model, s) : [];
+const priced = s ? tradePrices(model, s) : null;
+const prices = priced?.points ?? [];
 const pricesSvg = tradePricesSvg(prices), pricesPhone = tradePricesSvg(prices, PHONE_W);
 const money = (v: number) => `$${v >= 100 ? Math.round(v).toLocaleString("en-US") : v.toFixed(2)}`;
 const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const lastP = prices[prices.length - 1];
-const pricesSummary = pricesSvg && lastP ? `Insiders reported ${prices.length} open-market trades in ${name} since ${day(prices[0]!.date)}, at prices from ${money(Math.min(...prices.map((p) => p.price)))} to ${money(Math.max(...prices.map((p) => p.price)))}; the most recent was a ${lastP.side === "buy" ? "purchase" : "sale"} at ${money(lastP.price)} on ${day(lastP.date)}. These are the prices on the filings, not adjusted for stock splits, and not a market price series.` : undefined;
+const pricesSummary = pricesSvg && lastP ? `Insiders reported ${prices.length} open-market trades in ${name} since ${day(prices[0]!.date)}, at prices from ${money(Math.min(...prices.map((p) => p.price)))} to ${money(Math.max(...prices.map((p) => p.price)))}; the most recent was a ${lastP.side === "buy" ? "purchase" : "sale"} at ${money(lastP.price)} on ${day(lastP.date)}. These are the prices on the filings, not adjusted for stock splits, and not a market price series.${priced!.converted ? ` ${priced!.converted.toLocaleString("en-US")} of them ${priced!.converted === 1 ? "was a trade" : "were trades"} in the company's ordinary shares; ${priced!.converted === 1 ? "its price is" : "their prices are"} multiplied by ${priced!.ratio} here, because the filings say one US-listed share (ADS) stands for ${priced!.ratio} ordinary shares.` : ""}` : undefined;
 const whoSummary = who.length ? `${who.length} ${who.length === 1 ? "person accounts" : "people account"} for the disclosed buying and selling in ${name} over the last 12 months; the most active is ${who[0]!.label} with ${usd(who[0]!.buy + who[0]!.sell)}.` : undefined;
 const any = whoSvg || pricesSvg || held.length || lobbyTotal > 0 || agencies.length;
 ---

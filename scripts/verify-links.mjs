@@ -80,6 +80,7 @@ await pool([...pages], 8, async (path) => {
 const plain = [...targets.keys()].filter((k) => !k.includes("#"));
 await pool(plain, 8, async (t) => {
   if (od.accept(t)) { ok(true, ""); return; }
+  if (t.startsWith("/auth/")) return;   // Worker routes: signing in leaves the site
   if (/\.(csv|xml|txt|json|png|svg|ico|webmanifest|woff2?)$/.test(t)) { const r = await fetch(base + t, { method: "HEAD" }).catch(() => null); ok(r?.status === 200, `BROKEN ${t} (HTTP ${r?.status ?? 0}), linked from ${targets.get(t)}`); return; }
   const { status } = await get(t);
   ok(status === 200, `BROKEN ${t} (HTTP ${status}), linked from ${targets.get(t)}`);

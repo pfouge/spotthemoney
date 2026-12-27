@@ -14,7 +14,9 @@
    (ui.ts adds the button after the text when it overflows). The button lands at the end of a line that is already
    there, so nothing moves when it appears. ───────────────────────────────────────────────────────────────────────── */
 .entity-top .answer { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-4); }
-.entity-top .answer > .answer-text { flex: 1 1 100%; }
+/* The text box is as wide as the row even where its lines stop at 100ch: when it was narrower, the date line
+   squeezed into the space left beside it and opened a tall blank gap at about 1024px. */
+.entity-top .answer > .answer-text { flex: 0 0 auto; box-sizing: border-box; width: 100%; max-width: none; padding-right: max(0px, calc(100% - 100ch)); }
 .entity-top .answer > .answer-foot { flex: 1 1 0; min-width: 0; order: 1; }
 .entity-top .answer > .answer-more { flex: none; order: 2; margin: 0; }
 .entity-top .answer > :not(.answer-text):not(.answer-foot):not(.answer-more) { flex: 1 1 100%; order: 3; }

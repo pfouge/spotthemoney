@@ -3,42 +3,55 @@
 
 User-agent: *
 Allow: /
+Disallow: /auth/
 
 # AI crawlers and answer engines: explicitly allowed (roadmap B.2).
 User-agent: GPTBot
 Allow: /
+Disallow: /auth/
 
 User-agent: OAI-SearchBot
 Allow: /
+Disallow: /auth/
 
 User-agent: ChatGPT-User
 Allow: /
+Disallow: /auth/
 
 User-agent: ClaudeBot
 Allow: /
+Disallow: /auth/
 
 User-agent: Claude-SearchBot
 Allow: /
+Disallow: /auth/
 
 User-agent: Claude-User
 Allow: /
+Disallow: /auth/
 
 User-agent: PerplexityBot
 Allow: /
+Disallow: /auth/
 
 User-agent: Perplexity-User
 Allow: /
+Disallow: /auth/
 
 User-agent: Google-Extended
 Allow: /
+Disallow: /auth/
 
 User-agent: CCBot
 Allow: /
+Disallow: /auth/
 
 User-agent: Applebot-Extended
 Allow: /
+Disallow: /auth/
 
 User-agent: Bingbot
 Allow: /
+Disallow: /auth/
 
 Sitemap: https://spotthemoney.com/sitemap-index.xml

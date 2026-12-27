@@ -142,8 +142,17 @@ nav.site .navm-panel a[aria-current="page"] { background: var(--bg-2); }
 html.dark .if-dark, html.light .if-light { display: inline-grid; }
 html.dark .if-light, html.light .if-dark { display: none; }
 .menu-btn { display: none; }
-/* Below 1024px the links fold into a menu that drops from the header; every link stays in it. */
-@media (max-width: 1023px) {
+/* Account links: "Watchlist" is written beside its icon; Sign in and Sign up show until the visitor has signed in. */
+.acct-btn { display: inline-flex; align-items: center; gap: var(--s-1); width: auto; padding: 0 var(--s-2); font-size: var(--t-sm); }
+.acct-btn svg { width: 18px; height: 18px; }
+.hdr-in, .hdr-up { display: inline-flex; align-items: center; height: 32px; padding: 0 var(--s-2); border-radius: var(--r-1); font-size: var(--t-sm); white-space: nowrap; flex: none; color: var(--ink); text-decoration: none; }
+.hdr-in:hover { background: var(--bg-2); color: var(--ink); text-decoration: none; }
+.hdr-up { padding: 0 var(--s-3); background: var(--accent); color: var(--accent-on); font-weight: 600; }
+.hdr-up:hover { color: var(--accent-on); text-decoration: underline; }
+html.signed-in .hdr-in, html.signed-in .hdr-up, html.signed-in nav.site .navm-out { display: none; }
+nav.site > a.navm-phone { display: none; }
+/* Below 1280px the links fold into a menu that drops from the header; every link stays in it. */
+@media (max-width: 1279px) {
   html.js .menu-btn { display: inline-grid; }
   html.js nav.site { display: none; position: absolute; left: var(--s-3); right: var(--s-3); top: calc(100% + var(--s-1)); flex-direction: column; align-items: stretch; gap: 0; margin: 0; padding: var(--s-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-2); box-shadow: var(--shadow); max-width: 380px; max-height: calc(100dvh - 64px); overflow-y: auto; }
   html.js nav.site.open { display: flex; }
@@ -159,8 +168,16 @@ html.dark .if-light, html.light .if-dark { display: none; }
   html:not(.js) header.site .container { flex-wrap: wrap; padding-block: var(--s-2); }
   html:not(.js) nav.site { flex-wrap: wrap; margin-left: 0; width: 100%; }
 }
-@media (min-width: 1024px) { .search-pill { margin-right: 0; } nav.site { flex: none; } }
-@media (max-width: 1279px) { .search-pill kbd { display: none; } }
+@media (min-width: 1280px) { .search-pill { margin-right: 0; flex-basis: 240px; } nav.site { flex: none; } }
+@media (max-width: 1439px) { .search-pill kbd { display: none; } }
+/* Under 640px the row holds the logo, search, Sign up, theme and menu; Watchlist and Sign in are named in the menu. */
+@media (max-width: 639px) {
+  .acct-l, .hdr-in, .density-btn { display: none; }
+  html:not(.signed-in) .acct-btn { display: none; }
+  html.js nav.site > a.navm-phone { display: flex; }
+  .acct-btn { width: 32px; justify-content: center; padding: 0; }
+  .hdr-up { padding: 0 var(--s-2); font-size: var(--t-xs); }
+}
 /* Small phones: logo, search, watchlist, density, theme and menu share one row. */
 @media (max-width: 479px) {
   header.site .container { gap: 2px; }
@@ -237,7 +254,7 @@ a.index-row:hover h3 { color: var(--accent); }
 .index-row.soon { opacity: 0.55; }
 /* Tags: text only, no fill. */
 .tag { font-size: var(--t-xs); font-weight: 400; color: var(--ink-2); vertical-align: middle; margin-left: var(--s-2); }
-.tag.live { color: var(--accent); font-weight: 600; }
+.tag.daily { color: var(--ink-2); }
 
 /* ---- Manifesto, cards, panels: plain sections. Space separates groups; no fill, border, radius or shadow. ---- */
 .manifesto { margin: var(--s-7) 0; }
@@ -864,15 +881,9 @@ html:not(.js) .nf-controls, html:not(.js) .nf-more-row, html:not(.js) .nf-all { 
 .nf-search input::placeholder { color: var(--ink-soft); }
 .nf-count { font-size: var(--t-xs); color: var(--ink-2); margin: var(--s-2) 0 var(--s-1); min-height: var(--lh-xs); }
 .nf-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.nf-item { display: grid; grid-template-columns: 84px minmax(0, 1.5fr) minmax(0, 1.2fr) 92px minmax(0, 1fr) 96px minmax(0, 1.2fr) 84px; gap: var(--s-1) var(--s-4); align-items: start; padding: var(--s-3) var(--s-1); border-bottom: 1px solid var(--line); font-size: var(--t-sm); }
 .nf-c { min-width: 0; display: flex; flex-direction: column; gap: 0; overflow-wrap: anywhere; }
 .nf-sub { font-size: var(--t-xs); color: var(--ink-2); font-weight: 400; }
 .nf-sub a { color: inherit; text-decoration: underline; }
-.nf-tk { font-weight: 600; }
-.nf-act b { font-weight: 600; }
-.nf-act.buy { color: var(--pos); }
-.nf-act.sell { color: var(--neg); }
-.nf-chg { font-variant-numeric: tabular-nums; }
 .nf-tags { flex-direction: row; flex-wrap: wrap; gap: var(--s-1) var(--s-2); }
 .nf-tag { font-size: var(--t-xs); font-weight: 400; color: var(--ink-2); white-space: nowrap; }
 .nf-cluster { background: none; border-left: 2px solid var(--accent); padding-left: var(--s-2); }
@@ -898,31 +909,12 @@ html:not(.js) .nf-controls, html:not(.js) .nf-more-row, html:not(.js) .nf-all { 
 .nf-maph { margin-top: var(--s-6); }
 .nf-mapnote { margin: 0 0 var(--s-2); }
 @media (max-width: 1100px) {
-  .nf-item { grid-template-columns: 84px minmax(0, 1.4fr) minmax(0, 1.1fr) 88px minmax(0, 1fr); }
-  .nf-chg, .nf-tags, .nf-src { grid-column: span 1; }
-  .nf-item .nf-chg { grid-column: 2; }
-  .nf-item .nf-tags { grid-column: 3 / span 2; }
-  .nf-item .nf-src { grid-column: 5; }
 }
 @media (max-width: 560px) {
   .nf-controls { gap: var(--s-2); }
-  .nf-chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; padding-bottom: var(--s-1); }
-  .nf-chips::-webkit-scrollbar { display: none; }
-  .nf-chip { flex: none; }
   .nf-tools { margin-left: 0; width: 100%; }
   .nf-search { flex: 1 1 100%; }
   .nf-search input { width: 100%; }
-  .nf-list { border-top: 0; display: flex; flex-direction: column; gap: var(--s-2); }
-  .nf-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-1) var(--s-3); padding: var(--s-3) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); }
-  .nf-item .nf-date { grid-column: 1; grid-row: 1; }
-  .nf-item .nf-act { grid-column: 2; grid-row: 1; align-items: flex-end; }
-  .nf-item .nf-who { grid-column: 1 / -1; grid-row: 2; }
-  .nf-item .nf-stock { grid-column: 1; grid-row: 3; }
-  .nf-item .nf-val { grid-column: 2; grid-row: 3; align-items: flex-end; text-align: right; }
-  .nf-item .nf-chg { grid-column: 1; grid-row: 4; }
-  .nf-item .nf-src { grid-column: 2; grid-row: 4; align-items: flex-end; }
-  .nf-item .nf-tags { grid-column: 1 / -1; grid-row: 5; }
-  .nf-item .nf-chg:empty, .nf-item .nf-src:empty, .nf-item .nf-tags:empty { display: none; }
   .nf-top-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -1024,3 +1016,22 @@ svg.vz .sp-base { stroke: var(--line-2); stroke-width: 1; }
 .nf-howto summary { cursor: pointer; padding: var(--s-1) 0; list-style-position: outside; }
 .nf-howto summary h3 { display: inline; margin: 0; }
 .nf-howto[open] summary { margin-bottom: var(--s-1); }
+
+/* ---- Why Follow asks for an account (scripts/account.ts) ---- */
+.follow-dlg { width: min(420px, calc(100vw - 32px)); padding: var(--s-5); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg); color: var(--ink); box-shadow: var(--shadow); }
+.follow-dlg::backdrop { background: rgb(0 0 0 / .4); }
+.follow-dlg h2 { margin: 0 0 var(--s-2); font-size: var(--t-md); line-height: var(--lh-md); font-weight: 600; }
+.follow-dlg p { margin: 0 0 var(--s-4); font-size: var(--t-sm); line-height: var(--lh-sm); }
+.follow-dlg .fd-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.follow-dlg .fd-act a, .follow-dlg .fd-act button { display: inline-flex; align-items: center; height: 36px; padding: 0 var(--s-3); border: 1px solid var(--line-2); border-radius: var(--r-1); background: transparent; color: var(--ink); font: inherit; font-size: var(--t-sm); text-decoration: none; cursor: pointer; }
+.follow-dlg .fd-act a.fd-main { background: var(--accent); border-color: var(--accent); color: var(--accent-on); font-weight: 600; }
+.follow-dlg .fd-act button { border-color: transparent; color: var(--ink-2); margin-left: auto; }
+
+/* ---- Google's consent message (EEA, UK, Switzerland; the class names are Google's) ----
+   A card in the lower corner in place of a full-page dialog: the page behind stays readable and
+   scrollable. Size and place only: its text, its buttons and their order are Google's. */
+body:has(> .fc-consent-root .fc-choice-dialog) { overflow: auto !important; position: static !important; }
+.fc-consent-root:has(.fc-choice-dialog) .fc-dialog-overlay { display: none !important; }
+.fc-consent-root:has(.fc-choice-dialog) { pointer-events: none; }
+.fc-consent-root .fc-choice-dialog { pointer-events: auto; position: fixed !important; inset: auto var(--s-4) var(--s-4) auto !important; transform: none !important; width: min(420px, calc(100vw - 32px)) !important; max-width: none !important; height: auto !important; max-height: min(420px, 55vh) !important; margin: 0 !important; overflow: auto !important; border-radius: var(--r-2) !important; box-shadow: var(--shadow) !important; }
+@media (max-width: 639px) { .fc-consent-root .fc-choice-dialog { inset: auto var(--s-2) var(--s-2) var(--s-2) !important; width: auto !important; max-height: 45vh !important; } }

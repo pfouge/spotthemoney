@@ -8,6 +8,7 @@
 //     withholding are not a view on the stock. Timelines and "who is trading" show every transaction.
 //   · dates are the TRADE date where known, else the disclosure date.
 
+import { adsRatio, ordinaryBelow } from "./adsratio";
 import { type Flagship, type Txn, type Person, type Security, type Company, isLate, personPath, securityPath, CONGRESS_DEADLINE_DAYS, FORM4_DEADLINE_DAYS } from "./flagship-core";
 
 const DAY = 86400000;
@@ -123,21 +124,6 @@ export function lagStats(txns: Txn[], deadline: number) {
   return { lags, median: sorted.length ? sorted[Math.floor(sorted.length / 2)]! : null, late, pctLate: lags.length ? (late / lags.length) * 100 : 0 };
 }
 
-// 09 cluster buys
-export function clusterBuys(m: Flagship, days = 30, min = 3) {
-  const by = new Map<number, Txn[]>();
-  for (const t of since(m.txns, days)) if (t.isPublished && isInsiderTxn(t) && t.code === "P" && t.securityId != null) by.set(t.securityId, [...(by.get(t.securityId) ?? []), t]);
-  const out: { ticker: string; href: string; buyers: number; total: number; roles: string }[] = [];
-  for (const [sid, ts] of by) {
-    const people = new Set(ts.map((t) => t.personId)), s = m.securities.get(sid);
-    if (!s || people.size < min) continue;
-    const roles = [...people].map((id) => { const r = id != null ? m.people.get(id)?.roles.find((x) => x.kind === "insider") : undefined; return r?.officerTitle ?? (r?.isDirector ? "Director" : "Insider"); });
-    const tally = new Map<string, number>(); for (const r of roles) tally.set(r, (tally.get(r) ?? 0) + 1);
-    out.push({ ticker: s.ticker, href: securityPath(s), buyers: people.size, total: ts.reduce((a, t) => a + val(t), 0), roles: [...tally.entries()].slice(0, 3).map(([r, n]) => (n > 1 ? `${n} × ${r}` : r)).join(", ") });
-  }
-  return out.sort((a, b) => b.buyers - a.buyers || b.total - a.total).slice(0, 6);
-}
-
 // 10 Congress vs insiders
 export function agreementPoints(m: Flagship, days = 365) {
   const pts: { label: string; x: number; y: number; size: number; href: string }[] = [];
@@ -179,12 +165,23 @@ export function holdingsSeries(m: Flagship, s: Security) {
   return [...byPerson.entries()].map(([id, pts]) => ({ name: m.people.get(id)?.name ?? "Insider", points: pts.sort((a, b) => a.date.localeCompare(b.date)) }))
     .filter((x) => x.points.length >= 2).sort((a, b) => b.points.length - a.points.length).slice(0, 2);
 }
-/** 12b: open-market insider trades of one stock with the share price each Form 4 reported (last two years). */
+/** Ordinary shares in one US-listed share of this stock, when its Form 4 footnotes state it (lib/adsratio.ts). */
+export const adsRatioOf = (m: Flagship, s: Security) => adsRatio([...new Set(s.insiderTxns.map((t) => t.filingId))].map((id) => m.footnotes.get(id) ?? []));
+/**
+ * 12b: open-market insider trades of one stock with the share price each Form 4 reported (last two years).
+ * Where a filer reports ordinary shares of a company listed here as ADSs, those prices are multiplied by
+ * the ratio the filings state, so one line shows one kind of share; `converted` counts them.
+ */
 export function tradePrices(m: Flagship, s: Security) {
   const cut = iso(Date.now() - 730 * DAY);
-  return s.insiderTxns.filter((t) => t.isPublished && (t.code === "P" || t.code === "S") && !t.isDerivative && (t.side === "buy" || t.side === "sell") && (t.price ?? 0) > 0 && t.txnDate != null && t.txnDate >= cut)
-    .map((t) => ({ date: t.txnDate!.slice(0, 10), price: t.price!, side: t.side, value: val(t), label: (t.personId != null ? m.people.get(t.personId)?.name : null) ?? "Insider" }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const rows = s.insiderTxns.filter((t) => t.isPublished && (t.code === "P" || t.code === "S") && !t.isDerivative && (t.side === "buy" || t.side === "sell") && (t.price ?? 0) > 0 && t.txnDate != null && t.txnDate >= cut);
+  const ratio = adsRatioOf(m, s), below = ordinaryBelow(rows.map((t) => t.price!), ratio);
+  let converted = 0;
+  const points = rows.map((t) => {
+    const ordinary = below != null && t.price! < below; if (ordinary) converted++;
+    return { date: t.txnDate!.slice(0, 10), price: ordinary ? t.price! * ratio! : t.price!, side: t.side, value: val(t), label: (t.personId != null ? m.people.get(t.personId)?.name : null) ?? "Insider" };
+  }).sort((a, b) => a.date.localeCompare(b.date));
+  return { points, converted, ratio };
 }
 export function whoIsTrading(m: Flagship, txns: Txn[], days = 365) {
   const by = new Map<number, Txn[]>();

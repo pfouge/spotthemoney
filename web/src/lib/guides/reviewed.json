@@ -21,10 +21,10 @@
     }
   },
   "congress-trade-amount-ranges": {
-    "reviewed": "2026-11-24",
+    "reviewed": "2026-12-27",
     "covers": {
       "web/src/lib/heatmap.ts": "f5f460ad45fd2ca5",
-      "web/src/lib/flagship-core.ts#amountLabel": "221ac26ddd5ed1ae"
+      "web/src/lib/flagship-core.ts#amountLabel": "33126aede04608c8"
     }
   },
   "executive-pay-pay-versus-performance": {
@@ -58,11 +58,11 @@
     }
   },
   "form-4-transaction-codes": {
-    "reviewed": "2026-11-24",
+    "reviewed": "2026-12-27",
     "covers": {
       "ingest/src/sources/sec_form4.ts#codeToSide": "fafd70cd6d81dfe4",
       "web/src/lib/vizdata.ts#isSignal": "50ba69c372f2ab45",
-      "web/src/lib/flagship-core.ts#sideLabel": "a6bf1853f54b5be4",
+      "web/src/lib/flagship-core.ts#sideLabel": "4008381396dded1b",
       "web/src/lib/exercise.ts": "5868473b774080cb"
     }
   },
@@ -90,34 +90,34 @@
     }
   },
   "how-to-cite-and-reuse": {
-    "reviewed": "2026-12-26",
+    "reviewed": "2026-12-27",
     "covers": {
       "web/src/lib/cite.ts": "27f70b9f4d8a4f57",
       "web/src/scripts/share.ts": "6319f437e92b46fc",
       "web/src/components/SourcePanel.astro": "bd43a9bfb0d8c7e2",
       "web/src/pages/terms.astro": "717bde0d44213bfc",
-      "web/src/lib/downloads.ts": "deac86de9065eb52",
+      "web/src/lib/downloads.ts": "717861983f5bba85",
       "web/src/lib/csv.ts": "9e96e24e5bc8a7c8",
       "web/src/pages/downloads/index.astro": "2e570208030991a1",
       "web/src/components/DownloadCsv.astro": "73f952882951a423",
-      "web/src/lib/datafiles.ts": "33c944e24f6ff4a9",
-      "web/src/pages/developers.astro": "a208e135a937443e"
+      "web/src/lib/datafiles.ts": "bcc2a801c75a9de0",
+      "web/src/pages/developers.astro": "07aff6a56ddbd9f7"
     }
   },
   "how-to-follow-members-insiders-and-stocks": {
-    "reviewed": "2026-11-24",
+    "reviewed": "2026-12-27",
     "covers": {
       "db/migrations/0017_accounts_watchlists.sql": "4a5e6b6c524d3c41",
       "db/migrations/0026_watch_feed_new_age.sql": "bcb89a59da716eba",
-      "web/src/lib/account.ts": "522c937089cc8f0a",
-      "web/src/scripts/account.ts": "4604217b975ebb66",
+      "web/src/lib/account.ts": "58484468474cf414",
+      "web/src/scripts/account.ts": "e5ed866d4d8b5152",
       "web/src/scripts/watchlist.ts": "d8266b15bcdcffc7",
       "web/src/components/Follow.astro": "08c98b2cdae7c3b9",
       "web/src/lib/watchcards.ts": "b6298374e7234d2d",
       "web/src/lib/watchcards-build.ts": "646d3aeb7f64b6d2",
       "web/src/scripts/watchcards.ts": "73e5abc9c1535b1c",
       "web/src/lib/feeds.ts": "ee8aabc55d188199",
-      "web/src/pages/feeds/index.astro": "28a379716f17494e",
+      "web/src/pages/feeds/index.astro": "6f5f95c255c11551",
       "db/migrations/0025_email_alerts_stage1.sql": "20f18614f837af9a",
       "ingest/src/lib/digest.ts": "0d80de65efc76bf5",
       "ingest/src/jobs/alerts_digest.ts": "290ac0a3893c1e11",
@@ -125,20 +125,20 @@
     }
   },
   "how-to-read-a-congressional-trade-report": {
-    "reviewed": "2026-12-26",
+    "reviewed": "2026-12-27",
     "covers": {
       "web/src/components/TxnTable.astro": "2daad62d4fdebfdf",
       "ingest/py/senate_import.py": "07fb64601f9adcc9",
-      "web/src/lib/profile.ts": "bd5d636516362e3f",
-      "web/src/pages/congress/[slug].astro": "ec148c5346cb3f02",
+      "web/src/lib/profile.ts": "2e33ba6709d6bb08",
+      "web/src/pages/congress/[slug].astro": "6ae499a27aac7c7c",
       "web/src/lib/portraits.ts": "d1f8f357d5ddfca6",
       "web/src/lib/directory.ts": "0466a663969706ab",
-      "web/src/pages/congress-members.astro": "7f963f509f3e04b3",
+      "web/src/pages/congress-members.astro": "62363bd2f9cbb571",
       "web/src/lib/committees.ts": "b0ef39eec547918e",
-      "web/src/pages/congress-committees/index.astro": "2af462e60abb13a0",
+      "web/src/pages/congress-committees/index.astro": "c1c0439948e56cf0",
       "web/src/pages/congress-committees/[slug].astro": "d009d221e5ea5a8a",
       "web/src/lib/screener.ts": "528bda637853c2d1",
-      "web/src/pages/congress-trades.astro": "44649ba3b43c9704",
+      "web/src/pages/congress-trades.astro": "649f076b2f4f1222",
       "web/src/components/ScreenerLink.astro": "25ec42b48f4aead5",
       "web/src/lib/tickerhistory.ts": "50fdeba2cb1f0a66",
       "web/src/lib/savedscreens.ts": "299fabcb379b10ff"
@@ -153,10 +153,10 @@
     }
   },
   "how-to-use-the-trade-map": {
-    "reviewed": "2026-11-29",
+    "reviewed": "2026-12-27",
     "covers": {
-      "web/src/lib/notable.ts": "c13c740c901589dc",
-      "web/src/components/NotableFeed.astro": "7333b2744804716a",
+      "web/src/lib/notable.ts": "79dbeb699a325ce0",
+      "web/src/components/NotableFeed.astro": "66a64ab62efdc2a4",
       "web/src/components/Heatmap.astro": "a8079d3fe379b694",
       "web/src/scripts/heatmap.ts": "2dcadd0d6ae8ba3e",
       "web/src/scripts/scatter.ts": "d447fcedcdd69b9e",
@@ -170,21 +170,21 @@
     }
   },
   "insider-buying-vs-insider-selling": {
-    "reviewed": "2026-12-26",
+    "reviewed": "2026-12-27",
     "covers": {
       "web/src/lib/vizdata.ts#isSignal": "50ba69c372f2ab45",
       "web/src/lib/vizdata.ts#gaugeData": "10662d275b54fe19",
       "web/src/components/VizFlow.astro": "17b0fe32290f1d7a",
-      "web/src/pages/insiders/index.astro": "6973a5a11f45b32f",
+      "web/src/pages/insiders/index.astro": "06ff3e7702dac4c7",
       "web/src/lib/exercise.ts": "5868473b774080cb"
     }
   },
   "insider-options-and-derivatives": {
-    "reviewed": "2026-11-24",
+    "reviewed": "2026-12-27",
     "covers": {
       "shared/src/tradevalue.ts": "a9fc088c52372a45",
       "web/src/lib/heatmap.ts#insiderRows": "2613f6c3c3c337dd",
-      "web/src/lib/flagship-core.ts#sideLabel": "a6bf1853f54b5be4",
+      "web/src/lib/flagship-core.ts#sideLabel": "4008381396dded1b",
       "web/src/lib/exercise.ts": "5868473b774080cb"
     }
   },
@@ -248,7 +248,7 @@
     }
   },
   "what-is-form-4": {
-    "reviewed": "2026-12-26",
+    "reviewed": "2026-12-27",
     "covers": {
       "web/src/lib/flagship-core.ts#FORM4_DEADLINE_DAYS": "381eeb9c5d6bd607",
       "web/src/lib/flagship-core.ts#isLate": "cab0d94228039fa5",
@@ -259,12 +259,12 @@
       "web/src/lib/footnotes.ts": "b97e4487728d6b9e",
       "web/src/components/TxnTable.astro": "2daad62d4fdebfdf",
       "web/src/lib/server/od.ts": "d7cbfbec76070565",
-      "web/src/components/OdPageView.astro": "3a77d7ba829af267",
+      "web/src/components/OdPageView.astro": "056d769a407e377b",
       "web/src/lib/market.ts": "1c1fe024c48cfb64",
-      "web/src/pages/stocks/[ticker].astro": "7206e5785050f1c7",
-      "web/src/pages/insiders/[slug].astro": "53f4379bc379d9cb",
+      "web/src/pages/stocks/[ticker].astro": "33687368d7cdecfb",
+      "web/src/pages/insiders/[slug].astro": "502fa28184b845d5",
       "web/src/lib/portraits.ts": "d1f8f357d5ddfca6",
-      "web/src/pages/companies/[slug].astro": "2ae307f83ace31c4",
+      "web/src/pages/companies/[slug].astro": "c13170a6ccb6bcb6",
       "web/src/lib/form144.ts": "5792da219a57b938",
       "web/src/lib/plannedsales.ts": "60e8951a617b18bc",
       "web/src/lib/inst13f.ts": "156ecec5730acd97",
