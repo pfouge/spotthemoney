@@ -70,12 +70,12 @@ for (const theme of ["light", "dark"]) {
         checked++;
       } catch (e) { failures.push(`${where}: could not be checked (${String(e).slice(0, 120)})`); }
     }
-    // Menu open (2026-11-22): the Congress menu on the home page, in the same theme and width.
+    // Menu open (2026-11-22): the More menu on the home page, in the same theme and width.
     try {
-      const where = `/ [${theme}, ${w}px, Congress menu open]`;
+      const where = `/ [${theme}, ${w}px, More menu open]`;
       await page.goto(base + "/", { waitUntil: "load" });
-      if (w < 1024) await page.click("#menuBtn");
-      await page.click('nav.site details[data-nav="congress"] > summary');
+      if (w < 960) await page.click("#menuBtn");
+      await page.click('nav.site [data-nav="more"] > [data-menu-btn]');
       await page.waitForTimeout(200);
       await page.evaluate(axeSource);
       const res = await page.evaluate(async () => {

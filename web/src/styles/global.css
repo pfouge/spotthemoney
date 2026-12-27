@@ -99,7 +99,9 @@ sup, sub { font-size: var(--t-xs); line-height: 0; }
 .prose, .article-body, .guide-body, .answer-text { font-size: var(--t-md); line-height: var(--lh-md); }
 .prose p, .article-body p, .guide-body p { max-width: 68ch; }
 
-/* ---- Header: 48px, hairline, sticky. Logo, search, five menus, density, theme, watchlist ---- */
+/* ---- Header: 48px, hairline, sticky (components/SiteHeader.astro). Logo, four menus, search, watchlist, then the
+   account links and Settings, or the Account menu once signed in. From 960px the menus are in the row; below that they
+   fold into a panel under the header. Search takes the spare width and is the first thing to shrink to its icon. ---- */
 header.site { position: sticky; top: 0; z-index: 40; background: var(--bg); border-bottom: 1px solid var(--line); }
 header.site .container { display: flex; align-items: center; gap: var(--s-1); min-height: 48px; position: relative; }
 .brand { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--ink); flex: none; margin-right: var(--s-2); }
@@ -108,83 +110,95 @@ header.site .container { display: flex; align-items: center; gap: var(--s-1); mi
 .brand .mark, .brand .wordmark { color: var(--ink); flex: none; display: block; }
 .icon-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border: 0; border-radius: var(--r-1); background: transparent; color: var(--ink); cursor: pointer; transition: background-color 120ms; }
 .icon-btn:hover { background: var(--bg-2); color: var(--ink); text-decoration: none; }
-.icon-btn[aria-pressed="true"] { background: var(--bg-2); color: var(--accent); }
-/* Search: an icon on a phone, a field from 768px. */
-.search-pill { display: flex; align-items: center; gap: var(--s-2); flex: none; width: 36px; height: 36px; padding: 0; justify-content: center; margin-left: auto; border: 0; border-radius: var(--r-1); background: transparent; color: var(--ink); font: inherit; font-size: var(--t-sm); cursor: pointer; text-align: left; }
-.search-pill span, .search-pill kbd { display: none; }
+
+/* Search: a field in the spare width; its icon where the width runs out. */
+.search-pill { display: flex; align-items: center; gap: var(--s-2); flex: 1 1 0; min-width: 0; height: 32px; padding: 0 var(--s-2); margin: 0 var(--s-2); border: 1px solid var(--line-2); border-radius: var(--r-1); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--t-sm); text-align: left; cursor: pointer; }
 .search-pill:hover { background: var(--bg-2); }
-@media (min-width: 768px) {
-  .search-pill { flex: 0 1 280px; min-width: 120px; width: auto; height: 32px; padding: 0 var(--s-2); justify-content: flex-start; margin-left: var(--s-2); margin-right: auto; border: 1px solid var(--line-2); color: var(--ink-2); }
-  .search-pill span { display: block; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .search-pill kbd { display: inline; font: inherit; font-size: var(--t-xs); border: 1px solid var(--line-2); border-radius: var(--r-1); padding: 0 var(--s-1); line-height: var(--lh-xs); }
-  .search-pill svg { width: 18px; height: 18px; flex: none; }
+.search-pill svg { width: 18px; height: 18px; flex: none; }
+.search-pill span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search-pill kbd { font: inherit; font-size: var(--t-xs); border: 1px solid var(--line-2); border-radius: var(--r-1); padding: 0 var(--s-1); line-height: var(--lh-xs); }
+@media (max-width: 1199px) { .search-pill kbd { display: none; } }
+@media (max-width: 839px), (min-width: 960px) and (max-width: 1119px) {
+  .search-pill { flex: none; width: 36px; height: 36px; padding: 0; justify-content: center; margin: 0 0 0 auto; border-color: transparent; color: var(--ink); }
+  .search-pill span { display: none; }
+  .search-pill svg { width: 22px; height: 22px; }
 }
-nav.site { display: flex; align-items: center; gap: 0; margin-left: auto; }
-nav.site > a, nav.site summary { display: inline-flex; align-items: center; gap: var(--s-1); height: 32px; padding: 0 var(--s-2); border-radius: var(--r-1); font-size: var(--t-sm); font-weight: 400; color: var(--ink); white-space: nowrap; cursor: pointer; text-decoration: none; }
-nav.site > a svg, nav.site > a .chev, nav.site .navm-ic { display: none; }
-nav.site > a:hover, nav.site summary:hover { background: var(--bg-2); color: var(--ink); }
-nav.site > a[aria-current="page"], nav.site summary[aria-current="true"] { font-weight: 600; }
-nav.site details[open] > summary { background: var(--bg-2); }
-/* Header menus: one <details name="navm"> per group; the shared name makes them exclusive. */
-nav.site summary { list-style: none; user-select: none; }
-nav.site summary::-webkit-details-marker { display: none; }
-.navm { position: relative; }
+
+/* The menus. A section with a page is a link and an arrow button side by side. */
+nav.site { display: flex; align-items: center; flex: none; }
+.navm { position: relative; display: flex; align-items: center; flex: none; }
+.navm-top, .navm-btn, .hdr-link { display: inline-flex; align-items: center; gap: var(--s-1); height: 32px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-1); background: transparent; color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 400; white-space: nowrap; flex: none; text-decoration: none; cursor: pointer; }
+.navm-top:hover, .navm-btn:hover, .hdr-link:hover, .navm.open > .navm-btn, .navm.open > .hdr-link, .navm.open > .icon-btn { background: var(--bg-2); color: var(--ink); text-decoration: none; }
+.navm-split > .navm-top { padding-right: var(--s-1); }
+.navm-split > .navm-btn { width: 24px; padding: 0; justify-content: center; }
+.navm-split > .navm-btn .navm-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.navm-top[aria-current], .navm-btn[data-current], .hdr-link[aria-current] { font-weight: 600; }
+.navm-ic { display: none; }
 .navm-chev { flex: none; color: var(--ink-2); transition: transform 120ms; }
-.navm[open] > summary .navm-chev { transform: rotate(180deg); }
-.navm-panel { position: absolute; top: calc(100% + var(--s-2)); left: 0; z-index: 50; min-width: 280px; padding: var(--s-1); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-2); box-shadow: var(--shadow); }
-.navm:nth-of-type(n+4) .navm-panel { left: auto; right: 0; }
+.navm.open > button .navm-chev { transform: rotate(180deg); }
+.navm-panel { display: none; position: absolute; top: calc(100% + var(--s-2)); left: 0; z-index: 50; min-width: 280px; padding: var(--s-1); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-2); box-shadow: var(--shadow); }
+.navm.open > .navm-panel { display: block; }
+.navm-end > .navm-panel { left: auto; right: 0; min-width: 220px; }
 .navm-panel ul { list-style: none; margin: 0; padding: 0; }
-nav.site .navm-panel a { display: flex; flex-direction: column; justify-content: center; gap: 0; min-height: 40px; height: auto; padding: var(--s-2) var(--s-3); border-radius: var(--r-1); white-space: normal; color: var(--ink); }
-nav.site .navm-panel a:hover { background: var(--bg-2); text-decoration: none; }
-nav.site .navm-panel a[aria-current="page"] { background: var(--bg-2); }
+.navm-panel li { margin: 0; }
+.navm-panel a, .navm-panel .pref { display: flex; flex-direction: column; justify-content: center; min-height: 40px; padding: var(--s-2) var(--s-3); border-radius: var(--r-1); color: var(--ink); text-decoration: none; }
+.navm-panel a:hover, .pref:hover { background: var(--bg-2); color: var(--ink); text-decoration: none; }
+.navm-panel a[aria-current="page"] { background: var(--bg-2); }
 .navm-l { font-size: var(--t-sm); font-weight: 600; line-height: var(--lh-sm); }
 .navm-d { font-size: var(--t-xs); font-weight: 400; line-height: var(--lh-xs); color: var(--ink-2); }
-html.dark .if-dark, html.light .if-light { display: inline-grid; }
-html.dark .if-light, html.light .if-dark { display: none; }
-.menu-btn { display: none; }
-/* Account links: "Watchlist" is written beside its icon; Sign in and Sign up show until the visitor has signed in. */
-.acct-btn { display: inline-flex; align-items: center; gap: var(--s-1); width: auto; padding: 0 var(--s-2); font-size: var(--t-sm); }
-.acct-btn svg { width: 18px; height: 18px; }
-.hdr-in, .hdr-up { display: inline-flex; align-items: center; height: 32px; padding: 0 var(--s-2); border-radius: var(--r-1); font-size: var(--t-sm); white-space: nowrap; flex: none; color: var(--ink); text-decoration: none; }
-.hdr-in:hover { background: var(--bg-2); color: var(--ink); text-decoration: none; }
-.hdr-up { padding: 0 var(--s-3); background: var(--accent); color: var(--accent-on); font-weight: 600; }
+.navm-h { margin: 0; padding: var(--s-2) var(--s-3) var(--s-1); font-size: var(--t-xs); line-height: var(--lh-xs); font-weight: 600; color: var(--ink-2); }
+/* Dark mode and Compact rows: a label and a switch. */
+.pref { width: 100%; border: 0; background: transparent; font: inherit; font-size: var(--t-sm); text-align: left; cursor: pointer; }
+.navm-panel button.pref { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--s-4); }
+.pref-sw { flex: none; width: 32px; height: 18px; padding: 2px; box-sizing: border-box; border: 1px solid var(--ink-2); border-radius: var(--r-pill); display: flex; align-items: center; }
+.pref-sw::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--ink-2); transition: transform 120ms; }
+.pref[aria-checked="true"] .pref-sw { border-color: var(--accent); }
+.pref[aria-checked="true"] .pref-sw::before { background: var(--accent); transform: translateX(14px); }
+.acct-mail { margin: 0; padding: var(--s-2) var(--s-3); max-width: 280px; font-size: var(--t-xs); line-height: var(--lh-xs); color: var(--ink-2); overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
+
+/* Watchlist, Sign in, Sign up free: the one solid button. */
+.hdr-link svg:not(.navm-chev) { width: 18px; height: 18px; }
+.hdr-up { display: inline-flex; align-items: center; height: 32px; padding: 0 var(--s-3); border-radius: var(--r-1); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; flex: none; background: var(--accent); color: var(--accent-on); text-decoration: none; }
 .hdr-up:hover { color: var(--accent-on); text-decoration: underline; }
-html.signed-in .hdr-in, html.signed-in .hdr-up, html.signed-in nav.site .navm-out { display: none; }
-nav.site > a.navm-phone { display: none; }
-/* Below 1200px the links fold into a menu that drops from the header; every link stays in it. */
-@media (max-width: 1199px) {
+/* Signed in or not: set before first paint by the script in the layout head. */
+html.signed-in header.site .if-out, html:not(.signed-in) header.site .if-in { display: none !important; }
+.menu-btn, .navm-row { display: none; }
+
+@media (min-width: 960px) {
+  .navm-wide > .navm-panel { width: 744px; padding: var(--s-2); left: -300px; }
+  .navm-wide.open > .navm-panel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--s-2); }
+  .navm-panel { max-height: calc(100dvh - 72px); overflow-y: auto; }
+  /* Without JavaScript a menu opens while the pointer or the focus is on it. */
+  html:not(.js) .navm:hover > .navm-panel, html:not(.js) .navm:focus-within > .navm-panel { display: block; top: 100%; }
+}
+/* Below 960px the menus fold into one panel. Each section is a row that expands in place. */
+@media (max-width: 959px) {
   html.js .menu-btn { display: inline-grid; }
-  html.js nav.site { display: none; position: absolute; left: var(--s-3); right: var(--s-3); top: calc(100% + var(--s-1)); flex-direction: column; align-items: stretch; gap: 0; margin: 0; padding: var(--s-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-2); box-shadow: var(--shadow); max-width: 380px; max-height: calc(100dvh - 64px); overflow-y: auto; }
+  html.js nav.site { display: none; position: absolute; left: var(--gutter); right: var(--gutter); top: calc(100% + var(--s-1)); z-index: 50; flex-direction: column; align-items: stretch; margin: 0 0 0 auto; padding: var(--s-2); max-width: 420px; max-height: calc(100dvh - 64px); overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-2); box-shadow: var(--shadow); }
   html.js nav.site.open { display: flex; }
-  html.js nav.site > a, html.js nav.site summary { height: 44px; padding: 0 var(--s-2); gap: var(--s-3); font-size: var(--t-md); }
-  html.js nav.site > a svg, html.js nav.site .navm-ic { display: block; flex: none; }
-  html.js nav.site > a span, html.js nav.site summary span { flex: 1; }
-  html.js nav.site > a .chev { display: block; font-style: normal; font-size: var(--t-md); color: var(--ink-2); }
-  /* The accordion: panels sit in the flow under their summary, indented past the icon. */
-  .navm-panel { position: static; min-width: 0; padding: 0 0 var(--s-1) var(--s-6); border: 0; border-radius: 0; box-shadow: none; background: transparent; }
-  .navm:nth-of-type(n+4) .navm-panel { right: auto; }
-  nav.site .navm-panel a { padding: var(--s-1) var(--s-2); }
-  html:not(.js) .navm[open] { flex-basis: 100%; }
+  nav.site .navm { display: block; }
+  nav.site .navm-top { display: none; }
+  nav.site .navm-btn, nav.site .navm-row { width: 100%; height: auto; min-height: 44px; padding: 0 var(--s-2); gap: var(--s-3); justify-content: flex-start; font-size: var(--t-md); }
+  nav.site .navm-ic { display: block; flex: none; }
+  nav.site .navm-btn .navm-name { position: static; width: auto; height: auto; clip-path: none; flex: 1; text-align: left; }
+  nav.site .navm-panel { position: static; min-width: 0; padding: 0 0 var(--s-2) var(--s-6); border: 0; border-radius: 0; box-shadow: none; }
+  nav.site .navm-panel a { padding: var(--s-1) var(--s-2); min-height: 44px; }
+  nav.site .navm-h { padding: var(--s-2) var(--s-2) 0; }
   html:not(.js) header.site .container { flex-wrap: wrap; padding-block: var(--s-2); }
-  html:not(.js) nav.site { flex-wrap: wrap; margin-left: 0; width: 100%; }
+  html:not(.js) nav.site { order: 9; flex-wrap: wrap; width: 100%; }
+  html:not(.js) .navm:focus-within > .navm-panel { display: block; }
 }
-@media (min-width: 1200px) { .search-pill { margin-right: 0; flex-basis: 240px; } nav.site { flex: none; } }
-/* 1200 to 1339px: the search is its icon, so the five menus and the account links all fit. */
-@media (min-width: 1200px) and (max-width: 1339px) { .search-pill { flex: none; min-width: 0; width: 36px; padding: 0; justify-content: center; border-color: transparent; color: var(--ink); } .search-pill span { display: none; } }
-@media (max-width: 1439px) { .search-pill kbd { display: none; } }
-/* Under 640px the row holds the logo, search, Sign up, theme and menu; Watchlist and Sign in are named in the menu. */
+/* Phones: logo, search, Sign up (or Account) and the menu button. The rest is in the menu. */
 @media (max-width: 639px) {
-  .acct-l, .hdr-in, .density-btn { display: none; }
-  html:not(.signed-in) .acct-btn { display: none; }
-  html.js nav.site > a.navm-phone { display: flex; }
-  .acct-btn { width: 32px; justify-content: center; padding: 0; }
-  .hdr-up { padding: 0 var(--s-2); font-size: var(--t-xs); }
-}
-/* Small phones: logo, search, watchlist, density, theme and menu share one row. */
-@media (max-width: 479px) {
   header.site .container { gap: 2px; }
   .brand { margin-right: 0; }
-  .icon-btn, .search-pill { width: 32px; height: 32px; }
+  .acct-btn, .hdr-in, .hdr-set, .acct-l, .hdr-acct .navm-chev { display: none; }
+  .hdr-acct > .hdr-link { width: 36px; height: 36px; padding: 0; justify-content: center; }
+  .hdr-acct > .hdr-link svg { width: 22px; height: 22px; }
+  .hdr-up { padding: 0 var(--s-2); }
+  html.js nav.site .navm-row { display: flex; align-items: center; border: 0; border-radius: var(--r-1); background: transparent; color: var(--ink); text-decoration: none; }
+  html.js nav.site .navm-row > span:first-of-type { flex: 1; }
+  nav.site a.navm-row[aria-current="page"] { font-weight: 600; }
 }
 
 /* ---- Search dialog ---- */
@@ -780,8 +794,7 @@ html:not(.js) .hm-chart-switch { display: none; }
 .follow-btn.on { background: var(--accent); color: var(--accent-on); border-color: var(--accent); }
 .follow-btn.on svg path { fill: currentColor; }
 .follow-btn[disabled] { opacity: .6; cursor: progress; }
-.acct-btn { position: relative; }
-.acct-badge { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--neg); color: var(--bg); font-size: var(--t-xs); font-weight: 600; line-height: 18px; text-align: center; }
+header.site .acct-badge { display: inline-block; text-align: center; min-width: 18px; height: 18px; padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--neg); color: var(--bg); font-size: var(--t-xs); font-weight: 600; line-height: 18px; text-align: center; }
 button.btn { background: transparent; font: inherit; font-size: var(--t-sm); font-weight: 400; cursor: pointer; }
 .btn-solid { background: var(--accent); color: var(--accent-on); border-color: var(--accent); font-weight: 600; }
 .btn-solid:hover { background: var(--accent); color: var(--accent-on); opacity: .9; }
@@ -854,7 +867,7 @@ tr.is-new > td { background: var(--bg-2); }
 .wl-digest label { display: inline-flex; align-items: center; gap: var(--s-2); min-height: 40px; padding: 0 var(--s-4); border: 1px solid var(--line-2); border-radius: var(--r-pill); cursor: pointer; }
 .wl-digest label:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .wl-digest label:has(input:disabled) { opacity: .6; cursor: default; }
-.acct-btn[hidden], .follow-btn[hidden], .acct-badge[hidden] { display: none; }
+.acct-btn[hidden], .follow-btn[hidden], header.site .acct-badge[hidden] { display: none; }
 
 /* ---- Forced colours (Windows High Contrast and similar) ----
    In these modes the browser replaces backgrounds, so a state or a focus ring shown by fill or
@@ -863,7 +876,7 @@ tr.is-new > td { background: var(--bg-2); }
 @media (forced-colors: active) {
   input:focus, .search-top input:focus, .hm-input:focus { outline: 2px solid Highlight; outline-offset: 2px; }
   svg.hm-scatter a.hm-dot:focus-visible { outline: 2px solid Highlight; }
-  .seg button.on, .viz-tabs button.on, .follow-btn.on, .hm-chart-ic.on, .search-row.on, nav.site a[aria-current="page"], nav.site summary[aria-current="true"], .groupbar a[aria-current="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .seg button.on, .viz-tabs button.on, .follow-btn.on, .hm-chart-ic.on, .search-row.on, nav.site a[aria-current], .navm-btn[data-current], .pref[aria-checked="true"] .pref-sw, .groupbar a[aria-current="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
   .hm-toggle .knob { forced-color-adjust: none; background: ButtonText; }
 }
 /* The sign-in toast slides in; with reduced motion it simply appears. */
@@ -1020,7 +1033,7 @@ svg.vz .sp-base { stroke: var(--line-2); stroke-width: 1; }
 .nf-howto[open] summary { margin-bottom: var(--s-1); }
 
 /* The narrowest phones: "Sign up", so the menu button stays on the screen. */
-@media (max-width: 379px) { .hdr-free { display: none; } }
+@media (max-width: 374px) { .hdr-free { display: none; } }
 
 /* ---- Why Follow asks for an account (scripts/account.ts) ---- */
 .follow-dlg { width: min(420px, calc(100vw - 32px)); padding: var(--s-5); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg); color: var(--ink); box-shadow: var(--shadow); }

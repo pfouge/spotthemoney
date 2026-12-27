@@ -1,5 +1,4 @@
 ---
-import { ACCOUNTS_ENABLED } from "../lib/account";
 import "../styles/global.css";
 import "../styles/writing.css";
 import "../styles/rd-entity.css";
@@ -14,6 +13,7 @@ import "../styles/rd-final.css";
 import Analytics from "../components/Analytics.astro";
 import { pageTypeOf } from "../lib/pagetype";
 import Mark from "../components/Mark.astro";
+import SiteHeader from "../components/SiteHeader.astro";
 import Wordmark from "../components/Wordmark.astro";
 
 import { fitTitle, fitDescription } from "../lib/seo";
@@ -21,7 +21,7 @@ import { adClient } from "../lib/ads";
 import AdSlot from "../components/AdSlot.astro";
 import { splitForAd, topHasClass } from "../lib/adplace";
 import { FEEDS } from "../lib/feeds";
-import { NAV, FOOT_ABOUT, liveItems, groupFor } from "../lib/nav";
+import { NAV, FOOT_ABOUT, liveItems } from "../lib/nav";
 
 // title / description: a string, or preferred wording first with shorter fallbacks after it
 // (see fitTitle / fitDescription). noindex: pages that exist for navigation but have no data
@@ -47,7 +47,8 @@ interface Props {
   tape?: boolean;
 }
 const { noindex = false, author = "Spot the Money", ogType = "website", ads = true, tape = true } = Astro.props;
-const Tape = tape ? (await import("../components/Tape.astro")).default : null;
+// The newest-trades tape is on the home page only (2026-12-27).
+const Tape = tape && Astro.url.pathname === "/" ? (await import("../components/Tape.astro")).default : null;
 const adsense = ads && !noindex ? adClient() : "";
 const title = fitTitle(Astro.props.title);
 const description = fitDescription(Astro.props.description ?? "Which members of Congress and corporate insiders are buying and selling stock: disclosed trades on one heatmap, updated daily, free.");
@@ -62,16 +63,6 @@ const modified = (Astro.props.modified ?? new Date().toISOString()).slice(0, 10)
 const citeTitle = title.replace(/\s*[|–—-]\s*Spot the Money\s*$/i, "").trim() || title;
 const path = Astro.url.pathname;
 const pageType = pageTypeOf(path, { onDemand: Astro.props.onDemand === true });
-const current = (href: string) => (path === href ? "page" : undefined);
-const activeGroup = groupFor(path)?.key;
-// 22px line icons, one per menu (the first four are the ones the old flat links used).
-const NAV_ICON: Record<string, string> = {
-  congress: "M3 21h18M5 21V10M9 21V10M15 21V10M19 21V10M3 10h18M12 3l9 5H3z",
-  insiders: "M4 7h16v13H4zM9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M4 13h16",
-  companies: "M4 21V8l6-3v16M10 21V11l10-3v13M3 21h18M6.5 11h1M6.5 14h1M6.5 17h1M14 14h1M14 17h1M17.5 14h1M17.5 17h1",
-  washington: "M4 20h16M6 20v-7M18 20v-7M10 20v-4h4v4M5 13h14M12 4a6 6 0 0 1 6 6H6a6 6 0 0 1 6-6zM12 2v2",
-  markets: "M4 19l5-6 4 3 7-9M15 7h5v5",
-};
 // The page content is rendered once here so the top advertisement can follow the title block
 // (lib/adplace.ts) instead of sitting above it, with no script and no reordering in the browser.
 const pageHtml = await Astro.slots.render("default");
@@ -141,38 +132,7 @@ const flowEntity = topHasClass(pageHtml, "title-row");
   </head>
   <body data-ads={adsense ? "on" : undefined}>
     <a class="skip-link" href="#main">Skip to main content</a>
-    <header class="site" id="siteHeader">
-      <div class="container">
-        <a class="brand" href="/" aria-label="Spot the Money home">
-          <Mark size={28} />
-          <Wordmark height={11} />
-        </a>
-        <button class="search-pill" type="button" data-search-open aria-haspopup="dialog" aria-label="Search members, insiders, tickers">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Search members, insiders, tickers</span><kbd aria-hidden="true">/</kbd>
-        </button>
-        <nav class="site" id="siteMenu" aria-label="Primary">
-          {NAV.map((g) => (
-            <details class="navm" name="navm" data-nav={g.key}>
-              <summary aria-current={activeGroup === g.key ? "true" : undefined}><svg class="navm-ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={NAV_ICON[g.key]}/></svg><span>{g.label}</span><svg class="navm-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-              <div class="navm-panel"><ul>
-                {liveItems(g).map((i) => <li><a href={i.href} aria-current={current(i.href)}><span class="navm-l">{i.label}</span><span class="navm-d">{i.desc}</span></a></li>)}
-              </ul></div>
-            </details>
-          ))}
-          <a class="navm-plain" href="/guides/" aria-current={current("/guides/")}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21a2 2 0 0 0 2 2h13v-4M8 7h7M8 11h5"/></svg><span>Guides</span><i class="chev" aria-hidden="true">›</i></a>
-          {ACCOUNTS_ENABLED && <a class="navm-plain navm-phone" href="/watchlist/" aria-current={current("/watchlist/")}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg><span>Watchlist</span><i class="chev" aria-hidden="true">›</i></a>}
-          {ACCOUNTS_ENABLED && <a class="navm-plain navm-phone navm-out" href="/auth/login" rel="nofollow" data-signin><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/></svg><span>Sign in</span><i class="chev" aria-hidden="true">›</i></a>}
-        </nav>
-        <a class="icon-btn acct-btn" id="acctBtn" href="/watchlist/" aria-label="Watchlist" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg><span class="acct-l">Watchlist</span><span class="acct-badge" hidden></span></a>
-        {ACCOUNTS_ENABLED && <a class="hdr-in" href="/auth/login" rel="nofollow" data-signin>Sign in</a>}
-        {ACCOUNTS_ENABLED && <a class="hdr-up" href="/auth/login?signup=1" rel="nofollow" data-signin>Sign up<span class="hdr-free">&nbsp;free</span></a>}
-        <button class="icon-btn density-btn" id="densityBtn" type="button" aria-pressed="false" aria-label="Compact rows" title="Compact rows"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="4" rx="1"/><rect x="4" y="10" width="16" height="4" rx="1"/><rect x="4" y="16" width="16" height="4" rx="1"/></svg></button>
-        <button class="icon-btn theme-btn" id="themeBtn" type="button" aria-label="Switch color theme">
-          <span class="if-light"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span><span class="if-dark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg></span>
-        </button>
-        <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="siteMenu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-      </div>
-    </header>
+    <SiteHeader />
     <dialog class="search-dlg" id="searchDlg" aria-label="Search">
       <div class="search-box">
         <div class="search-top">

@@ -107,6 +107,7 @@ const isVoteView = (path, hash) => path === VOTES_HUB && hash.includes("=") && [
 const isScreenView = (path, hash) => isVoteView(path, hash) || isFinView(path, hash) || isHubView(path, hash) || (path === SCREENER && hash.includes("=") && [...new URLSearchParams(hash).keys()].some((key) => SCREEN_KEYS.includes(key)));
 for (const k of [...targets.keys()].filter((x) => x.includes("#"))) {
   const [path, hash] = [k.slice(0, k.indexOf("#")), k.slice(k.indexOf("#") + 1)];
+  if (path === "/watchlist/" && hash === "wl-acct") continue;   // written by scripts/watchlist.ts for a signed-in visitor
   if (isScreenView(path, hash)) continue;   // checked under SCREEN below
   const { status, html } = await get(path);
   if (status !== 200 || !html || !hash || hash === "main") continue;
