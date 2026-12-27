@@ -6,6 +6,7 @@
 // script (scripts/screener.ts) loads /data/congress-screener.json and takes over, so without
 // JavaScript the newest rows are still here and the controls are hidden.
 // Not under /congress/: every /congress/<x>/ address is a member profile.
+import { chamberDates } from "../lib/senate-freshness";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import AdSlot from "../components/AdSlot.astro";
 import Crumbs from "../components/Crumbs.astro";
@@ -73,7 +74,7 @@ const sortTh = (k: (typeof SORT_KEYS)[number], cls = "") => ({ k, cls, label: HE
   <h1>Congress trade screener</h1>
   <p class="lede">Every transaction members of Congress have disclosed, in one table. Narrow it by member, ticker, chamber, party, state, committee, side, amount, owner, trade date and disclosure date, and sort any column.</p>
 
-  <Answer text={answer} updated={lastUpdated} sourceNote={hasSenate ? "Sources: House Clerk PTRs; Senate eFD PTRs; congress-legislators roster" : "Sources: House Clerk PTRs; congress-legislators roster"} />
+  <Answer text={answer} updated={lastUpdated} dates={hasSenate ? chamberDates(model.filings.values()) : undefined} sourceNote={hasSenate ? "Sources: House Clerk PTRs; Senate eFD PTRs; congress-legislators roster" : "Sources: House Clerk PTRs; congress-legislators roster"} />
   <HubFigures items={[{k:"Disclosed trades",v:num(all.length)},{k:"Members",v:num(data.members.length)},{k:"House rows",v:num(houseRows)},{k:"Senate rows",v:num(senateRows)},{k:"Newest disclosure",v:(newest ?? "").slice(0,10)}]} />
 
   {all.length === 0 ? <p class="empty-reason">No congressional trades on record yet.</p> : (

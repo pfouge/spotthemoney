@@ -4,6 +4,7 @@
 // Rows and filter rules come from lib/directory.ts (unit-tested); the browser side is
 // scripts/directory.ts. Without JavaScript the whole table is shown and the controls are hidden.
 // Committee seats are current assignments, shown for context: nothing here ties a trade to one.
+import { chamberDates } from "../lib/senate-freshness";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import AdSlot from "../components/AdSlot.astro";
 import Crumbs from "../components/Crumbs.astro";
@@ -55,7 +56,7 @@ const heads = [sortTh("Member", "text"), sortTh("Chamber", "text"), sortTh("Part
   <h1>Members of Congress</h1>
   <p class="lede">Every member on record, with the number of stock trades each has disclosed. Narrow the list by chamber, party, state, committee or recent activity.</p>
 
-  <Answer text={answer} updated={lastUpdated} sourceNote={hasSenate ? "Sources: House Clerk PTRs; Senate eFD PTRs; congress-legislators roster" : "Sources: House Clerk PTRs; congress-legislators roster"} />
+  <Answer text={answer} updated={lastUpdated} dates={hasSenate ? chamberDates(model.filings.values()) : undefined} sourceNote={hasSenate ? "Sources: House Clerk PTRs; Senate eFD PTRs; congress-legislators roster" : "Sources: House Clerk PTRs; congress-legislators roster"} />
   <HubFigures items={[{k:"Members on record",v:num(rows.length)},{k:"House",v:num(house)},{k:"Senate",v:num(senate)},{k:"With trades",v:num(withTrades)},{k:"Disclosed in 90 days",v:num(recent)}]} />
 
   {rows.length === 0 ? <p class="empty-reason">No members on record yet.</p> : (

@@ -94,7 +94,7 @@ test("a stock page feeds the chart deck: the security's own rows and each filing
   assert.equal(s.insiderTxns.length, 3);
   assert.equal(p.model.filings.get(1)!.heldAfter, 5000, "a derivative row's holdings never stand for the filing");
   assert.equal(p.model.filings.get(3)!.heldAfter, 4000);
-  assert.equal(tradePrices(p.model, s).length, 2);
+  assert.equal(tradePrices(p.model, s).points.length, 2);
   assert.deepEqual(holdingsSeries(p.model, s).map((h) => h.points.map((x) => x.value)), [[5000, 4000]]);
   assert.equal(whoIsTrading(p.model, p.txns)[0]!.label, "Doe Jane");
 });

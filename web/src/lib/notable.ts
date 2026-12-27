@@ -58,8 +58,13 @@ export interface NRow {
   /** From lib/holdings.ts: percent, "new", or null. */
   change: number | "new" | null | undefined;
   /** Prepared by the build. */
+  /** Form 4 purchase made through an employee stock purchase, dividend reinvestment or 401(k) plan, by the filing's own footnote. */
+  plan?: boolean;
   valueLabel: string; subLabel: string; changeLabel: string; srcUrl: string | null; srcLabel: string;
 }
+
+/** A purchase someone chose to make: not one a company plan made for them. Clusters and the buyer lists count only these. */
+export const isChosenBuy = (r: NRow) => reasonsOf(r).includes("insider-buy") && r.plan !== true;
 
 export const isForm4 = (r: Pick<NRow, "source">) => r.source === "sec_form4";
 
@@ -145,7 +150,7 @@ function byCompany(rows: NRow[], keep: (r: NRow) => boolean): Map<string, NRow[]
  * takes every insider-buy row of the company in that span.
  */
 export function findClusters(rows: NRow[], fmt: (n: number) => string = defaultFmt): FeedCluster[] {
-  const byCo = byCompany(rows, (r) => reasonsOf(r).includes("insider-buy"));
+  const byCo = byCompany(rows, isChosenBuy);
   return clustersBy(byCo, (span) => (new Set(span.map(personKey)).size >= CLUSTER_MIN_INSIDERS ? span : null), 1, fmt);
 }
 
@@ -180,7 +185,7 @@ export function findClusterSells(rows: NRow[], fmt: (n: number) => string = defa
 export const findAllClusters = (rows: NRow[], fmt: (n: number) => string = defaultFmt): FeedCluster[] => withTraded([...findClusters(rows, fmt), ...findClusterSells(rows, fmt)], rows);
 
 /** An open-market Form 4 purchase (code P) or sale (code S), plan or not: what "traded" counts. */
-const isOpenTrade = (r: NRow) => eligible(r) && isForm4(r) && ((r.code === "P" && r.side === "buy") || (r.code === "S" && r.side === "sell"));
+const isOpenTrade = (r: NRow) => eligible(r) && isForm4(r) && r.plan !== true && ((r.code === "P" && r.side === "buy") || (r.code === "S" && r.side === "sell"));
 
 /**
  * Adds `tn` to each cluster: how many different insiders of that company made an open-market
@@ -198,9 +203,6 @@ export function withTraded(clusters: FeedCluster[], rows: NRow[]): FeedCluster[]
     return { ...c, tn: Math.max(people.size, c.n) };
   });
 }
-
-/** The count column of a cluster row: everyone at the company who traded in those dates. */
-export const tradedLabel = (c: FeedCluster): string => `${c.tn ?? c.n} traded`;
 
 // ── the feed data (what /data/notable.json holds) ──────────────────────────────────────────
 export interface FeedItem {
@@ -396,7 +398,7 @@ export function topLists(rows: NRow[], data: Pick<NotableData, "newest" | "items
   const distinct = (xs: NRow[]) => new Set(xs.map((r) => r.personId ?? `n:${r.name}`)).size;
   const sum = (xs: NRow[]) => xs.reduce((s, r) => s + (r.value ?? 0), 0);
 
-  const insidersBuying = [...group(buys, (r) => r.ticker!).entries()]
+  const insidersBuying = [...group(buys.filter((r) => r.plan !== true), (r) => r.ticker!).entries()]
     .map(([tk, xs]) => ({ tk, xs, n: distinct(xs), usd: sum(xs) }))
     .sort((a, b) => b.n - a.n || b.usd - a.usd || a.tk.localeCompare(b.tk)).slice(0, TOP_N)
     .map((g) => ({ label: g.tk, href: g.xs[0]!.stockPath, sub: g.xs[0]!.company, value: `${plural(g.n, "insider")}, ${fmt(g.usd)}` }));
@@ -444,7 +446,20 @@ export function emptyLine(s: FeedState, offerAll = false): string {
   return tips.length ? `Nothing matched. Loosen a filter: try ${tips.join(", ")}.` : "Nothing matched: no notable trades were filed in this window.";
 }
 
-/** The direction cell of a feed row: "▲ Bought", or "▲ 6 Bought" when several people did (a cluster). */
-export function actLabel(buy: boolean | 0 | 1, people = 1): string {
-  return `${buy ? "▲" : "▼"} ${people > 1 ? `${people} ` : ""}${buy ? "Bought" : "Sold"}`;
+/** One piece of a feed row's sentence: plain words, or a figure, name or ticker that may link. */
+export interface Part { t: string; href?: string | null; cls?: "nf-hd" | "nf-tk" | "nf-buy" | "nf-sell" | "nf-sub" }
+/**
+ * A feed row as one plain sentence: "4 insiders bought $10.5M of JUSH", "Jane Doe (CEO) sold $2.1M
+ * of NVDA". The build and the browser both print it, so the two views read the same. It says what
+ * was filed, never why. A congressional amount is the range on the report.
+ */
+export function sentence(e: Entry): Part[] {
+  const verb: Part = { t: e.b ? "bought" : "sold", cls: e.b ? "nf-buy" : "nf-sell" };
+  const who: Part[] = e.k === "c" ? [{ t: `${e.n} insiders`, cls: "nf-hd" }]
+    : [{ t: e.n, href: e.np, cls: "nf-hd" }, ...(e.r ? [{ t: ` (${e.r})`, cls: "nf-sub" as const }] : [])];
+  const amount: Part[] = e.vl && e.vl !== "—" ? [{ t: e.vl, cls: "nf-hd" }, { t: " of " }] : [];
+  return [...who, { t: " " }, verb, { t: " " }, ...amount, { t: e.tk, href: e.tp, cls: "nf-tk" }, ...(e.co && e.co !== e.tk ? [{ t: ` ${e.co}`, cls: "nf-sub" as const }] : [])];
 }
+export const sentenceText = (e: Entry): string => sentence(e).map((p) => p.t).join("");
+/** The second line of an opened cluster: everyone at the company who traded in those dates, when that is more than the cluster. */
+export const alsoTraded = (e: FeedCluster): string | null => ((e.tn ?? e.n) > e.n ? `${e.tn} insiders of the company traded in those dates, buyers and sellers together` : null);

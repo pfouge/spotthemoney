@@ -55,7 +55,7 @@ let cat;
 try { cat = JSON.parse(cr.text); } catch { cat = null; }
 ok(!!cat, "the catalogue is JSON");
 if (!cat) { console.log(`✗ cannot go on without the catalogue`); process.exit(1); }
-ok(cat.version === 1, `catalogue version is ${cat.version}`);
+ok(cat.version === 2, `catalogue version is ${cat.version}`);
 ok(/^\d{4}-\d{2}-\d{2}T/.test(cat.built ?? ""), "the catalogue states when it was built");
 ok(/\/developers\/$/.test(cat.docs ?? "") && /\/terms\/#reuse$/.test(cat.terms ?? ""), "the catalogue links the page and the reuse terms");
 ok(Array.isArray(cat.csv?.files) && cat.csv.files.length > 0, "the catalogue lists CSV files");

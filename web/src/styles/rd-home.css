@@ -66,17 +66,17 @@ html.js .home-answer .answer-text:not([data-open]) { display: -webkit-box; -webk
 .nf-count { margin: var(--s-2) 0 var(--s-1); }
 .nf-cap { margin: 0 0 var(--s-1); }
 .nf-list { border-top: 1px solid var(--line); display: block; }
-.nf-item { display: grid; grid-template-columns: 52px minmax(0, 1.5fr) 104px 76px minmax(0, 1.2fr) minmax(0, 1fr) 32px; align-items: center; gap: 0 var(--s-3); min-height: 40px; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
-.nf-item .nf-c { flex-direction: row; align-items: center; gap: var(--s-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; grid-column: auto; grid-row: auto; min-width: 0; font-size: var(--t-sm); line-height: var(--lh-sm); }
-.nf-item .nf-date { color: var(--ink-2); font-size: var(--t-xs); }
-.nf-item .nf-stock { display: flex; }
-.nf-item .nf-stock .nf-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.nf-item .nf-act { align-items: center; }
-.nf-item .nf-val { justify-content: flex-end; text-align: right; font-variant-numeric: tabular-nums; }
-.nf-item .nf-val b { font-weight: 400; }
-.nf-item .nf-who { overflow: hidden; text-overflow: ellipsis; }
-.nf-item .nf-who a, .nf-item .nf-who b { overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--ink); }
-.nf-item .nf-tags { flex-direction: row; flex-wrap: nowrap; overflow: hidden; }
+/* One row = one sentence: date, "4 insiders bought $10.5M of JUSH", why it is listed, details. The
+   sentence wraps; no date, amount or name is ever cut (2026-12-27). */
+.nf-item { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto 32px; align-items: center; gap: 0 var(--s-3); min-height: 40px; padding: var(--s-1) 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+.nf-item .nf-c { grid-column: auto; grid-row: auto; min-width: 0; font-size: var(--t-sm); line-height: var(--lh-sm); }
+.nf-item .nf-date { color: var(--ink-2); font-size: var(--t-xs); white-space: nowrap; }
+.nf-item .nf-say { display: block; margin: 0; max-width: none; overflow-wrap: anywhere; }
+.nf-say .nf-hd { font-weight: 600; color: var(--ink); }
+.nf-say .nf-tk { font-weight: 600; }
+.nf-say .nf-buy { color: var(--pos); font-weight: 600; }
+.nf-say .nf-sell { color: var(--neg); font-weight: 600; }
+.nf-item .nf-tags { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--s-2); max-width: 260px; }
 .nf-cluster { border-left: 0; padding-left: 0; box-shadow: inset 2px 0 0 var(--accent); }
 .nf-cluster > .nf-date { padding-left: var(--s-2); }
 .nf-exp { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-1); background: none; color: var(--ink-2); cursor: pointer; }
@@ -91,21 +91,18 @@ html.js .home-answer .answer-text:not([data-open]) { display: -webkit-box; -webk
 .nf-about { margin: var(--s-3) 0 0; font-size: var(--t-xs); line-height: var(--lh-xs); }
 .nf-about summary { cursor: pointer; color: var(--accent); padding: var(--s-1) 0; }
 .nf-about .nf-foot, .nf-about .nf-sellnote { max-width: 80ch; }
-@media (max-width: 1099px) {
-  .nf-item { grid-template-columns: 52px minmax(0, 1.4fr) 100px 76px minmax(0, 1fr) 32px; }
-  .nf-item .nf-tags { display: none; }
-  .nf-detail { grid-column: 2 / -1; }
-}
 @media (max-width: 640px) {
   .nf-list { display: block; }
-  .nf-item { grid-template-columns: 44px minmax(0, 1fr) 88px 32px; grid-template-rows: auto; min-height: 44px; gap: 0 var(--s-2); }
-  .nf-item .nf-val, .nf-item .nf-who { display: none; }
-  .nf-item .nf-act { font-size: var(--t-xs); }
+  .nf-item { grid-template-columns: minmax(0, 1fr) 32px; padding: var(--s-2) 0; }
+  .nf-item .nf-date { grid-column: 1; grid-row: 1; }
+  .nf-item .nf-say { grid-column: 1; grid-row: 2; }
+  .nf-item .nf-tags { grid-column: 1; grid-row: 3; justify-content: flex-start; max-width: none; }
+  .nf-item .nf-exp { grid-column: 2; grid-row: 1 / span 3; }
   .nf-item .nf-detail { grid-column: 1 / -1; }
+  .nf-cluster > .nf-c, .nf-cluster > .nf-detail { padding-left: var(--s-2); }
   .nf-head .nf-tools { flex: 1 1 100%; }
   .nf-head .nf-search { flex: 1 1 auto; }
   .nf-head .nf-search input { width: 100%; }
-  .nf-chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .nf-exp svg { transition: none; } }
 
@@ -202,6 +199,5 @@ figure.viz.rail-card { border: 0; padding: 0; background: none; box-shadow: none
 
 /* anchors on this page clear the sticky header (and the tape) */
 #howMap, #nfAbout, #hmSwitch, #hmMore, #htTiles, #notableH, .hp-map [id], .home-cov, .ht-band [id] { scroll-margin-top: 96px; }
-.nf-item .nf-act b { white-space: nowrap; }
 .home-charts .viz-legend { flex-wrap: wrap; row-gap: 2px; }
 @media (max-width: 899px) { .heatmap:not([data-compact="true"]) { min-width: 0; max-width: 100%; } .heatmap:not([data-compact="true"]) .hm-summary { max-width: 100%; min-width: 0; box-sizing: border-box; } }

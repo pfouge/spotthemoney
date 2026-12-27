@@ -17,10 +17,11 @@ import ReviewNote from "../../components/ReviewNote.astro";
 import TxnTable from "../../components/TxnTable.astro";
 import JsonLd from "../../components/JsonLd.astro";
 import Heatmap from "../../components/Heatmap.astro";
-import { getFlagship, withinDays, num, plural, personPath, securityPath, roleLabel, avg, isLate, CONGRESS_DEADLINE_DAYS, senateShown } from "../../lib/flagship";
+import { getFlagship, withinDays, num, plural, personPath, securityPath, roleLabel, isLate, CONGRESS_DEADLINE_DAYS, senateShown } from "../../lib/flagship";
 import { datasetLd, SOURCES } from "../../lib/seo";
 import { formatDate } from "../../lib/format";
-import { newestSenateDisclosure, senateAsOfLine } from "../../lib/senate-freshness";
+import { medianOf, dominantMember } from "../../lib/profile";
+import { chamberDates, newestSenateDisclosure, senateAsOfLine } from "../../lib/senate-freshness";
 import VizCongress from "../../components/VizCongress.astro";
 import MiniCharts from "../../components/MiniCharts.astro";
 
@@ -35,7 +36,7 @@ const withRows = members.filter((p) => p.txns.length > 0);
 const month = all.filter((t) => withinDays(t.disclosedAt, 30));
 const year = new Date().getUTCFullYear();
 const mostActive = [...withRows].sort((a, b) => b.txns.filter((t) => withinDays(t.disclosedAt, 365)).length - a.txns.filter((t) => withinDays(t.disclosedAt, 365)).length).slice(0, 25);
-const lateBoard = withRows.map((p) => ({ p, late: p.txns.filter(isLate).length, avgLag: avg(p.txns.map((t) => t.lagDays)) })).filter((x) => x.late > 0).sort((a, b) => b.late - a.late).slice(0, 25);
+const lateBoard = withRows.map((p) => ({ p, late: p.txns.filter(isLate).length, lag: medianOf(p.txns.map((t) => t.lagDays)) })).filter((x) => x.late > 0).sort((a, b) => b.late - a.late).slice(0, 25);
 const tickerCounts = new Map<number, { buys: number; sells: number; members: Set<number | null> }>();
 for (const t of all.filter((x) => x.securityId != null && withinDays(x.disclosedAt, 365))) {
   const e = tickerCounts.get(t.securityId!) ?? { buys: 0, sells: 0, members: new Set() };
@@ -45,7 +46,11 @@ const mostTraded = [...tickerCounts.entries()].map(([sid, e]) => ({ s: model.sec
 const underReview = all.some((t) => !t.isPublished);
 const lastUpdated = all[0]?.filedAt ?? model.builtAt;
 const pendingOcr = [...model.filings.values()].filter((f) => f.source !== "sec_form4" && f.txnCount === 0).length;
-const avgLagAll = avg(all.map((t) => t.lagDays));
+const medLag = medianOf(all.map((t) => t.lagDays));
+// One report can be most of a month: say so where the month is counted.
+const dominant = dominantMember(month);
+const domPerson = dominant ? model.people.get(dominant.personId) : undefined;
+const domPath = domPerson ? personPath(domPerson) : null;
 const lateCount = all.filter(isLate).length;
 const committeeCount = hasCommittees ? buildCommittees(model, model.builtAt.slice(0, 10), personPath).length : 0;
 let tiles: ReturnType<typeof washTiles> = [];
@@ -53,7 +58,7 @@ try { tiles = washTiles(model); } catch { tiles = []; }
 const voteTile = tiles.find((t) => t.key === "votes"), outsideTile = tiles.find((t) => t.key === "outside");
 const answer = all.length === 0
   ? `No congressional trades have met the publishing bar yet. House periodic transaction reports are parsed daily from the Clerk's disclosures; Senate reports are pending a separate decision. ${plural(members.length, "member")} and ${plural(model.filings.size - model.txns.filter((t) => t.source === "sec_form4").length, "filing")} are on record so far.`
-  : `${plural(withRows.length, "member")} of Congress have ${plural(all.length, "disclosed trade")} on record, ${num(month.length)} of them disclosed in the last 30 days. The average filing came ${avgLagAll == null ? "—" : Math.round(avgLagAll)} days after the trade against the ${CONGRESS_DEADLINE_DAYS}-day STOCK Act deadline, and ${plural(all.filter(isLate).length, "trade was", "trades were")} filed late.${hasSenate ? "" : " House filings only until the Senate feed is live."}`;
+  : `${plural(withRows.length, "member")} of Congress have ${plural(all.length, "disclosed trade")} on record, ${num(month.length)} of them disclosed in the last 30 days${domPerson ? ` (${num(dominant!.trades)} by ${domPerson.name} alone)` : ""}. The median trade was reported ${medLag == null ? "—" : Math.round(medLag)} days after the trade against the ${CONGRESS_DEADLINE_DAYS}-day STOCK Act deadline, and ${plural(all.filter(isLate).length, "trade was", "trades were")} filed late.${hasSenate ? "" : " House filings only until the Senate feed is live."}`;
 const description = "Newest STOCK Act stock trades by members of Congress: most active traders, late filers against the 45-day deadline and most-traded tickers.";
 const ld = datasetLd({ downloads: [(await getDownloads()).files.find((f) => f.name === "congress-trades.csv")?.path], name: "Congressional stock trade disclosures (STOCK Act PTRs)", path: "/congress/", description, dateModified: lastUpdated.slice(0, 10), keywords: ["congress stock trades", "STOCK Act", "periodic transaction report", "late filers"], sources: [SOURCES.house, SOURCES.senate], parentCatalogPath: "/" });
 ---
@@ -63,7 +68,7 @@ const ld = datasetLd({ downloads: [(await getDownloads()).files.find((f) => f.na
   <h1>Congressional stock trades</h1>
   <p class="lede">Periodic transaction reports as filed, with the days-to-report on every row and a link to the original document.</p>
 
-  <Answer text={answer} updated={lastUpdated} sourceNote={hasSenate ? "Sources: House Clerk PTRs; Senate eFD PTRs" : "Source: House Clerk PTRs (Senate pending)"} />
+  <Answer text={answer} updated={lastUpdated} dates={hasSenate ? chamberDates(model.filings.values()) : undefined} sourceNote={hasSenate ? "Sources: House Clerk PTRs; Senate eFD PTRs" : "Source: House Clerk PTRs (Senate pending)"} />
   <RouteTiles items={[
     { href: "/congress-trades/", k: "Trade screener", v: num(all.length), n: "Disclosed trades" },
     { href: "/congress-members/", k: "Member directory", v: num(withRows.length), n: "Members with trades" },
@@ -72,12 +77,13 @@ const ld = datasetLd({ downloads: [(await getDownloads()).files.find((f) => f.na
     ...(outsideTile ? [{ href: "/outside-spending/", k: "Outside spending", v: outsideTile.figures[0]?.value, n: outsideTile.figures[0]?.label }] : []),
     { href: "#late-filers", k: "Late filers", v: num(lateCount), n: "Late trades" },
   ]} />
+  {domPerson && <p class="note" data-dominant data-share={dominant!.share}>{domPath ? <a href={domPath}>{domPerson.name}</a> : domPerson.name} accounts for {dominant!.share}% of the trades disclosed in the last 30 days ({num(dominant!.trades)} of {num(month.length)}). Counts and charts for this period mostly show those reports, not Congress as a whole.</p>}
   <ReviewNote show={underReview} what="Congressional rows" />
   {pendingOcr > 0 && <p class="note">{plural(pendingOcr, "filing is", "filings are")} scanned PDFs awaiting human review and show no rows yet.</p>}
 
   <div class="panels">
     <Panel span={12}>
-      <h2 slot="title" id="heatmap" class="hm-h2">Trade map <span class="tag live">Live</span></h2>
+      <h2 slot="title" id="heatmap" class="hm-h2">Trade map <span class="tag daily">Updated daily</span></h2>
       <Heatmap kind="congress" primary={true} />
     </Panel>
   </div>
@@ -97,9 +103,9 @@ const ld = datasetLd({ downloads: [(await getDownloads()).files.find((f) => f.na
     <Panel open={{ href: "/congress-members/", label: "Member directory" }}>
       <h2 slot="title" id="most-active">Most active traders (12 months)</h2>
       {mostActive.length === 0 ? <p class="empty-reason">No member has approved trades in the last 12 months yet.</p> : (
-        <div class="tablewrap"><table class="data"><thead><tr><th>Member</th><th>Seat</th><th class="num">Trades (12m)</th><th class="num">Avg. days to report</th><th>Last filed</th></tr></thead><tbody>
+        <div class="tablewrap"><table class="data"><thead><tr><th>Member</th><th>Seat</th><th class="num">Trades (12m)</th><th class="num">Median days to report</th><th>Last filed</th></tr></thead><tbody>
           {mostActive.map((p) => { const pp = personPath(p); const y = p.txns.filter((t) => withinDays(t.disclosedAt, 365)); return (
-            <tr><td class="who"><Portrait person={p} size="sm" />{pp ? <a href={pp}>{p.name}</a> : p.name}</td><td>{roleLabel(p, model.companies)}</td><td class="num">{num(y.length)}</td><td class="num">{avg(y.map((t) => t.lagDays))?.toFixed(0) ?? "—"}</td><td class="mono">{formatDate(p.lastFiledAt)}</td></tr>
+            <tr><td class="who"><Portrait person={p} size="sm" />{pp ? <a href={pp}>{p.name}</a> : p.name}</td><td>{roleLabel(p, model.companies)}</td><td class="num">{num(y.length)}</td><td class="num">{medianOf(y.map((t) => t.lagDays))?.toFixed(0) ?? "—"}</td><td class="mono">{formatDate(p.lastFiledAt)}</td></tr>
           ); })}
         </tbody></table></div>
       )}
@@ -108,9 +114,9 @@ const ld = datasetLd({ downloads: [(await getDownloads()).files.find((f) => f.na
     <Panel open={{ href: "/congress-trades/#hist=run", label: "Open in the screener" }}>
       <h2 slot="title" id="late-filers">Late filers</h2>
       {lateBoard.length === 0 ? <p class="empty-reason">No trade on record was disclosed more than {CONGRESS_DEADLINE_DAYS} days after the transaction.</p> : (
-        <div class="tablewrap"><table class="data"><thead><tr><th>Member</th><th>Seat</th><th class="num">Late trades</th><th class="num">Avg. days to report</th></tr></thead><tbody>
-          {lateBoard.map(({ p, late, avgLag }) => { const pp = personPath(p); return (
-            <tr><td class="who"><Portrait person={p} size="sm" />{pp ? <a href={pp}>{p.name}</a> : p.name}</td><td>{roleLabel(p, model.companies)}</td><td class="num neg">{num(late)}</td><td class="num">{avgLag?.toFixed(0) ?? "—"}</td></tr>
+        <div class="tablewrap"><table class="data"><thead><tr><th>Member</th><th>Seat</th><th class="num">Late trades</th><th class="num">Median days to report</th></tr></thead><tbody>
+          {lateBoard.map(({ p, late, lag }) => { const pp = personPath(p); return (
+            <tr><td class="who"><Portrait person={p} size="sm" />{pp ? <a href={pp}>{p.name}</a> : p.name}</td><td>{roleLabel(p, model.companies)}</td><td class="num neg">{num(late)}</td><td class="num">{lag?.toFixed(0) ?? "—"}</td></tr>
           ); })}
         </tbody></table></div>
       )}

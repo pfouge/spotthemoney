@@ -123,7 +123,7 @@ print(trades[["filer", "ticker", "side", "amount_low", "amount_high", "disclosed
       <li><strong>A column keeps its name and its meaning.</strong> New columns are added from time to time, and not always at the end, so read columns by name, never by position.</li>
       <li><strong>Files that cover a period come and go by design.</strong> Insider transactions and lobbying filings are cut by quarter (<code>insider-trades-2026-q3.csv</code>), a new file appears each quarter, a very large quarter is cut by month, and old quarters with few rows are combined into one "before" file. Take the list from the catalogue instead of building these names yourself.</li>
       <li><strong>Row ids.</strong> <code>trade_id</code> is stable between downloads. The exception is a congressional report that is read again after a correction: its rows then get new ids. <code>filing_id</code> is the source's own id and does not change.</li>
-      <li><strong>If something here has to break,</strong> the catalogue's <code>version</code> goes up and this page says what changed.</li>
+      <li><strong>If something here has to break,</strong> the catalogue's <code>version</code> goes up and this page says what changed. Version 2 (December 27, 2026): in the trade files, <code>side</code> is <code>other</code>, no longer <code>sell</code>, for Form 4 shares withheld for tax (code F) and returned to the company (code D).</li>
     </ul>
     <p>The rows themselves do change. Filings are amended, late reports arrive, and this site corrects its own mistakes (see <a href="/corrections/">corrections</a>). Treat each download as the record on the day you fetched it, and check a row against its <code>filing_url</code> before relying on it.</p>
   </section>

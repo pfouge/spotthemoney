@@ -3,7 +3,7 @@
 // All, newest filed) is written into the HTML here, so the page works without JavaScript and
 // search engines see it; scripts/notable.ts takes over from /data/notable.json for everything else.
 // The markup of one item must match what the script builds (same classes, same order).
-import { actLabel, tradedLabel, resolveView, DEFAULT_STATE, PRESETS, SORTS, WINDOWS, WIN_LABEL, FEED_PAGE, PREVIEW_ROWS_PHONE, REASON_LABEL, CLUSTER_SELL_MIN_INSIDERS, CLUSTER_SELL_MIN_PCT, CLUSTER_SELL_MIN_VALUE, countLine, capLine, emptyLine, shortDate, longDate, type NotableData, type Entry } from "../lib/notable";
+import { sentence, alsoTraded, resolveView, DEFAULT_STATE, PRESETS, SORTS, WINDOWS, WIN_LABEL, FEED_PAGE, PREVIEW_ROWS_PHONE, REASON_LABEL, CLUSTER_SELL_MIN_INSIDERS, CLUSTER_SELL_MIN_PCT, CLUSTER_SELL_MIN_VALUE, countLine, capLine, emptyLine, longDate, type NotableData, type Entry } from "../lib/notable";
 import { money } from "../lib/flagship";
 interface Props { data: NotableData }
 const { data } = Astro.props;
@@ -38,32 +38,26 @@ const empty = data.items.length === 0 && data.clusters.length === 0;
     <ul class="nf-list" data-nf-list data-preview>
       {shown.map((e: Entry) => e.k === "c" ? (
         <li class="nf-item nf-cluster">
-          <div class="nf-c nf-date"><time datetime={e.d}>{shortDate(e.d)}</time></div>
-          <div class="nf-c nf-stock">{e.tp ? <a class="nf-tk" href={e.tp}>{e.tk}</a> : <span class="nf-tk">{e.tk}</span>}<span class="nf-sub">{e.co}</span></div>
-          <div class={`nf-c nf-act ${e.b ? "buy" : "sell"}`}><b>{actLabel(e.b, e.n)}</b></div>
-          <div class="nf-c nf-val"><b>{e.vl}</b></div>
-          <div class="nf-c nf-who"><b>{tradedLabel(e)}</b></div>
+          <div class="nf-c nf-date"><time datetime={e.d}>{longDate(e.d)}</time></div>
+          <p class="nf-c nf-say">{sentence(e).map((p) => p.href ? <a href={p.href} class={p.cls}>{p.t}</a> : p.cls ? <span class={p.cls}>{p.t}</span> : p.t)}</p>
           <div class="nf-c nf-tags"><span class="nf-tag">{e.b ? REASON_LABEL.cluster : REASON_LABEL["cluster-sell"]}</span></div>
           <button type="button" class="nf-exp" aria-expanded="false" aria-label={`Details: ${e.tk}, ${e.n} insiders`}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
           <div class="nf-detail" hidden>
-            <span class="nf-sub">Traded {shortDate(e.f)}{e.f !== e.l ? ` to ${shortDate(e.l)}` : ""}</span>
+            <span class="nf-sub">Traded {longDate(e.f)}{e.f !== e.l ? ` to ${longDate(e.l)}` : ""}</span>
             <span class="nf-sub nf-names">{e.who.map((w, i) => <Fragment>{i > 0 ? ", " : ""}{w.p ? <a href={w.p}>{w.n}</a> : w.n}</Fragment>)}</span>
             <span class="nf-sub">{e.ids.length} {e.b ? "purchases" : "sales"}</span>
+            {alsoTraded(e) ? <span class="nf-sub">{alsoTraded(e)}</span> : null}
           </div>
         </li>
       ) : (
         <li class="nf-item">
-          <div class="nf-c nf-date"><time datetime={e.d}>{shortDate(e.d)}</time></div>
-          <div class="nf-c nf-stock">{e.tp ? <a class="nf-tk" href={e.tp}>{e.tk}</a> : <span class="nf-tk">{e.tk}</span>}<span class="nf-sub">{e.co}</span></div>
-          <div class={`nf-c nf-act ${e.b ? "buy" : "sell"}`}><b>{actLabel(e.b)}</b></div>
-          <div class="nf-c nf-val"><b>{e.vl}</b></div>
-          <div class="nf-c nf-who">{e.np ? <a href={e.np}>{e.n}</a> : <b>{e.n}</b>}</div>
+          <div class="nf-c nf-date"><time datetime={e.d}>{longDate(e.d)}</time></div>
+          <p class="nf-c nf-say">{sentence(e).map((p) => p.href ? <a href={p.href} class={p.cls}>{p.t}</a> : p.cls ? <span class={p.cls}>{p.t}</span> : p.t)}</p>
           <div class="nf-c nf-tags">{e.tg.map((t) => <span class="nf-tag">{REASON_LABEL[t]}</span>)}</div>
           <button type="button" class="nf-exp" aria-expanded="false" aria-label={`Details: ${e.tk}, ${e.n}`}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
           <div class="nf-detail" hidden>
-            <span class="nf-sub">Traded {shortDate(e.t)}</span>
-            <span class="nf-sub">{e.r}</span>
-            <span class="nf-sub">{e.vs}</span>
+            <span class="nf-sub">Traded {longDate(e.t)}</span>
+            {e.vs ? <span class="nf-sub">{e.vs}</span> : null}
             {e.ch && e.ch !== "—" ? <span class="nf-sub">{e.ch} of holding</span> : null}
             {e.u ? <a class="nf-src" href={e.u} rel="noopener nofollow" target="_blank">{e.ul} ↗</a> : null}
           </div>

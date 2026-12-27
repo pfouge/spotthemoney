@@ -32,11 +32,18 @@ const DAY = 86_400_000;
 const DATE = /^\d{4}-\d{2}-\d{2}/;
 const day = (s: string | null | undefined): string | null => (s && DATE.test(s) && !Number.isNaN(Date.parse(s.slice(0, 10) + "T00:00:00Z")) ? s.slice(0, 10) : null);
 
+type FilingLike = { source: string; filedAt: string | null; isPublished: boolean };
 /** The filing date (YYYY-MM-DD) of the newest published Senate report, or null. */
-export function newestSenateDisclosure(filings: Iterable<{ source: string; filedAt: string | null; isPublished: boolean }>): string | null {
+export const newestSenateDisclosure = (filings: Iterable<FilingLike>): string | null => newestDisclosureOf(filings, "senate_ptr");
+/** House and Senate dates for the answer block: the two sources are not equally current. */
+export function chamberDates(filings: Iterable<FilingLike>): { label: string; date: string | null }[] {
+  const all = [...filings];
+  return [{ label: "House", date: newestDisclosureOf(all, "house_ptr") }, { label: "Senate", date: newestDisclosureOf(all, "senate_ptr") }];
+}
+function newestDisclosureOf(filings: Iterable<FilingLike>, source: string): string | null {
   let newest: string | null = null;
   for (const f of filings) {
-    if (f.source !== "senate_ptr" || !f.isPublished) continue;
+    if (f.source !== source || !f.isPublished) continue;
     const d = day(f.filedAt);
     if (d && (!newest || d > newest)) newest = d;
   }

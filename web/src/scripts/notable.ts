@@ -2,13 +2,10 @@
 // selection live in lib/notable.ts (shared with the build, which writes the default view into the
 // HTML). All text goes in as text nodes (scripts/dom.ts): names and labels come from filings.
 import { h, type Kids } from "./dom";
-import { actLabel, tradedLabel, DEFAULT_STATE, FEED_PAGE, PREVIEW_ROWS, PREVIEW_ROWS_PHONE, PRESETS, PRESET_HASH, REASON_LABEL, SORTS, WINDOWS, countLine, capLine, emptyLine, presetFromHash, resolveView, shortDate, type Entry, type FeedItem, type FeedCluster, type FeedState, type NotableData, type Preset, type SortKey, type Win } from "../lib/notable";
+import { sentence, alsoTraded, longDate, DEFAULT_STATE, FEED_PAGE, PREVIEW_ROWS, PREVIEW_ROWS_PHONE, PRESETS, PRESET_HASH, REASON_LABEL, SORTS, WINDOWS, countLine, capLine, emptyLine, presetFromHash, resolveView, type Entry, type FeedItem, type FeedCluster, type FeedState, type NotableData, type Preset, type SortKey, type Win } from "../lib/notable";
 
 const KEYS = ["nw", "np", "nq", "ns"] as const;
 
-function link(href: string | null, cls: string | undefined, ...kids: Kids): HTMLElement {
-  return href ? h("a", { href, class: cls }, ...kids) : h("span", { class: cls }, ...kids);
-}
 const cell = (cls: string, ...kids: Kids) => h("div", { class: `nf-c ${cls}` }, ...kids);
 const sub = (t: string) => h("span", { class: "nf-sub" }, t);
 const CHEVRON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
@@ -18,17 +15,16 @@ function expander(label: string): HTMLElement {
   return b;
 }
 
+const day = (e: Entry) => cell("nf-date", h("time", { datetime: e.d }, longDate(e.d)));
+/** "4 insiders bought $10.5M of JUSH": the words come from lib/notable.ts, as in the built page. */
+const say = (e: Entry) => h("p", { class: "nf-c nf-say" }, ...sentence(e).map((p) => (p.href ? h("a", { href: p.href, class: p.cls }, p.t) : p.cls ? h("span", { class: p.cls }, p.t) : p.t)));
+
 function itemEl(e: FeedItem): HTMLElement {
-  return h("li", { class: "nf-item" },
-    cell("nf-date", h("time", { datetime: e.d }, shortDate(e.d))),
-    cell("nf-stock", link(e.tp, "nf-tk", e.tk), sub(e.co)),
-    cell(`nf-act ${e.b ? "buy" : "sell"}`, h("b", {}, actLabel(e.b))),
-    cell("nf-val", h("b", {}, e.vl)),
-    cell("nf-who", e.np ? h("a", { href: e.np }, e.n) : h("b", {}, e.n)),
+  return h("li", { class: "nf-item" }, day(e), say(e),
     cell("nf-tags", ...e.tg.map((t) => h("span", { class: "nf-tag" }, REASON_LABEL[t]))),
     expander(`Details: ${e.tk}, ${e.n}`),
     h("div", { class: "nf-detail", hidden: true },
-      sub(`Traded ${shortDate(e.t)}`), sub(e.r), sub(e.vs),
+      sub(`Traded ${longDate(e.t)}`), ...(e.vs ? [sub(e.vs)] : []),
       ...(e.ch && e.ch !== "—" ? [sub(`${e.ch} of holding`)] : []),
       ...(e.u ? [h("a", { class: "nf-src", href: e.u, rel: "noopener nofollow", target: "_blank" }, `${e.ul} ↗`)] : [])),
   );
@@ -37,18 +33,14 @@ function itemEl(e: FeedItem): HTMLElement {
 function clusterEl(e: FeedCluster): HTMLElement {
   const names: Kids = [];
   e.who.forEach((w, i) => { if (i) names.push(", "); names.push(w.p ? h("a", { href: w.p }, w.n) : w.n); });
-  return h("li", { class: "nf-item nf-cluster" },
-    cell("nf-date", h("time", { datetime: e.d }, shortDate(e.d))),
-    cell("nf-stock", link(e.tp, "nf-tk", e.tk), sub(e.co)),
-    cell(`nf-act ${e.b ? "buy" : "sell"}`, h("b", {}, actLabel(e.b, e.n))),
-    cell("nf-val", h("b", {}, e.vl)),
-    cell("nf-who", h("b", {}, tradedLabel(e))),
+  const also = alsoTraded(e);
+  return h("li", { class: "nf-item nf-cluster" }, day(e), say(e),
     cell("nf-tags", h("span", { class: "nf-tag" }, e.b ? REASON_LABEL.cluster : REASON_LABEL["cluster-sell"])),
     expander(`Details: ${e.tk}, ${e.n} insiders`),
     h("div", { class: "nf-detail", hidden: true },
-      sub(`Traded ${shortDate(e.f)}${e.f !== e.l ? ` to ${shortDate(e.l)}` : ""}`),
+      sub(`Traded ${longDate(e.f)}${e.f !== e.l ? ` to ${longDate(e.l)}` : ""}`),
       h("span", { class: "nf-sub nf-names" }, ...names),
-      sub(`${e.ids.length} ${e.b ? "purchases" : "sales"}`)),
+      sub(`${e.ids.length} ${e.b ? "purchases" : "sales"}`), ...(also ? [sub(also)] : [])),
   );
 }
 

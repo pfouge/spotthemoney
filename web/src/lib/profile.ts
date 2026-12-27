@@ -3,16 +3,25 @@
 // (scripts/profile.test.ts). Nothing here reads a price or infers a motive: every figure is a
 // count, a date or a sum of the dollar ranges as filed.
 import type { Flagship, Person, Txn, Security, Company, Seat } from "./flagship";
+import { medianOf } from "./flagship-core";
 import { isLate, personPath, CONGRESS_DEADLINE_DAYS } from "./flagship";
 
 export const isBuy = (t: Txn) => t.side === "buy";
 export const isSell = (t: Txn) => t.side === "sell";
 
-export function medianOf(xs: (number | null | undefined)[]): number | null {
-  const v = xs.filter((x): x is number => x != null && Number.isFinite(x)).sort((a, b) => a - b);
-  if (!v.length) return null;
-  const mid = v.length >> 1;
-  return v.length % 2 ? v[mid]! : (v[mid - 1]! + v[mid]!) / 2;
+export { medianOf } from "./flagship-core";
+
+/**
+ * The one member behind more than half of a set of trades (at least 20 of them), or null. One
+ * report can carry thousands of rows (Lucy McBath's of December 22, 2026 has 3,013), and a
+ * month's count then says more about that report than about Congress.
+ */
+export function dominantMember(txns: readonly { personId: number | null }[]): { personId: number; trades: number; share: number } | null {
+  const by = new Map<number, number>();
+  for (const t of txns) if (t.personId != null) by.set(t.personId, (by.get(t.personId) ?? 0) + 1);
+  const top = [...by.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  if (!top || top[1] < 20 || top[1] * 2 <= txns.length) return null;
+  return { personId: top[0], trades: top[1], share: Math.round((top[1] / txns.length) * 100) };
 }
 const lowOf = (ts: Txn[]) => ts.reduce((a, t) => a + (t.amountLow ?? 0), 0);
 const highOf = (ts: Txn[]) => ts.reduce((a, t) => a + (t.amountHigh ?? t.amountLow ?? 0), 0);

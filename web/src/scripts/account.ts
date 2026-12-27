@@ -5,6 +5,7 @@
 // Signed out + Follow: the intent is kept in sessionStorage (this tab only), the visitor signs in
 // on WorkOS's page, comes back to the same page, and the follow happens then.
 
+import { h } from "./dom";
 import { ACCOUNTS_ENABLED, SIGNED_IN, type Kind } from "../lib/account";
 
 export interface Me {
@@ -69,6 +70,7 @@ function followed(me: Me, kind: string, key: string): boolean {
 function paintHeader(me: Me): void {
   const btn = document.getElementById("acctBtn");
   if (!btn) return;
+  document.documentElement.classList.toggle("signed-in", me.signedIn);
   btn.hidden = !me.available;   // shown only once accounts are switched on
   const badge = btn.querySelector<HTMLElement>(".acct-badge");
   const n = me.signedIn ? me.new_count ?? 0 : 0;
@@ -102,7 +104,29 @@ async function setFollow(b: HTMLButtonElement, on: boolean): Promise<void> {
   } finally { b.disabled = false; }
 }
 
+/** Signed out + Follow: say what the account is for before leaving for the sign-in page. */
+function explainFollow(b: HTMLButtonElement): void {
+  const go = (signup: boolean) => `${signInUrl()}${signup ? "&signup=1" : ""}`;
+  const keep = () => { try { sessionStorage.setItem(INTENT, JSON.stringify({ kind: b.dataset.kind, key: b.dataset.key, path: location.pathname })); } catch { /* still signs in */ } };
+  const d = document.createElement("dialog");
+  if (typeof d.showModal !== "function") { keep(); location.href = signInUrl(); return; }
+  d.className = "follow-dlg"; d.setAttribute("aria-labelledby", "followDlgH");
+  const link = (href: string, text: string, cls = "") => { const a = h("a", { href, class: cls || undefined }, text); a.addEventListener("click", keep); return a; };
+  const no = h("button", { type: "button" }, "Not now"); no.addEventListener("click", () => d.close());
+  d.append(
+    h("h2", { id: "followDlgH" }, `Follow ${b.dataset.label ?? "this page"}`),
+    h("p", {}, "Following saves this page to your watchlist and marks new trades there when they are filed. It needs a free account, so the list is there the next time you visit: enter your email and the code we send you. No password and no card."),
+    h("div", { class: "fd-act" }, link(go(true), "Create a free account", "fd-main"), link(go(false), "Sign in"), no),
+  );
+  d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+  d.addEventListener("close", () => { d.remove(); b.focus(); });
+  document.body.appendChild(d);
+  d.showModal();
+}
+
 async function init(): Promise<void> {
+  // Header links come back to the page they were clicked on.
+  for (const el of document.querySelectorAll<HTMLAnchorElement>("a[data-signin]")) el.addEventListener("click", () => { el.href = `${signInUrl()}${el.classList.contains("hdr-up") ? "&signup=1" : ""}`; });
   const me = await loadMe();
   paintHeader(me);
   paintFollow(me);
@@ -111,8 +135,7 @@ async function init(): Promise<void> {
     if (!b) return;
     const now = await loadMe();
     if (!now.signedIn) {
-      try { sessionStorage.setItem(INTENT, JSON.stringify({ kind: b.dataset.kind, key: b.dataset.key, path: location.pathname })); } catch { /* still signs in */ }
-      location.href = signInUrl();
+      explainFollow(b);
       return;
     }
     await setFollow(b, b.getAttribute("aria-pressed") !== "true");

@@ -27,6 +27,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isPlanPurchase } from "@stm/shared";
 import { getDb } from "../lib/db.js";
 import { createRunContext } from "../lib/run.js";
 import { oauth1AuthorizationHeader } from "../lib/oauth1.js";
@@ -127,7 +128,9 @@ export async function selectNotables(sql: ReturnType<typeof getDb>, sinceIso: st
       select t.id, t.filing_id, f.source::text as filing_source, t.person_id, p.full_name as person_name,
              p.slug::text as person_slug,
              (select r.role_kind from person_roles r where r.person_id = p.id order by r.role_kind = 'congress' desc limit 1) as role_kind,
-             s.ticker::text as ticker, c.name as company_name, t.side::text as side, t.txn_code,
+             s.ticker::text as ticker, c.name as company_name, t.txn_code,
+             -- Shares withheld for tax (F) or returned to the company (D) were not sold on the market.
+             case when f.source = 'sec_form4' and t.txn_code in ('F','D') then 'other' else t.side::text end as side,
              t.txn_date::text as txn_date, t.disclosed_at::text as disclosed_at, f.filed_at::text as filed_at,
              t.disclosure_lag_days as lag_days,
              -- Derivative rows carry no dollar figure here: some filers put the row total in the
@@ -164,7 +167,7 @@ export async function selectNotables(sql: ReturnType<typeof getDb>, sinceIso: st
   // largest (top 3)
   // Joint filers each report the same trade; post it once (same ticker, date and value).
   const seenTrade = new Set<string>();
-  const distinctTrades = rows.filter((x) => { if (x.value == null) return false; const k = `${x.ticker}|${x.txn_date}|${x.value}`; if (seenTrade.has(k)) return false; seenTrade.add(k); return true; });
+  const distinctTrades = rows.filter((x) => { if (x.value == null || x.side === "other") return false; const k = `${x.ticker}|${x.txn_date}|${x.value}`; if (seenTrade.has(k)) return false; seenTrade.add(k); return true; });
   for (const r of distinctTrades.slice(0, 3)) {
     const t = r.ticker ? ` $${r.ticker}` : "";
     take(r, "largest", `${who(r)} ${verb(r)} ${money(r.value)} of${t} on ${fmtDate(r.txn_date)}, disclosed ${fmtDate(r.disclosed_at ?? r.filed_at)}.`, r.ticker ? tickerUrl(r.ticker) : personUrl(r));
@@ -177,24 +180,28 @@ export async function selectNotables(sql: ReturnType<typeof getDb>, sinceIso: st
     take(r, "late_filer", `${who(r)} disclosed a ${fmtDate(r.txn_date)} ${r.side === "buy" ? "purchase" : r.side === "sell" ? "sale" : "transaction"}${r.ticker ? ` in $${r.ticker}` : ""} ${r.lag_days} days after the trade (${deadline}).`, personUrl(r));
   }
   // first-time filers (top 2 by value)
-  const firsts = rows.filter((r) => r.first_filing_at && r.first_filing_at >= sinceIso.slice(0, 10) && r.person_slug);
+  const firsts = rows.filter((r) => r.side !== "other" && r.first_filing_at && r.first_filing_at >= sinceIso.slice(0, 10) && r.person_slug);
   for (const r of firsts.slice(0, 2)) {
     take(r, "first_time", `${who(r)} — first appearance in our records: ${verb(r)} ${money(r.value)}${r.ticker ? ` of $${r.ticker}` : ""} on ${fmtDate(r.txn_date)}.`, personUrl(r));
   }
   // cluster buys (≥3 distinct insiders, same ticker, 30 days, one in window)
-  const clusters = await sql<{ ticker: string; buyers: number; total: number; latest_filing_id: number }[]>`
-    with buys as (
-      select s.ticker::text as ticker, t.person_id, t.filing_id, f.filed_at, (t.shares * t.price)::float8 as value
-        from transactions t join site_filings f on f.id = t.filing_id join securities s on s.id = t.security_id
-       where f.is_published and f.source = 'sec_form4' and t.txn_code = 'P' and not coalesce(t.is_derivative, false) and t.review in ('auto_approved','approved')
-         and f.filed_at >= now() - interval '30 days'
-    )
-    select ticker, count(distinct person_id)::int as buyers, coalesce(sum(value),0)::float8 as total,
-           (select filing_id from buys b2 where b2.ticker = b.ticker order by filed_at desc limit 1) as latest_filing_id
-      from buys b group by ticker
-    having count(distinct person_id) >= 3 and max(filed_at) >= ${sinceIso}::timestamptz
-     order by buyers desc, total desc limit 2
+  // Not buyers: 10b5-1 plan purchases, and purchases a company plan made (shared/planpurchase.ts),
+  // the rule the site's own cluster lists use (web/src/lib/notable.ts).
+  const buys = await sql<{ ticker: string; person_id: number | null; filing_id: number; filed_at: string; value: number | null; notes: unknown }[]>`
+    select s.ticker::text as ticker, t.person_id, t.filing_id, f.filed_at::text as filed_at, (t.shares * t.price)::float8 as value, f.payload->'footnotes' as notes
+      from transactions t join site_filings f on f.id = t.filing_id join securities s on s.id = t.security_id
+     where f.is_published and f.source = 'sec_form4' and t.txn_code = 'P' and not coalesce(t.is_derivative, false) and not coalesce(t.is_10b5_1, false)
+       and t.review in ('auto_approved','approved') and f.filed_at >= now() - interval '30 days'
+     order by f.filed_at desc, t.id desc
   `;
+  const byTicker = new Map<string, { people: Set<number | null>; total: number; latest: string; filing: number }>();
+  for (const b of buys) {
+    if (isPlanPurchase(Array.isArray(b.notes) ? b.notes.filter((n): n is string => typeof n === "string") : [])) continue;
+    const e = byTicker.get(b.ticker) ?? { people: new Set(), total: 0, latest: b.filed_at, filing: b.filing_id };
+    e.people.add(b.person_id); e.total += b.value ?? 0; byTicker.set(b.ticker, e);
+  }
+  const clusters = [...byTicker.entries()].map(([ticker, e]) => ({ ticker, buyers: e.people.size, total: e.total, latest: e.latest, latest_filing_id: e.filing }))
+    .filter((c) => c.buyers >= 3 && Date.parse(c.latest) >= Date.parse(sinceIso)).sort((x, y) => y.buyers - x.buyers || y.total - x.total).slice(0, 2);
   for (const c of clusters) {
     // A cluster is a ticker-level fact; it may overlap a filing already featured above.
     items.push({ kind: "cluster_buy", filingId: c.latest_filing_id, text: `${c.buyers} insiders at $${c.ticker} bought ${money(c.total)} of stock on the open market in the last 30 days.`, url: tickerUrl(c.ticker) });

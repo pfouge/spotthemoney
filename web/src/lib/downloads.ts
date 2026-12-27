@@ -82,7 +82,7 @@ export function tradeColumns(m: Flagship): Column<Txn>[] {
     { key: "ticker", about: "Ticker symbol. Empty when the asset has none (bonds, private funds).", get: (t) => sec(t)?.ticker },
     { key: "security", about: "Name of the security, when known.", get: (t) => { const s = sec(t); return s ? s.name ?? (s.companyId != null ? m.companies.get(s.companyId)?.name : null) : null; } },
     { key: "asset_type", about: "Asset class as recorded (stock, bond, fund, option …).", get: (t) => t.assetType },
-    { key: "side", about: "buy, sell, exchange, option (a derivative row on Form 4) or other.", get: (t) => t.side },
+    { key: "side", about: "buy, sell, exchange, option (a derivative row on Form 4) or other. Form 4 shares withheld for tax (code F) and returned to the company (code D) are other since December 27, 2026; they were sell before.", get: (t) => t.side },
     { key: "transaction_code", about: "Form 4 transaction code (P, S, A, M, F …). For a congressional report, the type code as filed, where the report gives one.", get: (t) => t.code },
     { key: "derivative", about: "true for a Form 4 row about options or other derivatives.", get: (t) => (t.source === "sec_form4" ? !!t.isDerivative : null) },
     { key: "owner", about: "Whose asset it was on a congressional report: self, spouse, joint or child.", get: (t) => (isPtr(t) ? t.ownerType : null) },

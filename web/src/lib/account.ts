@@ -232,6 +232,8 @@ export function feedAmount(r: Pick<FeedRow, "amount_low" | "amount_high" | "shar
 /** "bought" / "sold" only for plain purchases and sales; anything else says what it is. */
 export function feedVerb(r: Pick<FeedRow, "side" | "is_derivative" | "txn_code">): string {
   if (r.is_derivative) return "option or conversion";
+  if (r.txn_code === "F") return "shares withheld for tax";
+  if (r.txn_code === "D") return "returned to the company";
   if (r.side === "buy") return "bought";
   if (r.side === "sell") return "sold";
   if (r.side === "exchange") return "exchanged";

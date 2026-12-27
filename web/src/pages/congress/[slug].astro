@@ -27,7 +27,7 @@ import TxnTable from "../../components/TxnTable.astro";
 import ScreenerLink from "../../components/ScreenerLink.astro";
 import { screenerCountsFor } from "../../lib/screener";
 import JsonLd from "../../components/JsonLd.astro";
-import { getFlagship, personPath, roleLabel, avg, num, plural, isLate, withinDays, CONGRESS_DEADLINE_DAYS, money, sum, securityPath, companyPath } from "../../lib/flagship";
+import { getFlagship, personPath, roleLabel, num, plural, isLate, withinDays, CONGRESS_DEADLINE_DAYS, money, sum, securityPath, companyPath } from "../../lib/flagship";
 import { personLd, fitDescription, SITE_URL } from "../../lib/seo";
 import { formatDate } from "../../lib/format";
 import { newestSenateDisclosure, senateAsOfLine } from "../../lib/senate-freshness";
@@ -41,7 +41,7 @@ import { shownFor } from "../../lib/campaign";
 import { windowTotal } from "../../lib/votes";
 import VizPerson from "../../components/VizPerson.astro";
 import LobbyContrib from "../../components/LobbyContrib.astro";
-import { ordinal, memberProfile, peerStats, sameState, sameStocks, seatGroups, seatTitle, memberQa, stateName, seatName, partyName } from "../../lib/profile";
+import { medianOf, ordinal, memberProfile, peerStats, sameState, sameStocks, seatGroups, seatTitle, memberQa, stateName, seatName, partyName } from "../../lib/profile";
 
 export async function getStaticPaths() {
   const model = await getFlagship();
@@ -60,7 +60,7 @@ const year = new Date().getUTCFullYear();
 const today = new Date().toISOString().slice(0, 10);
 const thisYear = txns.filter((t) => (t.txnDate ?? "").startsWith(String(year)));
 const late = txns.filter(isLate);
-const avgLag = avg(txns.map((t) => t.lagDays));
+const medLag = medianOf(txns.map((t) => t.lagDays));
 const tickers = [...new Set(txns.map((t) => t.securityId).filter((x): x is number => x != null))].map((sid) => model.securities.get(sid)!).filter(Boolean);
 const title = roleLabel(p, model.companies);
 const pendingOcr = p.filings.filter((f) => f.txnCount === 0).length;
@@ -106,7 +106,7 @@ const answer = txns.length === 0
   ? (p.filings.length > 0
       ? `${p.name} (${title}) has ${plural(p.filings.length, "periodic transaction report")} on record; ${pendingOcr ? `${num(pendingOcr)} could not be read automatically and are awaiting review` : "no transactions met the publishing bar yet"}. Source links are below.`
       : `No stock trade disclosures by ${p.name} (${title}) are on record here yet. ${role.chamber === "senate" ? "Senate periodic transaction reports are added in batches from the Senate's own disclosure site." : "House periodic transaction reports are checked daily and appear here the day after they are filed."}`)
-  : `${p.name} (${title}) disclosed ${plural(thisYear.length, "trade")} in ${year} and ${plural(txns.length, "trade")} in total on record, filed on average ${avgLag == null ? "—" : Math.round(avgLag)} days after the trade; ${plural(late.length, "was late", "were late")} against the ${CONGRESS_DEADLINE_DAYS}-day STOCK Act deadline. Disclosed ranges add up to between ${money(sum(txns.map((t) => t.amountLow)))} and ${money(sum(txns.map((t) => t.amountHigh)))}, most often in ${tickers.slice(0, 3).map((s) => s.ticker).join(", ") || "assets without a ticker"}.`;
+  : `${p.name} (${title}) disclosed ${plural(thisYear.length, "trade")} in ${year} and ${plural(txns.length, "trade")} in total on record, reported a median of ${medLag == null ? "—" : Math.round(medLag)} days after the trade; ${plural(late.length, "was late", "were late")} against the ${CONGRESS_DEADLINE_DAYS}-day STOCK Act deadline. Disclosed ranges add up to between ${money(sum(txns.map((t) => t.amountLow)))} and ${money(sum(txns.map((t) => t.amountHigh)))}, most often in ${tickers.slice(0, 3).map((s) => s.ticker).join(", ") || "assets without a ticker"}.`;
 
 const description = fitDescription([
   `${p.name} (${title}): STOCK Act stock trade disclosures on record, with trade and filing dates, amount ranges and a link to each filing.`,
@@ -189,7 +189,7 @@ const groupList = [
     {txns.length > 0 && <div class="cell"><div class="k">Purchases</div><div class="v">{num(prof.buys)}</div></div>}
     {txns.length > 0 && <div class="cell"><div class="k">Sales</div><div class="v">{num(prof.sells)}</div></div>}
     {txns.length > 0 && <div class="cell"><div class="k">Stocks traded</div><div class="v">{num(prof.stocks.length)}</div></div>}
-    <div class="cell"><div class="k">Avg. days to report</div><div class="v">{avgLag == null ? "—" : Math.round(avgLag)}</div></div>
+    <div class="cell"><div class="k">Median days to report</div><div class="v">{medLag == null ? "—" : Math.round(medLag)}</div></div>
     <div class="cell"><div class="k">Late filings</div><div class={`v ${late.length ? "neg" : ""}`}>{num(late.length)}</div></div>
   </section>
   </details>

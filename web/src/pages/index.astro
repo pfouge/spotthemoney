@@ -2,6 +2,7 @@
 // Home = the heatmap (decided 2026-09-28): the two flagship features — congressional trades and
 // corporate insider trades — open the site on a live, fully filterable treemap. Rates and the
 // rest of the catalog sit in a compact strip below and in the nav.
+import { chamberDates } from "../lib/senate-freshness";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Heatmap from "../components/Heatmap.astro";
 import AdSlot from "../components/AdSlot.astro";
@@ -38,7 +39,8 @@ const clusterWords = `${plural(nCbuy, "cluster buy")} and ${plural(nCsell, "clus
 const answer = nNotable > 0
   ? `In the 7 days to ${longDate(feed.newest)}, ${clusterWords} ${nCbuy + nCsell === 1 ? "was" : "were"} filed: ${CLUSTER_MIN_INSIDERS} or more insiders of one company trading the same way within ${CLUSTER_DAYS} days. The feed also lists ${plural(nNotable - nCbuy - nCsell, "other notable trade")} (insider buys, stake changes, large sales and congressional trades), each linked to its filing.`
   : "No trades matching the notable rules were filed in the latest 7 days of data, or the filings are still being read.";
-const coverage = `Insider filings cover every company whose insiders have filed Form 4 with the SEC since October 2025 (about ${num(feed.companies)} companies), loaded daily. Congress: House reports daily, ${feed.senateThrough ? `Senate reports through ${longDate(feed.senateThrough)}` : "Senate reports are not included yet"}.`;
+const houseThrough = chamberDates(model.filings.values())[0]?.date ?? null;
+const coverage = `Insider filings cover every company whose insiders have filed Form 4 with the SEC since October 2025 (about ${num(feed.companies)} companies), loaded daily. Congress: House reports loaded daily${houseThrough ? `, newest ${longDate(houseThrough)}` : ""}; ${feed.senateThrough ? `Senate reports through ${longDate(feed.senateThrough)}` : "Senate reports are not included yet"}.`;
 // The trade map still runs on the tracked set (large companies and every stock a member of Congress has traded).
 const mapCompanies = new Set(model.txns.filter((t) => t.isPublished && t.source === "sec_form4" && t.securityId != null).map((t) => model.securities.get(t.securityId!)?.companyId ?? `t${t.securityId}`)).size;
 

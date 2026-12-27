@@ -14,7 +14,8 @@
 
 export const DEVELOPERS_PATH = "/developers/";
 export const CATALOG_PATH = "/data/catalog.json";
-export const CATALOG_VERSION = 1;
+/** 2 (2026-12-27): `side` is "other", no longer "sell", on Form 4 rows with code F or D. */
+export const CATALOG_VERSION = 2;
 
 export interface WorkingFile {
   path: string;

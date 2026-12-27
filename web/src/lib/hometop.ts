@@ -72,7 +72,7 @@ export function buildRoutes(x: HomeInputs): RouteTile[] {
     out.push({ key, label, shortLabel: `${label}, ${win}`, href, figure: fmtN(countIn(d.dates, x.built)), unit, caption, spark: weeklyCounts(d.dates, x.built) });
   };
   if (x.congress) dated("congress", "Congress trades", "/congress/", x.congress, "disclosed, last 30 days", `${plain(x.congress.members, "member")} on record`);
-  if (x.insiders) dated("insiders", "Insider trades", "/insiders/", x.insiders, "open-market, filed in 30 days", plain(x.insiders.companies, "company", "companies"));
+  if (x.insiders) dated("insiders", "Insider trades", "/insiders/", x.insiders, "buys and sales, 30 days", plain(x.insiders.companies, "company", "companies"));
   if (x.stocks) out.push({ key: "stocks", label: "Stocks and companies", shortLabel: "Stocks and companies", href: "/stocks/", figure: fmtN(x.stocks.pages), unit: "tickers with a page", caption: "trades, holders, records", spark: [] });
   if (x.planned) dated("planned", "Planned sales", "/planned-sales/", x.planned, "Form 144 notices, 30 days", "intended sales");
   if (x.holders) dated("holders", "Large holders", "/large-holders/", x.holders, "13D and 13G, 30 days", "owners of over 5%");

@@ -104,7 +104,7 @@ export const insiderGuides: ((c: GuideCtx) => Guide)[] = [
 
   // ───────────────────────────────────────────────────────────────────────────────────────
   () => ({
-    slug: "form-4-transaction-codes", group: "insiders", updated: "2026-11-16",
+    slug: "form-4-transaction-codes", group: "insiders", updated: "2026-12-27",
     title: "Form 4 transaction codes",
     seoTitle: ["Form 4 Transaction Codes: P, S, A, M, F, G and the Rest", "Form 4 Transaction Codes Explained"],
     description: ["Every Form 4 transaction code in plain words: P is a purchase, S a sale, A a grant, M an option exercise, F shares withheld for tax, G a gift, and more.", "Every Form 4 transaction code in plain words, and which ones are real market trades."],
@@ -124,8 +124,8 @@ ${table(["Code", "Plain meaning", "How this site treats it"], [
   ["A", "Received a grant or award from the company (pay)", "Other"],
   ["M", "Exercised or converted an option or similar award", "Option / conversion"],
   ["X", "Exercised an option that was in or at the money", "Option / conversion"],
-  ["F", "Gave shares back to pay tax or an exercise price", "Shown as Sell with its code; left out of the map's default view"],
-  ["D", "Returned or sold shares to the company itself", "Shown as Sell with its code; left out of the map's default view"],
+  ["F", "Gave shares back to pay tax or an exercise price", "Withheld for tax; not counted as a sale"],
+  ["D", "Returned or sold shares to the company itself", "Returned to company; not counted as a sale"],
   ["C", "Converted one security into another", "Exchange"],
   ["G", "Gave shares away as a gift", "Other"],
   ["J", "Something else, explained in a footnote", "Other"],
@@ -137,8 +137,8 @@ ${table(["Code", "Plain meaning", "How this site treats it"], [
 <p>P and S. A code P purchase means the insider paid for shares, which is the event most readers are looking for. A code S sale means they sold shares for cash.</p>
 <p>Everything else is mostly the mechanics of being paid in stock. A senior executive's filings are typically a cycle: an award is granted (A), it later vests or an option is exercised (M), some shares are withheld to pay the tax bill (F), and some of the rest may be sold (S). Only the last step is a choice to sell, and often not even that if it was scheduled under a ${`<a href="/guides/rule-10b5-1-trading-plans/">10b5-1 plan</a>`}.</p>` },
       { id: "site", h: "How do the codes shape what I see here?", html: `
-<p>The trade map opens on "Open-market", which shows only P and S rows. Switching to "All codes" brings in the rest. The site-wide charts (buy / sell pressure, weekly flow, the activity calendar) count only P and S rows that were not made under a pre-arranged plan, and leave out a code S sale when the same filing reports an option exercise (M or X) on the same day; the map does the same until you choose "With exercise sales". Charts on a single insider's or stock's page count every row marked Buy or Sell, including codes F and D.</p>
-<p>In tables, each Form 4 row shows its side with the code beside it, for example "Sell F", so you can tell a market sale from a tax withholding at a glance. Rows from Table II (options and other derivatives) are labelled "Option / conversion" and are kept out of buy and sell totals; see ${`<a href="/guides/insider-options-and-derivatives/">options and derivatives</a>`}.</p>` },
+<p>The trade map opens on "Open-market", which shows only P and S rows. Switching to "All codes" brings in the rest. The site-wide charts (buy / sell pressure, weekly flow, the activity calendar) count only P and S rows that were not made under a pre-arranged plan, and leave out a code S sale when the same filing reports an option exercise (M or X) on the same day; the map does the same until you choose "With exercise sales". Charts on a single insider's or stock's page count every row marked Buy or Sell; shares withheld for tax (F) and returned to the company (D) are neither.</p>
+<p>In tables, each Form 4 row shows its side with the code beside it, for example "Sell S" for a sale on the market and "Withheld for tax F" for shares kept back to pay a tax bill. Rows from Table II (options and other derivatives) are labelled "Option / conversion" and are kept out of buy and sell totals; see ${`<a href="/guides/insider-options-and-derivatives/">options and derivatives</a>`}.</p>` },
       { id: "price-zero", h: "Why do some rows have no price?", html: `
 <p>Because nothing was paid. A grant (A) or a gift (G) has no purchase price, and some filings put a weighted average or a total in a footnote instead of the price box. Those rows show a dash for price and value here. Where a filing has footnotes, each of its rows carries a link such as "2 notes" that opens the text under the table, as filed.</p>` },
     ],
@@ -245,7 +245,8 @@ ${table(["Code", "Plain meaning", "How this site treats it"], [
 <p>Because an insider has many reasons to sell and few to buy. They are already heavily exposed to the company and get more shares for free; choosing to add to that with their own cash is hard to explain except by a belief that the shares are cheap. That logic, and a good deal of published research over several decades, is why open-market purchases are generally treated as more informative than sales.</p>
 <p>"More informative on average" is a weak promise. Insiders buy too early, buy for show after bad news, and are sometimes simply wrong. This site reports the trades and draws no conclusion from them.</p>` },
       { id: "cluster", h: "What is a cluster buy?", html: `
-<p>A cluster buy is several insiders at the same company buying within a short period. One purchase can be personal; three or four at once is less likely to be coincidence, which is why the pattern gets its own name. On this site a cluster is three or more different insiders making open-market purchases of the same stock within 30 days, and the <a href="/insiders/#cluster-buys">Insiders page</a> has a feed for it.</p>
+<p>A cluster buy is several insiders at the same company buying within a short period. One purchase can be personal; three or four at once is less likely to be coincidence, which is why the pattern gets its own name. On this site a cluster is three or more different insiders making open-market purchases of the same stock within 30 days, and the home page and the <a href="/insiders/#cluster-buys">Insiders page</a> list the same clusters, across every company that files.</p>
+<p>Not every code P purchase is a decision. When an employee stock purchase plan, a dividend reinvestment plan or a 401(k) buys shares for insiders, many companies report it under code P and say so in a footnote; one payday can then look like dozens of insiders buying at once. Where the footnote says the plan made the purchase, this site lists the row and does not count the person as a buyer in a cluster. A plan purchase with no such footnote cannot be told apart.</p>
 <p>Check that the buyers are separate people. Funds that hold a stake together often each file a Form 4 for the same purchase; this site counts such a trade once (see ${`<a href="/guides/ten-percent-owners-and-joint-filings/">joint filings</a>`}).</p>` },
       { id: "reading", h: "How should I read the buy and sell numbers on this site?", html: `
 <p>With the mix in mind. The "Buy / sell pressure" chart counts only open-market trades (codes P and S) that were not made under a pre-arranged plan, and compares the last 30 days with the last twelve complete months. A low buying share is the normal state, so the useful question is whether it has moved, not whether it is below half.</p>

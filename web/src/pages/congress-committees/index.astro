@@ -3,6 +3,7 @@
 // record, and how many trades those members have disclosed. Figures come from lib/committees.ts
 // (unit-tested). Not under /congress/: every /congress/<x>/ address is a member profile.
 // A committee seat is context. Nothing here ties a trade to a committee's business.
+import { chamberDates } from "../../lib/senate-freshness";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import AdSlot from "../../components/AdSlot.astro";
 import Crumbs from "../../components/Crumbs.astro";
@@ -42,7 +43,7 @@ const heads: { label: string; type: "text" | "num"; cls?: string }[] = [
   <h1>Committees of Congress</h1>
   <p class="lede">Who sits on each committee today, and the stock trades those members have disclosed.</p>
 
-  <Answer text={answer} updated={lastUpdated} sourceNote={hasSenate ? "Sources: congress-legislators committee data; House Clerk and Senate eFD PTRs" : "Sources: congress-legislators committee data; House Clerk PTRs"} />
+  <Answer text={answer} updated={lastUpdated} dates={hasSenate ? chamberDates(model.filings.values()) : undefined} sourceNote={hasSenate ? "Sources: congress-legislators committee data; House Clerk and Senate eFD PTRs" : "Sources: congress-legislators committee data; House Clerk PTRs"} />
   <HubFigures items={[{k:"Committees",v:num(committees.length)},{k:"Members seated",v:num(seated.size)},{k:"Members with trades",v:num(trading.size)}]} />
 
   {committees.length === 0 ? <p class="empty-reason">No committee assignments on record yet.</p> : (

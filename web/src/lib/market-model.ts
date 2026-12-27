@@ -8,6 +8,8 @@ import { FORM4_FLOOR } from "@stm/shared";
 import { refStatsMap, buildTxn, jointMap, unusablePriceLog } from "./txnbuild";
 import { markExerciseSales, exerciseLog } from "./exercise";
 import type { RawTxn } from "./txnbuild";
+import { isPlanPurchase } from "@stm/shared";
+import { cleanFootnotes } from "./footnotes";
 import { decodeEntities, emptyMarket, type Flagship, type MarketSlice, type Person, type Role, type Txn } from "./flagship-core";
 
 type Sql = ReturnType<typeof postgres>;
@@ -102,6 +104,15 @@ export async function loadMarketSlice(sql: Sql, model: Pick<Flagship, "people" |
     }
     markExerciseSales(built);
     console.log(exerciseLog(built, "market"));
+    // Purchases a company plan made for the insider are not buyers in a cluster (lib/notable.ts).
+    try {
+      const buyFilings = [...new Set(built.filter((t) => t.code === "P").map((t) => t.filingId))];
+      const noteRows = buyFilings.length ? await sql<{ id: number; notes: unknown }[]>`
+        select id, payload->'footnotes' as notes from filings
+         where id = any(${sql.array(buyFilings)}::bigint[]) and jsonb_typeof(payload->'footnotes') = 'array'` : [];
+      for (const r of noteRows) if (isPlanPurchase(cleanFootnotes(r.notes))) out.planFilings.add(r.id);
+      console.log(`[web] plan purchases (market): ${out.planFilings.size} of ${buyFilings.length} filings with a code P row`);
+    } catch (err) { console.warn("[web] plan purchases (market) skipped:", (err as Error).message); }
     const joint = jointMap(built, owned);
     for (const own of built) {
       const jointOf = joint.get(own.id) ?? null;

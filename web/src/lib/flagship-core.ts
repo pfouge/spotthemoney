@@ -119,8 +119,10 @@ export interface DonationAgg { key: string; total: number; count: number }
 export interface MarketSlice {
   txns: Txn[]; people: Map<number, Person>; companies: Map<number, Company>; securities: Map<number, Security>;
   filings: Map<number, Filing>;
+  /** Filings whose footnotes say the purchase was made through a company plan (shared/planpurchase.ts). */
+  planFilings: Set<number>;
 }
-export const emptyMarket = (): MarketSlice => ({ txns: [], people: new Map(), companies: new Map(), securities: new Map(), filings: new Map() });
+export const emptyMarket = (): MarketSlice => ({ txns: [], people: new Map(), companies: new Map(), securities: new Map(), filings: new Map(), planFilings: new Set() });
 
 export interface Flagship {
   /** Market-scope Form 4 rows and the entities only they reference (empty when the load is skipped or fails). */
@@ -199,6 +201,13 @@ export function mainTicker(c: Company): string | null { return c.stockPath?.matc
 export function securityPath(s: Security): string { return s.pagePath ?? `/stocks/${s.ticker.toLowerCase()}/`; }
 
 export function sum(xs: (number | null | undefined)[]): number { return xs.reduce<number>((a, b) => a + (b ?? 0), 0); }
+/** The middle value: one report filed years late cannot move it, as it moves an average. */
+export function medianOf(xs: (number | null | undefined)[]): number | null {
+  const v = xs.filter((x): x is number => x != null && Number.isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const mid = v.length >> 1;
+  return v.length % 2 ? v[mid]! : (v[mid - 1]! + v[mid]!) / 2;
+}
 export function avg(xs: (number | null | undefined)[]): number | null {
   const v = xs.filter((x): x is number => x != null);
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
@@ -225,7 +234,10 @@ export function roleLabel(p: Person, companies: Map<number, Company>): string {
   return "Filer";
 }
 export function sideLabel(t: Txn): string {
-  switch (t.side) { case "buy": return "Buy"; case "sell": return "Sell"; case "option": return "Option / conversion"; case "exchange": return "Exchange"; default: return "Other"; }
+  switch (t.side) { case "buy": return "Buy"; case "sell": return "Sell"; case "option": return "Option / conversion"; case "exchange": return "Exchange"; }
+  if (t.source === "sec_form4" && t.code === "F") return "Withheld for tax";
+  if (t.source === "sec_form4" && t.code === "D") return "Returned to company";
+  return "Other";
 }
 /** Human label for a PTR asset class when the row has no ticker (e.g. municipal bonds, LP interests). */
 export function assetLabel(assetType: string | null | undefined): string {
@@ -247,6 +259,8 @@ export function amountLabel(t: Txn): string {
   }
   return "—";
 }
+/** " worth $1.2M" after a count, and nothing after a count of zero. */
+export const worth = (ts: readonly { value: number | null }[]): string => (ts.length ? ` worth ${money(ts.reduce((a, t) => a + (t.value ?? 0), 0))}` : "");
 export function money(n: number | null | undefined, opts: { compact?: boolean } = {}): string {
   if (n == null || !Number.isFinite(n)) return "—";
   if (opts.compact !== false) {

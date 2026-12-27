@@ -19,7 +19,7 @@ import { monthlyOpenMarket } from "../lib/entity";
 import JsonLd from "./JsonLd.astro";
 import { buildOd, figures, answerText, TABLE_ROWS, WHO_ROWS, type OdDoc } from "../lib/server/od";
 import type { GuideLink } from "../lib/server/odsource";
-import { personPath, securityPath, roleLabel, num, money, plural } from "../lib/flagship-core";
+import { medianOf, personPath, securityPath, roleLabel, num, money, plural } from "../lib/flagship-core";
 import { personLd, organizationLd, datasetLd, SOURCES, fitDescription, edgarFilingUrl } from "../lib/seo";
 import { formatDate } from "../lib/format";
 
@@ -81,7 +81,7 @@ const jump: [string, string][] = !hasRows ? [] : [
   ...(kind === "insider" && page.colleagues.length ? [["#colleagues", "Other insiders"] as [string, string]] : []),
   ["#sources", "Sources"],
 ];
-const avgLag = (() => { const v = txns.map((t) => t.lagDays).filter((x): x is number => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; })();
+const medLag = (() => { const v = txns.map((t) => t.lagDays).filter((x): x is number => x != null); return medianOf(v); })();
 const insiderWord = kind === "stock" ? sec!.ticker : name;
 // Stock pages: the charts the build pages carry, from the rows on this page (2026-11-27).
 const charts = kind === "stock" && !!sec && hasRows;
@@ -118,8 +118,8 @@ const showTv = kind === "stock" && !!sec && ["equity", "etf", "adr"].includes(se
   <section class="datastrip">
     <div class="cell"><div class="k">Transactions</div><div class="v">{num(stats.rowCount)}</div></div>
     <div class="cell"><div class="k">Open-market buys</div><div class="v pos">{num(txns.filter((t) => t.code === "P").length)}</div></div>
-    <div class="cell"><div class="k">Sales</div><div class="v neg">{num(txns.filter((t) => t.side === "sell").length)}</div></div>
-    <div class="cell"><div class="k">Avg. disclosure lag</div><div class="v">{avgLag == null ? "—" : `${avgLag.toFixed(1)}d`}</div></div>
+    <div class="cell"><div class="k">Open-market sales</div><div class="v neg">{num(txns.filter((t) => t.side === "sell").length)}</div></div>
+    <div class="cell"><div class="k">Median disclosure lag</div><div class="v">{medLag == null ? "—" : `${Math.round(medLag)}d`}</div></div>
   </section>
   </details>
   </div>

@@ -73,7 +73,12 @@ export function buildTxn(t: RawTxn, f: FilingFacts, refPrice: number | null | un
   // bought is a bet against it, and the dollars are a premium, not shares × share price. They
   // stay in the tables, marked "Option · derivative", and out of every buy/sell total
   // (all of which key on side being buy or sell).
-  const side = f.source === "sec_form4" && t.is_derivative === true && (t.side === "buy" || t.side === "sell") ? "option" : t.side;
+  // Shares kept back for tax (code F) and shares returned to the company (code D) are not sales
+  // on the market either, although the ingest stores them as disposals: they are "other" here,
+  // named by sideLabel (2026-12-27; NVDA's 12-month "sales" carried $221M of tax withholding).
+  const form4 = f.source === "sec_form4";
+  const side = form4 && t.is_derivative === true && (t.side === "buy" || t.side === "sell") ? "option"
+    : form4 && t.side === "sell" && (t.txn_code === "F" || t.txn_code === "D") ? "other" : t.side;
   // A trade cannot be dated after the report that discloses it (one House row read 2026-12-26
   // on a filing from 2026-02-09). Such a date is a typo or a misread: drop it, keep the row.
   const filedDay = f.filedAt?.slice(0, 10) ?? t.disclosed_at;
