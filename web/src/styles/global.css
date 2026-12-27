@@ -151,8 +151,8 @@ html.dark .if-light, html.light .if-dark { display: none; }
 .hdr-up:hover { color: var(--accent-on); text-decoration: underline; }
 html.signed-in .hdr-in, html.signed-in .hdr-up, html.signed-in nav.site .navm-out { display: none; }
 nav.site > a.navm-phone { display: none; }
-/* Below 1280px the links fold into a menu that drops from the header; every link stays in it. */
-@media (max-width: 1279px) {
+/* Below 1200px the links fold into a menu that drops from the header; every link stays in it. */
+@media (max-width: 1199px) {
   html.js .menu-btn { display: inline-grid; }
   html.js nav.site { display: none; position: absolute; left: var(--s-3); right: var(--s-3); top: calc(100% + var(--s-1)); flex-direction: column; align-items: stretch; gap: 0; margin: 0; padding: var(--s-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-2); box-shadow: var(--shadow); max-width: 380px; max-height: calc(100dvh - 64px); overflow-y: auto; }
   html.js nav.site.open { display: flex; }
@@ -168,7 +168,9 @@ nav.site > a.navm-phone { display: none; }
   html:not(.js) header.site .container { flex-wrap: wrap; padding-block: var(--s-2); }
   html:not(.js) nav.site { flex-wrap: wrap; margin-left: 0; width: 100%; }
 }
-@media (min-width: 1280px) { .search-pill { margin-right: 0; flex-basis: 240px; } nav.site { flex: none; } }
+@media (min-width: 1200px) { .search-pill { margin-right: 0; flex-basis: 240px; } nav.site { flex: none; } }
+/* 1200 to 1339px: the search is its icon, so the five menus and the account links all fit. */
+@media (min-width: 1200px) and (max-width: 1339px) { .search-pill { flex: none; min-width: 0; width: 36px; padding: 0; justify-content: center; border-color: transparent; color: var(--ink); } .search-pill span { display: none; } }
 @media (max-width: 1439px) { .search-pill kbd { display: none; } }
 /* Under 640px the row holds the logo, search, Sign up, theme and menu; Watchlist and Sign in are named in the menu. */
 @media (max-width: 639px) {
@@ -1016,6 +1018,9 @@ svg.vz .sp-base { stroke: var(--line-2); stroke-width: 1; }
 .nf-howto summary { cursor: pointer; padding: var(--s-1) 0; list-style-position: outside; }
 .nf-howto summary h3 { display: inline; margin: 0; }
 .nf-howto[open] summary { margin-bottom: var(--s-1); }
+
+/* The narrowest phones: "Sign up", so the menu button stays on the screen. */
+@media (max-width: 379px) { .hdr-free { display: none; } }
 
 /* ---- Why Follow asks for an account (scripts/account.ts) ---- */
 .follow-dlg { width: min(420px, calc(100vw - 32px)); padding: var(--s-5); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg); color: var(--ink); box-shadow: var(--shadow); }

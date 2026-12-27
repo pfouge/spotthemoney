@@ -5183,7 +5183,7 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
   `chamberDates`).
 - **Feed rows are sentences** (`sentence()` in `notable.ts`, used by the build and the browser). The row grid lives in
   `rd-home.css` only.
-- **Header:** the menu folds under 1280px (was 1024). "Watchlist" is written beside its icon; "Sign in" and "Sign up free"
+- **Header:** the menu folds under 1200px (was 1024); from 1200 to 1339px the search is an icon. "Watchlist" is written beside its icon; "Sign in" and "Sign up free"
   hide when `html.signed-in` is set (head script, from the `stm_signed_in` cookie). Follow while signed out opens a short
   dialog first (`explainFollow`). `/auth/` is disallowed in robots.txt; `verify-links` does not fetch it.
 - **WorkOS** production sign-in heading is "Sign in or create a free account" (with 35 localised versions; other languages
