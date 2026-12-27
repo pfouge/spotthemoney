@@ -116,6 +116,17 @@ for (const w of [1440, 1280, 1200, 1119, 1024, 960, 959, 840, 768, 640, 639, 375
   ok(!errs.length, `${at}: ${errs.join("; ")}`);
   await c.close();
 }
+// A short laptop window: no menu needs scrolling.
+for (const [w, h] of [[1272, 634], [1024, 560]]) {
+  const c = await b.newContext({ viewport: { width: w, height: h } }); await c.route((u) => !u.href.startsWith(base), (r) => r.abort());
+  const p = await c.newPage(); await p.goto(base + "/stocks/"); await p.waitForTimeout(200);
+  for (const k of Object.keys(WANT)) {
+    await p.click(`[data-nav=${k}] > [data-menu-btn]`);
+    ok(await p.evaluate((x) => { const q = document.querySelector(`[data-nav=${x}] > .navm-panel`); return q.scrollHeight <= q.clientHeight + 1 && q.getBoundingClientRect().bottom <= innerHeight; }, k), `${w}x${h}: the ${k} menu does not fit`);
+    if (shots) await p.screenshot({ path: `${shots}/s-${k}-${w}.png` });
+  }
+  await c.close();
+}
 // Names, the words that are links, the bold section, the tape, and every link.
 {
   const c = await b.newContext({ viewport: { width: 1280, height: 800 } }); await c.route((u) => !u.href.startsWith(base), (r) => r.abort());
