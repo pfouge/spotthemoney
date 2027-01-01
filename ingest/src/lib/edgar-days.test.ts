@@ -157,6 +157,25 @@ test("holiday missing from both indexes: holiday, no error, and the resume point
   assert.ok(!isHoliday("2026-07-04") && !isBusinessDay("2026-07-04"));
 });
 
+test("turn of the year: the new quarter has no listing and no full index yet, and nothing fails", async () => {
+  // 2027 Q1: the SEC answers 403 for the daily listing and for the full index until the first file is there.
+  const f: FakeSec = { listing: ["2026-12-30", "2026-12-31"], daily: { "2026-12-30": ["a"], "2026-12-31": ["b"] }, full: { "2026-12-31": ["0000000001-26-000031"] }, requests: [] };
+  const idx = new EdgarIndexDays(deps(f, "2027-01-05"));
+  await idx.listDaily("2026-12-30");
+  assert.equal(idx.stats.daily_listings_read, 1);
+  assert.equal(idx.stats.daily_listings_missing, 1, "the 2027 Q1 listing is missing, and that is not an error");
+  assert.equal((await idx.resolve("2026-12-31")).kind, "daily");
+  assert.equal((await idx.resolve("2027-01-01")).kind, "holiday");
+  const first = await idx.resolve("2027-01-04"); // the first business day of the year, one business day ago
+  assert.equal(first.kind, "pending");
+  assert.equal(idx.stats.full_index_missing, 1);
+  const t = new Through("2026-12-29");
+  for (const d of ["2026-12-30", "2026-12-31", "2027-01-01"]) t.done(d);
+  t.notDone("2027-01-04");
+  assert.equal(t.value, "2027-01-01", "the resume point crosses the year and waits at the first business day");
+  assert.deepEqual(planDays({ prevThrough: "2026-12-30", since: "2025-10-01", today: "2027-01-05" }).filter((d) => d >= "2027-01-01"), ["2027-01-01", "2027-01-04", "2027-01-05"]);
+});
+
 test("a late line added on the next night: the recheck stores it once", async () => {
   const day = "2026-12-07";
   const stored = new Set<string>();
