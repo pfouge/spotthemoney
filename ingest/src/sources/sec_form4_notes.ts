@@ -19,6 +19,11 @@
 // that no longer agrees with the XML (count, code or shares) marks notesReadAt + notesMismatch and
 // changes nothing else. SEC_NOTES_RETRIES and SEC_EDGAR_BASE are for tests.
 //
+// ROUNDING (matcher 3, 2027-01-01). The data sets also round share counts, prices and holdings to
+// two decimals, so a one-row filing of 3.5912 shares (stored 3.59) was still a mismatch under
+// matcher 2: about one re-read in four, and mostly the fractional-share plan purchases the
+// footnotes are wanted for. Numbers within a cent of one another are now the same figure.
+//
 // ROW ORDER (matcher 2, 2027-01-01). Filings loaded from the SEC's quarterly data sets store
 // their rows in the data set's order, which is often not the XML's (a sale before the exercise it
 // followed). The first matcher compared rows by position and marked about one such filing in four
@@ -26,7 +31,7 @@
 // the same kind, code and share count, choosing by date, price, holding and ownership when several
 // do; the stored order is kept and only the footnote fields are copied across. When two XML rows
 // would fit a stored row equally well and their footnote fields differ, nothing is guessed: the
-// filing stays a mismatch. Every payload this matcher has read carries notesMatcher = 2, and the
+// filing stays a mismatch. Every payload a matcher has read carries notesMatcher (its version), and the
 // queue takes back the filings an older matcher marked as a mismatch, and the ones it matched that
 // hold two rows of one kind, code and share count with different footnotes (1,320 on production).
 
@@ -53,10 +58,17 @@ export interface MergeResult {
 }
 
 /** The matcher's version: a payload marked notesMismatch by an older one is asked for again. */
-export const NOTES_MATCHER = 2;
+export const NOTES_MATCHER = 3;
 
+/**
+ * The SEC's quarterly data sets round share counts, prices and holdings to two decimals; the filing
+ * itself can state more (3.5912 shares of a reinvested dividend). Two numbers within a cent of one
+ * another are the same figure.
+ */
+export const ROUNDING = 0.0101; // a cent: covers a figure rounded or cut to two decimals (seen live: 3.5934 stored as 3.59)
+const near = (a: number, b: number) => Math.abs(a - b) <= ROUNDING;
 const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
-const sameNum = (a: unknown, b: number | null) => (a == null || b == null ? a == null && b == null : Number(a) === b);
+const sameNum = (a: unknown, b: number | null) => (a == null || b == null ? a == null && b == null : near(Number(a), b));
 const day = (v: unknown) => (typeof v === "string" && v.length >= 10 ? v.slice(0, 10) : null);
 const numOf = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
@@ -69,7 +81,10 @@ interface XmlRow {
 /** The further fields of a pair: how many both rows state and agree on, and how many they state and differ on. */
 function agreement(r: Json, t: XmlRow): { agree: number; differ: number; score: number } {
   let agree = 0, differ = 0;
-  const cmp = (a: unknown, b: unknown) => { if (a != null && b != null) { if (a === b) agree++; else differ++; } };
+  const cmp = (a: unknown, b: unknown) => {
+    if (a == null || b == null) return;
+    if (typeof a === "number" && typeof b === "number" ? near(a, b) : a === b) agree++; else differ++;
+  };
   cmp(day(r.date), day(t.transactionDate));
   cmp(numOf(r.price), t.transactionPricePerShare);
   cmp(numOf(r.sharesOwnedAfter), t.sharesOwnedAfter);

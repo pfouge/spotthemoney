@@ -5447,4 +5447,9 @@ Found while reading why `congress_votes` had ended `partial` every day since lat
   matcher marked as a mismatch, and the ones it matched that hold two rows of one kind, code and share count with
   different footnotes (1,320 on production: matcher 1 may have swapped those notes). **A later change to the
   pairing rule must raise `NOTES_MATCHER`.**
+- **Matcher 3, the same night.** Matcher 2 still marked one re-read in four: the data sets also ROUND share
+  counts, prices and holdings to two decimals (checked in a browser: accession 0001628280-26-046416 states 3.5934
+  shares and 8560.132 held; stored 3.59 and 8560.13). 579 of the first 601 such mismatches held a fractional
+  figure, and they are mostly the reinvested-dividend and plan purchases the footnotes are wanted for. Numbers
+  within a cent (`ROUNDING`) are now the same figure; the stored figures stay as stored.
 - Run with the `form4-notes` workflow until `stats.remaining` is 0.
