@@ -3,19 +3,22 @@
 // and /companies/<slug>/ for entities outside the tracked set. Rendered by the Worker from the
 // json of one od_* call (lib/server/od.ts); reuses the static pages' table components and layout.
 // The stock page draws the same charts as the build pages (VizDeck, the month bars, TradingView's
-// share price) from the rows it has; it still leaves out what needs the build-time model (Follow,
-// CSV links, Congress tables, contracts and lobbying, the Industry line).
+// share price) from the rows it has; it still leaves out what needs the build-time model (CSV
+// links, Congress tables, contracts and lobbying, the Industry line).
+// The Follow button is the static pages' own markup: this HTML is cached at the edge and is the
+// same for every visitor; src/scripts/account.ts fills in "Following" in the browser.
 import BaseLayout from "../layouts/BaseLayout.astro";
 import AdSlot from "./AdSlot.astro";
 import CompanyLogo from "./CompanyLogo.astro";
 import Crumbs from "./Crumbs.astro";
 import Answer from "./Answer.astro";
 import EntityActions from "./EntityActions.astro";
+import Follow from "./Follow.astro";
 import TxnTable from "./TxnTable.astro";
 import VizDeck from "./VizDeck.astro";
 import TradingView from "./TradingView.astro";
 import { monthBarsSvg } from "../lib/viz";
-import { monthlyOpenMarket } from "../lib/entity";
+import { monthlyOpenMarket, NOT_COUNTED_LABEL } from "../lib/entity";
 import JsonLd from "./JsonLd.astro";
 import { buildOd, figures, answerText, TABLE_ROWS, WHO_ROWS, type OdDoc } from "../lib/server/od";
 import type { GuideLink } from "../lib/server/odsource";
@@ -93,6 +96,7 @@ const showTv = kind === "stock" && !!sec && ["equity", "etf", "adr"].includes(se
   <div class="entity-top" data-entity-top>
   <div class="entity-id">
     {kind === "stock" ? <div class="entity-name"><CompanyLogo ticker={sec!.ticker} name={name} logo={null} /><h1><span class="mono">{sec!.ticker}</span> <span class="soft">{name}</span></h1></div> : <h1>{name}</h1>}
+    <Follow kind={kind} entity={kind === "stock" ? sec!.ticker : (kind === "insider" ? person!.slug : company!.slug) ?? ""} label={kind === "stock" ? sec!.ticker : name} />
     <EntityActions />
   </div>
   {kind === "insider" && <p class="lede">{roleTitle}</p>}
@@ -117,8 +121,8 @@ const showTv = kind === "stock" && !!sec && ["equity", "etf", "adr"].includes(se
   <details class="more-figs" data-remember id="more-figures"><summary>More figures</summary>
   <section class="datastrip">
     <div class="cell"><div class="k">Transactions</div><div class="v">{num(stats.rowCount)}</div></div>
-    <div class="cell"><div class="k">Open-market buys</div><div class="v pos">{num(txns.filter((t) => t.code === "P").length)}</div></div>
-    <div class="cell"><div class="k">Open-market sales</div><div class="v neg">{num(txns.filter((t) => t.side === "sell").length)}</div></div>
+    <div class="cell"><div class="k">Open-market buys</div><div class="v pos">{num(f.buys)}</div></div>
+    <div class="cell"><div class="k">Open-market sales</div><div class="v neg">{num(f.sells)}</div></div>
     <div class="cell"><div class="k">Median disclosure lag</div><div class="v">{medLag == null ? "—" : `${Math.round(medLag)}d`}</div></div>
   </section>
   </details>
@@ -136,8 +140,8 @@ const showTv = kind === "stock" && !!sec && ["equity", "etf", "adr"].includes(se
   {f.periods.length > 0 && (
     <section class="panel" data-panel aria-labelledby="insider-summary" data-entity-periods>
       <h2 id="insider-summary">Insider buying and selling in {insiderWord}: 3 and 12 months</h2>
-      <p class="section-note">Open-market purchases (Form 4 code P) and open-market sales (code S) only. Awards, option exercises, gifts, shares withheld for tax and derivative rows are left out, and a trade reported in more than one filing is counted once. A row falls in a period by the date it was disclosed. Dollar figures are shares times the price on the filing, and net is bought minus sold.{anyUnpriced && " Rows with no price on the filing add shares but no dollars."} How this is counted: <a href="/methodology/#insider-summary">methodology</a>.</p>
-      {monthSvg && <figure class="pn-monthbars" data-month-bars><div set:html={monthSvg} /><figcaption>Open-market purchases above the line and sales below it, by month of disclosure, last 12 months.</figcaption></figure>}
+      <p class="section-note">Buys are real open-market purchases (Form 4 code P); sales are open-market sales (code S). Option exercises and the sales tied to them, employee plan, dividend reinvestment and company plan purchases, and 10b5-1 plan trades are not added in: plan sales have their own line, the others are counted on the "Not counted" line, and every such row stays in the tables below with its reason. Awards, gifts, shares withheld for tax and derivative rows are also left out, and a trade reported in more than one filing is counted once. A row falls in a period by the date it was disclosed. Dollar figures are shares times the price on the filing, and net is bought minus sold.{anyUnpriced && " Rows with no price on the filing add shares but no dollars."} How this is counted: <a href="/methodology/#insider-summary">methodology</a>.</p>
+      {monthSvg && <figure class="pn-monthbars" data-month-bars><div set:html={monthSvg} /><figcaption>Open-market purchases above the line and sales below it, by month of disclosure, last 12 months. Plan trades and option exercises are not included.</figcaption></figure>}
       <div class="tablewrap" data-nocap>
         <table class="data periods">
           <thead><tr><th>Open-market trades</th>{f.periods.map((p) => <th class="num" scope="col">{p.label}</th>)}</tr></thead>
@@ -151,6 +155,7 @@ const showTv = kind === "stock" && !!sec && ["equity", "etf", "adr"].includes(se
             <tr><th scope="row">Shares sold</th>{f.periods.map((p) => <td class="num" data-k={`shares-sold-${p.days}`}>{num(p.sharesSold)}</td>)}</tr>
             <tr><th scope="row">Dollars sold</th>{f.periods.map((p) => <td class="num" data-k={`sold-${p.days}`}>{p.sells ? money(p.sold) : "$0"}</td>)}</tr>
             <tr><th scope="row">Sales under a <a href="/guides/rule-10b5-1-trading-plans/">10b5-1 plan</a></th>{f.periods.map((p) => <td class="num" data-k={`plan-${p.days}`}>{num(p.planSells)}</td>)}</tr>
+            <tr><th scope="row">{NOT_COUNTED_LABEL}</th>{f.periods.map((p) => <td class="num" data-k={`not-counted-${p.days}`}>{num(p.notCounted)}</td>)}</tr>
             <tr><th scope="row">Net shares</th>{f.periods.map((p) => <td class={tone(p.netShares)} data-k={`net-shares-${p.days}`}>{signed(p.netShares, num)}</td>)}</tr>
             <tr><th scope="row">Net dollars</th>{f.periods.map((p) => <td class={tone(p.net)} data-k={`net-${p.days}`}>{signed(p.net, (x) => money(x))}</td>)}</tr>
           </tbody>
@@ -164,7 +169,7 @@ const showTv = kind === "stock" && !!sec && ["equity", "etf", "adr"].includes(se
   {kind !== "insider" && f.who.length > 0 && (
     <section class="panel" data-panel aria-labelledby="insiders" data-entity-insiders>
       <h2 id="insiders">Insiders trading {insiderWord}</h2>
-      <p class="section-note">Everyone who filed a Form 4 for this {kind === "stock" ? "ticker" : "company"} in the rows shown, by number of rows. "Bought" and "sold" count open-market purchases (code P) and sales only; awards, option exercises and shares withheld for tax are in the row count but not in those two columns.{f.who.length > WHO_ROWS && ` Showing ${WHO_ROWS} of ${num(f.who.length)}.`}</p>
+      <p class="section-note">Everyone who filed a Form 4 for this {kind === "stock" ? "ticker" : "company"} in the rows shown, by number of rows. "Bought" and "sold" count real open-market purchases (code P) and open-market sales (code S) outside 10b5-1 plans; awards, option exercises and their sales, plan purchases and shares withheld for tax are in the row count but not in those two columns.{f.who.length > WHO_ROWS && ` Showing ${WHO_ROWS} of ${num(f.who.length)}.`}</p>
       <div class="tablewrap">
         <table class="data">
           <thead><tr><th>Insider</th><th>Role</th><th class="num">Rows</th><th class="num">Bought</th><th class="num">Sold</th><th class="num">Value bought</th><th class="num">Value sold</th><th>Latest</th></tr></thead>
@@ -181,7 +186,7 @@ const showTv = kind === "stock" && !!sec && ["equity", "etf", "adr"].includes(se
   {hasRows && (kind === "insider" || f.codes.length > 1) && (
     <section class="panel" data-panel data-span="12" aria-labelledby="by-type">
       <h2 id="by-type">What kind of transactions</h2>
-      <p class="section-note">Most Form 4 rows are pay arriving or tax being withheld, not a decision to buy or sell. Only code P is an open-market purchase and code S an open-market sale. What each code means: <a href="/guides/form-4-transaction-codes/">Form 4 transaction codes</a>.</p>
+      <p class="section-note">Most Form 4 rows are pay arriving or tax being withheld, not a decision to buy or sell. Only code P is an open-market purchase and code S an open-market sale. The table lists rows as filed; the buy and sale figures elsewhere on this page leave out option exercises, plan purchases and 10b5-1 plan trades. What each code means: <a href="/guides/form-4-transaction-codes/">Form 4 transaction codes</a>.</p>
       <div class={kind === "insider" ? "split" : undefined}>
         <div class="tablewrap">
           <table class="data" data-entity-codes>
@@ -255,7 +260,7 @@ const showTv = kind === "stock" && !!sec && ["equity", "etf", "adr"].includes(se
   </div>
   <p>
     Every row comes from the reporting owner's Form 4 as filed with the SEC (EDGAR ownership XML).
-    "Value" is shares times the reported price; code P is an open-market purchase, S a sale, M an option exercise, A a grant.
+    "Value" is shares times the reported price; code P is an open-market purchase, S a sale, M an option exercise, A a grant. A row that is not counted as a buy or sale shows why in its flags.
     The lag is the filing date minus the trade date; Form 4 is due within two business days. Amendments (4/A) are not merged.
     Details on <a href="/methodology/">the methodology page</a>; report an error on <a href="/corrections/">corrections</a>.
   </p>

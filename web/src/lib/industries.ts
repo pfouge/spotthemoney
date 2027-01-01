@@ -1,6 +1,7 @@
 // Industry pages (/industries/ and /industries/<division>/): the companies on the site grouped by
 // the industry code (SIC) the SEC has assigned to each, with plain counts of the open-market
-// insider trades and congressional trades disclosed in the last 12 months.
+// insider trades and congressional trades disclosed in the last 12 months. An insider purchase is a
+// real buy and a sale a counted sale (shared/src/tradeclass.ts).
 // Pure: the pages, the sitemap, the search index, the company and stock pages' Industry link and
 // the unit tests all read `buildIndustries`.
 //
@@ -10,7 +11,7 @@
 // ranks industries, adds dollars across them or says what a count means.
 import type { Company, Flagship, Txn } from "./flagship-core";
 import { mainTicker } from "./flagship-core";
-import { SIC_DIVISIONS, cleanSicCode, sicDivision } from "@stm/shared";
+import { SIC_DIVISIONS, cleanSicCode, sicDivision, isRealBuy, isCountedSale } from "@stm/shared";
 
 export const INDUSTRIES_PATH = "/industries/";
 /** Window for the "12 months" figures, in days, by disclosure date, counted back from the build day. */
@@ -20,7 +21,7 @@ export interface IndustryCompany {
   id: number; name: string; path: string | null; ticker: string | null; tickerPath: string | null;
   /** Four-digit SIC code and the SEC's wording for it (null when the SEC gives none). */
   sic: string; description: string | null;
-  /** Open-market purchases (Form 4 code P) and sales (code S) disclosed in the window: rows. */
+  /** Real open-market purchases (Form 4 code P) and counted sales (code S) disclosed in the window: rows. */
   buys: number; sells: number;
   /** Rows of congressional reports in the company's securities disclosed in the window. */
   congress: number;
@@ -89,8 +90,8 @@ export function buildIndustries(m: Flagship, today: string, paths: IndustryPaths
         const dd = day(t.disclosedAt);
         if (dd && dd <= today && (!latest || dd > latest)) latest = dd;
         if (!inWindow(t)) continue;
-        if (t.code === "P" && t.side === "buy") buys++;
-        else if (t.code === "S" && t.side === "sell") sells++;
+        if (isRealBuy(t) && t.side === "buy") buys++;
+        else if (isCountedSale(t) && t.side === "sell") sells++;
       } else if (inWindow(t)) congress++;
     }
     const row: IndustryCompany = {

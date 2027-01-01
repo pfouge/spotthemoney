@@ -12,7 +12,10 @@ const sampleAt = args.indexOf("--sample");
 const sample = sampleAt >= 0 ? Number(args[sampleAt + 1]) : Infinity;
 const HUB = "/lobbying-issues/";
 const TOP_ROWS = 25, FILING_ROWS = 100, INLINE = 6;
-const year = new Date().getUTCFullYear();
+const thisYear = new Date().getUTCFullYear();
+// The filing year the pages show (own copy of lobbyingYear in web/src/lib/lobbyissues.ts): the current year once it
+// holds at least 5% as many filings as the year before, else the year before. Set once the files are read.
+let year = thisYear;
 let failures = 0, checks = 0;
 const ok = (cond, msg) => { checks++; if (!cond) { failures++; console.log(`✗ ${msg}`); } };
 const int = (s) => Number(String(s ?? "").replace(/[^0-9-]/g, "") || 0);
@@ -65,6 +68,7 @@ for (const f of files) { const r = await get(f); ok(r.status === 200, `${f} down
 ok(csv.length > 0 && "all_issue_codes" in csv[0] && "all_issues" in csv[0], "lobbying files carry all_issue_codes and all_issues");
 ok(csv.every((r) => (r.all_issue_codes ? r.all_issue_codes.split(";")[0] === r.issue_code : !r.issue_code)), "the first of all_issue_codes is issue_code on every row");
 ok(csv.every((r) => (r.all_issue_codes ? r.all_issue_codes.split(";").length : 0) === (r.all_issues ? r.all_issues.split("; ").length : 0)), "all_issues has one name per code");
+{ const cur = csv.filter((r) => Number(r.year) === thisYear).length, prev = csv.filter((r) => Number(r.year) === thisYear - 1).length; if (prev > 0 && cur < prev * 0.05) year = thisYear - 1; }
 const want = new Map();
 const everListed = new Map();
 for (const r of csv) {

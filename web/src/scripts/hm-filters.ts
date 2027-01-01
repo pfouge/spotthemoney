@@ -1,7 +1,7 @@
 // "More filters" on the trade map: keeps the count of filters that are not at their default in the disclosure's label.
 // It only reads the controls scripts/heatmap.ts owns; it never changes a filter. Defaults: every select on its first option,
-// Codes = Open-market, 10b5-1 = No 10b5-1 plans, no tickers typed.
-const SEG_DEFAULT: Record<string, string> = { codes: "open", plan: "exclude" };
+// Codes = Open-market, no 10b5-1 plans, no option exercises, no employee plan or dividend purchases, no tickers typed.
+const SEG_DEFAULT: Record<string, string> = { codes: "open", plan: "exclude", ex: "exclude", cp: "exclude" };
 
 export function activeFilters(root: HTMLElement): number {
   let n = 0;

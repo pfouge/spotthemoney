@@ -85,6 +85,15 @@ export function buildRoutes(x: HomeInputs): RouteTile[] {
   return out;
 }
 
+/**
+ * Datasets with no box on the home page (2026-12): the page is about trades. Their pages stay in the header menus
+ * and the footer. Route tile keys, then keys of "This week in filings" (votes, outside spending, lobbyist
+ * contributions, grants).
+ */
+export const HOME_HIDDEN_ROUTES: readonly string[] = ["lobbying", "contracts", "donations", "votes", "rates"];
+export const HOME_HIDDEN_WEEK: readonly string[] = ["votes", "outside", "lobbycontrib", "grants"];
+export const homeOnly = <T extends { key: string }>(items: readonly T[], hidden: readonly string[]): T[] => items.filter((t) => !hidden.includes(t.key));
+
 export const routesLog = (r: readonly RouteTile[]): string => `[web] home routes: ${r.length ? r.map((t) => `${t.key} ${t.figure}`).join(", ") : "none"}`;
 
 // ── "Recently active" (direction B) ─────────────────────────────────────────────────────────

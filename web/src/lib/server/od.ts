@@ -5,7 +5,7 @@
 // static page cannot disagree about a figure. Tests: scripts/od.test.ts.
 import type { Flagship, Person, Company, Security, Filing, Txn, Role } from "../flagship-core";
 import { personPath, emptyMarket, companyPath, securityPath, decodeEntities, roleLabel, isLate, num, money, plural } from "../flagship-core";
-import { buildTxn, jointMap, refStatsMap, type RawTxn, type FilingFacts } from "../txnbuild";
+import { buildTxn, jointMap, refStatsMap, labelTrades, filingNotes, type RawTxn, type FilingFacts } from "../txnbuild";
 import { cleanFootnotes } from "../footnotes";
 import { emptyForm144 } from "../form144";
 import { emptySchedule13 } from "../schedule13";
@@ -157,6 +157,10 @@ export function buildOd(doc: OdDoc, now: Date = new Date()): OdPage {
   }
   for (const a of doc.rows) { const mf = model.filings.get(a[1] as number); if (mf) mf.txnCount++; }
   const joint = jointMap(built, owned);
+  // The same classification the static build applies (shared/src/tradeclass.ts), from the rows and notes of this document.
+  const rawById = new Map(all.map((a) => { const t = raw(a); return [t.id, t] as const; }));
+  const classNotes = new Map(Object.entries(doc.footnotes ?? {}).map(([id, notes]) => [Number(id), filingNotes(notes, null)] as const));
+  labelTrades(built, (id) => rawById.get(id), joint, classNotes);
   const byId = new Map(built.map((t) => [t.id, t]));
   const shown = new Set(doc.rows.map((a) => a[0] as number));
   const txns: Txn[] = [];
@@ -205,7 +209,7 @@ export function buildOd(doc: OdDoc, now: Date = new Date()): OdPage {
 export interface Figures { rows: number; buys: number; sells: number; bought: number; sold: number; latestTrade: string | null; codes: CodeRow[]; years: YearRow[]; periods: PeriodSummary[]; who: InsiderRow[]; insiderCount: number }
 const sumV = (ts: Txn[]) => ts.reduce((a, t) => a + (t.value ?? 0), 0);
 
-/** Counts, dollar totals and tables for the rows on the page. Open-market means code P or S, non-derivative (the site's rule). */
+/** Counts, dollar totals and tables for the rows on the page. A buy is a real buy and a sale a counted sale (shared/src/tradeclass.ts), as on the static pages. */
 export function figures(page: OdPage, since?: (days: number) => string): Figures {
   const t = page.txns;
   const b = t.filter(isOpenBuy), s = t.filter(isOpenSale);

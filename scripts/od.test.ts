@@ -18,7 +18,7 @@ const doc = (kind: OdDoc["kind"], rows: Row[], o: Partial<OdDoc> = {}): OdDoc =>
   siblings: [{ id: 10, ticker: "ACMR", type: "equity", name: "Acme" }], company: { id: 5, name: "Acme", slug: "acme", cik: "9", ticker: "ACMR" }, insiderCount: 2, ...o } as OdDoc);
 
 test("a derivative buy or sell becomes side option and stays out of every total", () => {
-  const p = buildOd(doc("stock", [row(1), row(2, { deriv: true, code: "M", side: "buy", shares: 500 }), row(3, { side: "sell", code: "S", deriv: true })]));
+  const p = buildOd(doc("stock", [row(1), row(2, { deriv: true, code: "M", side: "buy", shares: 500, txn: "2026-02-20" }), row(3, { side: "sell", code: "S", deriv: true })]));
   assert.deepEqual(p.txns.map((t) => t.side).sort(), ["buy", "option", "option"]);
   const f = figures(p);
   assert.equal(f.buys, 1); assert.equal(f.sells, 0); assert.equal(f.bought, 10000);
@@ -86,7 +86,8 @@ test("a stock page feeds the chart deck: the security's own rows and each filing
   const today = new Date().toISOString().slice(0, 10);
   const rows = [
     row(1, { txn: today, disc: today, owned: 5000 }),
-    row(2, { filing: 1, txn: today, disc: today, deriv: true, code: "M", owned: 99 }),
+    // (a conversion row: code C, so row 1 stays a real buy under the shared classification)
+    row(2, { filing: 1, txn: today, disc: today, deriv: true, code: "C", owned: 99 }),
     row(3, { txn: today, disc: today, side: "sell", code: "S", owned: 4000 }),
   ];
   const p = buildOd(doc("stock", rows, { filings: filingsFor(rows, `${today}T12:00:00Z`) }));
@@ -97,4 +98,24 @@ test("a stock page feeds the chart deck: the security's own rows and each filing
   assert.equal(tradePrices(p.model, s).points.length, 2);
   assert.deepEqual(holdingsSeries(p.model, s).map((h) => h.points.map((x) => x.value)), [[5000, 4000]]);
   assert.equal(whoIsTrading(p.model, p.txns)[0]!.label, "Doe Jane");
+});
+
+test("plan trades, option exercises and employee plan purchases are not buys or sales on an on-demand page", () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const on = { txn: today, disc: today };
+  const plan = row(2, { ...on, side: "sell", code: "S", shares: 300, price: 11, owned: 100 });
+  plan[14] = true;
+  const rows = [
+    row(1, { ...on, shares: 1000 }),                                              // a real buy
+    plan,                                                                         // a 10b5-1 plan sale
+    row(3, { ...on, filing: 3, person: 2, shares: 700, price: 3, owned: 700 }),    // the exercise, filed as a purchase ...
+    row(4, { ...on, filing: 3, person: 2, code: "M", deriv: true, shares: 700, price: 3 }), // ... beside its code M row
+    row(5, { ...on, shares: 50, price: 12, owned: 20 }),                          // an employee stock purchase plan
+  ];
+  const p = buildOd(doc("stock", rows, { filings: filingsFor(rows, `${today}T12:00:00Z`), footnotes: { "5": ["Shares purchased pursuant to the Company's Employee Stock Purchase Plan."] } }));
+  const f = figures(p);
+  assert.equal(f.buys, 1); assert.equal(f.bought, 10000); assert.equal(f.sells, 0); assert.equal(f.sold, 0);
+  const y = f.periods.at(-1)!;
+  assert.deepEqual([y.buys, y.sells, y.planSells, y.notCounted], [1, 0, 1, 2]);
+  assert.match(answerText(p, "ACMR (Acme)", "", f), /1 open-market purchase worth \$10(\.0)?K and 0 open-market sales/);
 });

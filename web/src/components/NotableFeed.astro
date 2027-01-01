@@ -3,14 +3,16 @@
 // All, newest filed) is written into the HTML here, so the page works without JavaScript and
 // search engines see it; scripts/notable.ts takes over from /data/notable.json for everything else.
 // The markup of one item must match what the script builds (same classes, same order).
-import { sentence, alsoTraded, resolveView, DEFAULT_STATE, PRESETS, SORTS, WINDOWS, WIN_LABEL, FEED_PAGE, PREVIEW_ROWS_PHONE, REASON_LABEL, CLUSTER_SELL_MIN_INSIDERS, CLUSTER_SELL_MIN_PCT, CLUSTER_SELL_MIN_VALUE, countLine, capLine, emptyLine, longDate, type NotableData, type Entry } from "../lib/notable";
+import { sentence, alsoTraded, clusterFacts, effectiveSort, hasStrongSort, listsClusterBuys, smallCount, smallLine, STRONG_NOTE, CLUSTER_MIN_TOTAL, resolveView, DEFAULT_STATE, PRESETS, SORTS, WINDOWS, WIN_LABEL, FEED_PAGE, PREVIEW_ROWS_PHONE, REASON_LABEL, CLUSTER_SELL_MIN_INSIDERS, CLUSTER_SELL_MIN_PCT, CLUSTER_SELL_MIN_VALUE, countLine, capLine, emptyLine, longDate, type NotableData, type Entry } from "../lib/notable";
 import { money } from "../lib/flagship";
-interface Props { data: NotableData }
-const { data } = Astro.props;
+interface Props { data: NotableData; /** how far each chamber's reports go (lib/setups.ts chamberLine) */ dates?: string }
+const { data, dates } = Astro.props;
 const view = resolveView(data, DEFAULT_STATE);
 const all = view.entries;
 const shownWin = view.win;
 const shown = all.slice(0, FEED_PAGE);
+const sort = effectiveSort(DEFAULT_STATE);
+const hidden = smallCount(data, { ...DEFAULT_STATE, win: shownWin });
 const empty = data.items.length === 0 && data.clusters.length === 0;
 ---
 <section class="feed" id="notable" aria-labelledby="notableH" data-notable data-src="/data/notable.json">
@@ -19,7 +21,7 @@ const empty = data.items.length === 0 && data.clusters.length === 0;
     <div class="nf-tools">
       <label class="nf-search"><span class="sr-only">Search the feed by ticker, company or person</span><input type="search" data-nq placeholder="Search ticker, company or person" autocomplete="off" spellcheck="false" maxlength="60" /></label>
       <label class="ctl"><span class="sr-only">Sort the feed</span>
-        <select data-ns aria-label="Sort the feed">{SORTS.map((s) => <option value={s.id} selected={s.id === DEFAULT_STATE.sort}>{s.label}</option>)}</select>
+        <select data-ns aria-label="Sort the feed">{SORTS.map((s) => <option value={s.id} selected={s.id === sort} hidden={s.id === "strong" && !hasStrongSort(DEFAULT_STATE.preset)}>{s.label}</option>)}</select>
       </label>
     </div>
   </div>
@@ -31,6 +33,12 @@ const empty = data.items.length === 0 && data.clusters.length === 0;
       {PRESETS.map((p) => <button type="button" data-np={p.id} class:list={["nf-chip", { on: p.id === DEFAULT_STATE.preset }]} aria-pressed={p.id === DEFAULT_STATE.preset ? "true" : "false"}>{p.label}</button>)}
     </div>
   </div>
+  <p class="soft small nf-order" data-nf-order hidden={sort !== "strong"}>{STRONG_NOTE} <a href="/methodology/#cluster-order">How the order works</a></p>
+  <div class="nf-smallrow small" data-nf-smallrow hidden={!listsClusterBuys(DEFAULT_STATE.preset)}>
+    <label class="nf-switch"><input type="checkbox" role="switch" data-nf-small /> Show small clusters</label>
+    <span class="soft" data-nf-hidden role="status">{smallLine(hidden)}</span>
+  </div>
+  {dates && <p class="soft small nf-dates">{dates}</p>}
   <p class="nf-count" data-nf-count role="status" aria-live="polite">{empty ? "" : all.length ? countLine(all.length, shown.length, { ...DEFAULT_STATE, win: shownWin }, data.newest, view.fellBack) : ""}</p>
   <p class="soft small nf-cap" data-nf-cap role="status">{capLine(data, { ...DEFAULT_STATE, win: shownWin })}</p>
   <noscript><p class="note">The filters need JavaScript. This list shows the last {shownWin} days.</p></noscript>
@@ -39,7 +47,7 @@ const empty = data.items.length === 0 && data.clusters.length === 0;
       {shown.map((e: Entry) => e.k === "c" ? (
         <li class="nf-item nf-cluster">
           <div class="nf-c nf-date"><time datetime={e.d}>{longDate(e.d)}</time></div>
-          <p class="nf-c nf-say">{sentence(e).map((p) => p.href ? <a href={p.href} class={p.cls}>{p.t}</a> : p.cls ? <span class={p.cls}>{p.t}</span> : p.t)}</p>
+          <p class="nf-c nf-say">{sentence(e).map((p) => p.href ? <a href={p.href} class={p.cls}>{p.t}</a> : p.cls ? <span class={p.cls}>{p.t}</span> : p.t)}{clusterFacts(e) ? <span class="nf-facts">{clusterFacts(e)}</span> : null}</p>
           <div class="nf-c nf-tags"><span class="nf-tag">{e.b ? REASON_LABEL.cluster : REASON_LABEL["cluster-sell"]}</span></div>
           <button type="button" class="nf-exp" aria-expanded="false" aria-label={`Details: ${e.tk}, ${e.n} insiders`}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
           <div class="nf-detail" hidden>
@@ -71,5 +79,6 @@ const empty = data.items.length === 0 && data.clusters.length === 0;
     <summary>About this list</summary>
     <p class="soft small nf-foot">Filing dates, newest first. A trade is listed when it matches a rule on the <a href="/methodology/#notable">methodology page</a>; it says what was filed, not why. Newest filing in the data: {longDate(data.newest)}.</p>
   <p class="soft small nf-sellnote">Why sales are held to a stricter test: insiders are paid largely in stock and sell routinely, so a cluster sell counts only sales outside pre-arranged 10b5-1 plans that cut the seller's own holding by at least {CLUSTER_SELL_MIN_PCT} percent and total at least {money(CLUSTER_SELL_MIN_VALUE, { compact: false })} each, from {CLUSTER_SELL_MIN_INSIDERS} or more insiders of one company. <a href="/methodology/#notable">The full rules</a>.</p>
+  <p class="soft small nf-foot">A cluster buy is hidden when its real buys add up to less than {money(CLUSTER_MIN_TOTAL, { compact: false })}, unless you turn on "Show small clusters". <a href="/methodology/#cluster-order">Cluster order</a>.</p>
   </details>
 </section>

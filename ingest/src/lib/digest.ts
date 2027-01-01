@@ -9,12 +9,16 @@
 //
 // What an item is:
 //   - a House or Senate report row                         one item per row
-//   - a Form 4's open-market purchases (code P)            one item per filing
-//   - a Form 4's open-market sales (code S)                one item per filing
+//   - a Form 4's real buys (code P)                        one item per filing
+//   - a Form 4's counted sales (code S)                    one item per filing
 //   - everything else on a Form 4 (awards, exercises,
-//     gifts, tax withholding, derivative rows)             one item per filing, a count only
+//     gifts, tax withholding, derivative rows, and the
+//     purchases and sales that are not counted)            one item per filing, a count only
+// Which purchases and sales count is decided by shared/tradeclass.ts, not here.
 // One sale is often filled in dozens of lots, each its own row, so a Form 4 is summed by filing
 // the way the site's RSS feeds do it (web/src/lib/feeds.ts).
+
+import { isCountedSale, isRealBuy, type TradeLabel } from "@stm/shared";
 
 export type DigestKind = "daily" | "weekly";
 
@@ -45,6 +49,8 @@ export interface DigestRow {
   matchKind: string;            // member | insider | stock | company
   matchKey: string;
   matchLabel: string;
+  /** Form 4 rows: the label from shared/tradeclass.ts. Without one a row is only counted. */
+  cls?: TradeLabel | null;
 }
 
 export interface DigestItem {
@@ -187,13 +193,15 @@ export function form4OtherSentence(rows: DigestRow[]): string {
   const r0 = rows[0]!;
   const tickers = [...new Set(rows.map(what))];
   const where = tickers.length === 1 ? ` in ${tickers[0]}` : "";
+  const why = rows.some((r) => r.cls?.excl != null)
+    ? "(awards, option exercises, gifts, tax withholding, derivative rows, or purchases and sales not counted as open-market trades, such as plan trades)"
+    : "(an award, option exercise, gift, tax withholding or derivative row)";
   return `${who(r0)} reported ${whole(rows.length)} other ${plural(rows.length, "transaction", "transactions")}${where} on Form 4 `
-    + `(an award, option exercise, gift, tax withholding or derivative row)${disclosedPhrase(r0, false)}.`;
+    + `${why}${disclosedPhrase(r0, false)}.`;
 }
 
 const isForm4 = (r: DigestRow): boolean => r.source === "sec_form4";
-const openMarket = (r: DigestRow): "buy" | "sell" | null =>
-  r.isDerivative ? null : r.txnCode === "P" && r.side === "buy" ? "buy" : r.txnCode === "S" && r.side === "sell" ? "sell" : null;
+const openMarket = (r: DigestRow): "buy" | "sell" | null => (isRealBuy(r) ? "buy" : isCountedSale(r) ? "sell" : null);
 
 function siteUrlFor(r: DigestRow, site: string): string {
   if (r.personSlug && (r.personKind === "congress" || r.personKind === "insider")) {

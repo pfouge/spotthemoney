@@ -17,6 +17,7 @@ import type { AssistanceData } from "./assistance";
 import type { DlaData } from "./dla";
 import type { LobbyContribData } from "./lobbygifts";
 import type { HoldingsChange } from "./holdings";
+import type { TradeLabel } from "@stm/shared";
 
 // ── types ────────────────────────────────────────────────────────────────────────────────
 export interface Role {
@@ -93,6 +94,10 @@ export interface Txn {
   jointOf?: number | null;
   /** Form 4 code S row whose filing also reports an option exercise (code M or X) on the same date (lib/exercise.ts). */
   exerciseSale?: boolean;
+  /** Form 4 stock rows with code P or S: the one classification every count reads (shared/src/tradeclass.ts). Unset on every other row. */
+  cls?: TradeLabel;
+  /** "buy" or "sell" as the form has it, on a row whose class moved it off that side (an option exercise, a company-plan purchase, an option exercise sale). */
+  filedSide?: "buy" | "sell";
   /** Form 4 only: shares the insider owns after this transaction, as filed (non-derivative rows; lib/holdings.ts). */
   ownedAfter?: number | null;
   /** Form 4 only: change in the reported holding caused by this row, in percent; "new" for a first position (lib/holdings.ts). */
@@ -121,12 +126,16 @@ export interface MarketSlice {
   filings: Map<number, Filing>;
   /** Filings whose footnotes say the purchase was made through a company plan (shared/planpurchase.ts). */
   planFilings: Set<number>;
+  /** Rows whose trade class needs a person's look (lib/txnbuild.ts reviewList). */
+  classReview?: import("./txnbuild").ClassReviewItem[];
 }
 export const emptyMarket = (): MarketSlice => ({ txns: [], people: new Map(), companies: new Map(), securities: new Map(), filings: new Map(), planFilings: new Set() });
 
 export interface Flagship {
   /** Market-scope Form 4 rows and the entities only they reference (empty when the load is skipped or fails). */
   market: MarketSlice;
+  /** Tracked rows whose trade class needs a person's look (lib/txnbuild.ts reviewList). */
+  classReview?: import("./txnbuild").ClassReviewItem[];
   builtAt: string;
   connected: boolean;
   people: Map<number, Person>;
@@ -234,6 +243,15 @@ export function roleLabel(p: Person, companies: Map<number, Company>): string {
   return "Filer";
 }
 export function sideLabel(t: Txn): string {
+  if (t.filedSide && t.cls?.excl) {
+    switch (t.cls.excl) {
+      case "option_exercise": return "Option exercise";
+      case "exercise_sale": return "Option exercise sale";
+      case "espp": return "Employee plan purchase";
+      case "drip": return "Dividend reinvestment";
+      case "company_plan": return "Company plan purchase";
+    }
+  }
   switch (t.side) { case "buy": return "Buy"; case "sell": return "Sell"; case "option": return "Option / conversion"; case "exchange": return "Exchange"; }
   if (t.source === "sec_form4" && t.code === "F") return "Withheld for tax";
   if (t.source === "sec_form4" && t.code === "D") return "Returned to company";

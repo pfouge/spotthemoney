@@ -3,6 +3,7 @@
 // buys ≥ $25k, officer sales ≥ $100k, top buys/sells this week and month), each an anchor on
 // this page so it is one indexable URL set per feed (#cluster-buys etc.).
 import DownloadCsv from "../../components/DownloadCsv.astro";
+import { isOpenBuy, isOpenSale } from "../../lib/entity";
 import { getDownloads } from "../../lib/downloads";
 import { logoCell } from "../../lib/logos";
 import BaseLayout from "../../layouts/BaseLayout.astro";
@@ -35,17 +36,17 @@ const isExec = (t: (typeof all)[number]) => {
   return /chief executive|chief financial|\bceo\b|\bcfo\b|president/.test(title);
 };
 const isOfficer = (t: (typeof all)[number]) => !!model.people.get(t.personId ?? -1)?.roles.some((r) => r.kind === "insider" && (r.officerTitle || r.isDirector));
-const execBuys = month.filter((t) => t.code === "P" && (t.value ?? 0) >= 25_000 && isExec(t));
-const officerSales = month.filter((t) => t.side === "sell" && (t.value ?? 0) >= 100_000 && isOfficer(t));
-const topBuysWeek = week.filter((t) => t.code === "P").sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 25);
-const topSellsWeek = week.filter((t) => t.side === "sell").sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 25);
-const topBuysMonth = month.filter((t) => t.code === "P").sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 25);
-const pennyBuys = month.filter((t) => t.code === "P" && t.price != null && t.price > 0 && t.price < 5);
+const execBuys = month.filter((t) => isOpenBuy(t) && (t.value ?? 0) >= 25_000 && isExec(t));
+const officerSales = month.filter((t) => isOpenSale(t) && (t.value ?? 0) >= 100_000 && isOfficer(t));
+const topBuysWeek = week.filter(isOpenBuy).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 25);
+const topSellsWeek = week.filter(isOpenSale).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 25);
+const topBuysMonth = month.filter(isOpenBuy).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 25);
+const pennyBuys = month.filter((t) => isOpenBuy(t) && t.price != null && t.price > 0 && t.price < 5);
 
 // Cluster buys come from the home page's rule and rows (lib/notable.ts: every company, not only
 // the tracked set), so the two pages can never disagree.
-const { list: clusters, inWeek: clustersWeek } = monthClusterBuys(model);
-const openBuys = month.filter((t) => t.code === "P" && t.side === "buy").length, openSales = month.filter((t) => t.code === "S" && t.side === "sell").length;
+const { list: clusters, inWeek: clustersWeek, hiddenSmall: clustersHidden } = monthClusterBuys(model);
+const openBuys = month.filter(isOpenBuy).length, openSales = month.filter(isOpenSale).length;
 
 let plannedCount = 0, largeCount = 0;
 try { plannedCount = sitePlanned(model).all.length; } catch { /* hub not available */ }
@@ -112,7 +113,7 @@ const feeds = [
         </div>
         <div data-lpane="cluster-buys">
           <h2 id="cluster-buys">Cluster buys (30 days)</h2>
-  <p class="section-note" data-cluster-note>Every company that files, as on the <a href="/">home page</a>: {num(clusters.length)} cluster {clusters.length === 1 ? "buy" : "buys"} filed in the last 30 days, {num(clustersWeek)} of them in the last 7. Purchases made by a company plan (employee stock purchase, dividend reinvestment, 401(k)) and purchases under a 10b5-1 plan do not count. <a href="/methodology/#notable">The rule</a>.</p>
+  <p class="section-note" data-cluster-note>Every company that files, as on the <a href="/">home page</a>: {num(clusters.length)} cluster {clusters.length === 1 ? "buy" : "buys"} filed in the last 30 days, {num(clustersWeek)} of them in the last 7. Only <a href="/methodology/#real-buys">real buys</a> count: option exercises, purchases made by a company plan (employee stock purchase, dividend reinvestment, 401(k)) and purchases under a 10b5-1 plan do not.{clustersHidden > 0 ? ` ${num(clustersHidden)} more with under $100,000 of real buys ${clustersHidden === 1 ? "is" : "are"} not listed here; the home page can show them.` : ""} <a href="/methodology/#notable">The rule</a>.</p>
   {clusters.length === 0 ? <p class="empty-reason">No company had three or more insiders buying on the open market in filings of the last 30 days.</p> : (
       <div class="tablewrap">
         <table class="data" data-cluster-table>
@@ -150,7 +151,7 @@ const feeds = [
   <MiniCharts kind="insiders" />
 
   <details class="ref" data-remember id="ref-how-to-read"><summary><h2>How to read this</h2></summary><div class="ref-body">
-  <p>Code P is an open-market purchase, the signal most readers care about, because an insider chose to spend cash. S is an open-market sale (often pre-scheduled under a Rule 10b5-1 plan; flagged when the filing says so). M is an option exercise, A a grant, F shares withheld for tax and D shares returned to the company; all are shown, and none is counted as a buy or a sale. Values are shares × the reported price. Every row links to the filing on EDGAR. Method details: <a href="/methodology/">methodology</a>.</p>
+  <p>Code P is an open-market purchase, the code most readers care about, because it can mean an insider chose to spend cash. S is an open-market sale (often pre-scheduled under a Rule 10b5-1 plan; flagged when the filing says so). M is an option exercise, A a grant, F shares withheld for tax and D shares returned to the company; all are shown, and none is counted as a buy or a sale. Nor are option exercises and the sales tied to them, employee plan, dividend reinvestment and company plan purchases, or 10b5-1 plan trades: those rows stay in the tables with their reason. Values are shares × the reported price. Every row links to the filing on EDGAR. Method details: <a href="/methodology/">methodology</a>.</p>
   </div></details>
   <p class="disclaimer"><strong>Not investment advice.</strong> Public disclosures shown as filed; they may lag the trade or be amended. No recommendation is made or implied.</p>
   <JsonLd data={ld} />

@@ -5,7 +5,8 @@ import { buildIndustries, divisionSlug, industryHref, industryLogLine, INDUSTRY_
 
 const TODAY = "2026-11-17";
 let nextId = 1;
-const f4 = (d: string | null, code: string, side: string) => ({ id: nextId++, source: "sec_form4", disclosedAt: d, code, side });
+const f4 = (d: string | null, code: string, side: string, excl: string | null = null) => ({ id: nextId++, source: "sec_form4", disclosedAt: d, code, side,
+  cls: (code === "P" || code === "S") && side !== "option" ? { kind: code === "P" ? "buy" : "sale", excl } : null });
 const ptr = (d: string | null, side = "buy") => ({ id: nextId++, source: "house_ptr", disclosedAt: d, code: null, side });
 const co = (id: number, name: string, cik: string | null, ticker: string | null, txns: any[] = [], slug: string | null = name.toLowerCase().replace(/\W+/g, "-")) => ({ id, name, cik, slug, primaryTicker: ticker, txns });
 const model: any = {
@@ -15,7 +16,11 @@ const model: any = {
       f4("2026-11-12", "A", "other"),            // an award: latest date, no count
       f4("2026-11-02", "F", "sell"),             // tax withholding: not an open-market sale
       f4("2026-11-03", "P", "option"),           // a derivative row keeps code P but not side buy
-      f4("2026-11-04", "S", "other"),            // the same sale in another filing
+      f4("2026-11-04", "S", "other", "duplicate"), // the same sale in another filing
+      f4("2026-11-05", "P", "buy", "plan_10b5_1"), // a plan purchase is not a purchase here
+      f4("2026-11-05", "P", "other", "espp"),
+      f4("2026-11-06", "S", "sell", "plan_10b5_1"),
+      f4("2026-11-06", "S", "other", "exercise_sale"),
       f4("2025-11-16", "P", "buy"),              // 366 days back: outside
       f4("2025-11-17", "P", "buy"),              // 365 days back: inside
       f4("2026-12-01", "P", "buy"),              // dated after the build day: ignored

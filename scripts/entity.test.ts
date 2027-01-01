@@ -2,8 +2,8 @@
 // automatic links (web/src/lib/links.ts). Run:  npx tsx --test scripts/entity.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeRows, yearRows, insiderRows, memberRows, relatedTickers, colleagues, relatedCompanies, codeLabel, insiderPeriods, industryOf } from "../web/src/lib/entity";
-import { autolink, flagHref, orgPath, GLOSSARY } from "../web/src/lib/links";
+import { codeRows, yearRows, insiderRows, memberRows, relatedTickers, colleagues, relatedCompanies, codeLabel, insiderPeriods, industryOf, NOT_COUNTED_LABEL } from "../web/src/lib/entity";
+import { autolink, flagHref, orgPath, GLOSSARY, EXCLUSION_FLAGS } from "../web/src/lib/links";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,7 @@ import type { Flagship, Person, Txn, Security, Company } from "../web/src/lib/fl
 import { decodeEntities } from "../web/src/lib/flagship";
 
 let nid = 1;
-const f4 = (personId: number, securityId: number, code: string, side: string, date: string, shares: number, value: number): Txn => ({ id: nid++, filingId: 1, personId, securityId, side, code, isDerivative: false, txnDate: date, disclosedAt: date, amountLow: null, amountHigh: null, shares, price: value / shares, lagDays: 1, is10b51: false, ownerType: null, assetType: "stock", source: "sec_form4", sourceUrl: null, filedAt: date, isPublished: true, value });
+const f4 = (personId: number, securityId: number, code: string, side: string, date: string, shares: number, value: number): Txn => ({ id: nid++, filingId: 1, personId, securityId, side, code, isDerivative: false, txnDate: date, disclosedAt: date, amountLow: null, amountHigh: null, shares, price: value / shares, lagDays: 1, is10b51: false, ownerType: null, assetType: "stock", source: "sec_form4", sourceUrl: null, filedAt: date, isPublished: true, value, ...(code === "P" ? { cls: { kind: "buy" as const, excl: null } } : code === "S" ? { cls: { kind: "sale" as const, excl: null } } : {}) });
 const ptr = (personId: number, securityId: number, side: string, date: string, low: number, high: number): Txn => ({ id: nid++, filingId: 2, personId, securityId, side, code: null, isDerivative: null, txnDate: date, disclosedAt: date, amountLow: low, amountHigh: high, shares: null, price: null, lagDays: 20, is10b51: null, ownerType: "self", assetType: "stock", source: "house_ptr", sourceUrl: null, filedAt: date, isPublished: true, value: high });
 
 function build() {
@@ -77,6 +77,9 @@ test("flagHref points each flag at its guide", () => {
   assert.equal(flagHref("10b5-1 plan", "sec_form4"), "/guides/rule-10b5-1-trading-plans/");
   assert.equal(flagHref("spouse", "senate_ptr"), "/guides/how-to-read-a-congressional-trade-report/#columns");
   assert.equal(flagHref("under review", "sec_form4"), null);
+  assert.equal(EXCLUSION_FLAGS.size, 5);
+  for (const f of EXCLUSION_FLAGS) assert.equal(flagHref(f, "sec_form4"), "/methodology/#real-buys");
+  assert.ok(EXCLUSION_FLAGS.has("Option exercise, not counted as a buy") && !EXCLUSION_FLAGS.has("10b5-1 plan purchase, not counted as a buy"));
 });
 
 test("autolink: first mention only, never itself, never inside links, headings, code or tables", () => {
@@ -120,30 +123,34 @@ test("decodeEntities: officer titles with XML escapes, single or double", () => 
   assert.equal(decodeEntities(null), null);
 });
 
-test("insiderPeriods: open-market P and S only, by disclosure date, people counted once", () => {
+test("insiderPeriods: real buys and counted sales only, by disclosure date, people counted once", () => {
   const since = (days: number) => (days === 90 ? "2026-01-01" : "2025-04-06");
   const row = (o: Partial<Txn> & { personId: number; code: string; side: string; d: string; shares: number; value: number | null }): Txn =>
     ({ ...f4(o.personId, 1, o.code, o.side, o.d, o.shares, o.value ?? 0), value: o.value, ...o });
   const txns: Txn[] = [
     row({ personId: 1, code: "P", side: "buy", d: "2026-02-01", shares: 100, value: 1000 }),
     row({ personId: 1, code: "P", side: "buy", d: "2026-02-02", shares: 50, value: null }),            // no usable price: shares only
-    row({ personId: 2, code: "S", side: "sell", d: "2026-01-01", shares: 400, value: 4400, is10b51: true }), // first day of the window is in
+    row({ personId: 2, code: "S", side: "sell", d: "2026-01-01", shares: 400, value: 4400, is10b51: true, cls: { kind: "sale", excl: "plan_10b5_1" } }), // first day of the window is in; its own line
+    row({ personId: 5, code: "S", side: "sell", d: "2026-01-15", shares: 100, value: 1100 }),
+    row({ personId: 1, code: "P", side: "buy", d: "2026-02-07", shares: 25, value: 250, is10b51: true, cls: { kind: "buy", excl: "plan_10b5_1" } }),      // plan purchase
+    row({ personId: 1, code: "P", side: "other", d: "2026-02-08", shares: 60, value: 60, filedSide: "buy", cls: { kind: "buy", excl: "option_exercise" } }), // exercise
     row({ personId: 3, code: "S", side: "sell", d: "2025-12-31", shares: 30, value: 300 }),            // 12 months only
     row({ personId: 3, code: "P", side: "buy", d: "2025-04-05", shares: 999, value: 999 }),             // before both windows
     row({ personId: 1, code: "A", side: "buy", d: "2026-02-03", shares: 5000, value: 0 }),              // award
     row({ personId: 1, code: "F", side: "sell", d: "2026-02-03", shares: 70, value: 700 }),             // withheld for tax
     row({ personId: 2, code: "P", side: "option", d: "2026-02-04", shares: 10, value: 10, isDerivative: true }), // derivative
-    row({ personId: 4, code: "S", side: "other", d: "2026-02-05", shares: 400, value: 4400, jointOf: 3 }),       // same trade, second filing
+    row({ personId: 4, code: "S", side: "other", d: "2026-02-05", shares: 400, value: 4400, jointOf: 3, cls: { kind: "sale", excl: "duplicate" } }),       // same trade, second filing
     ptr(3, 1, "buy", "2026-02-06", 1001, 15000),                                                        // congressional row
   ];
   const [q, y] = insiderPeriods(txns, since);
   assert.deepEqual([q!.label, q!.days, y!.label, y!.days], ["Last 3 months", 90, "Last 12 months", 365]);
   assert.deepEqual([q!.buys, q!.buyers, q!.sharesBought, q!.bought], [2, 1, 150, 1000]);
-  assert.deepEqual([q!.sells, q!.sellers, q!.sharesSold, q!.sold, q!.planSells], [1, 1, 400, 4400, 1]);
-  assert.deepEqual([q!.netShares, q!.net, q!.unpriced], [-250, -3400, 1]);
-  assert.deepEqual([y!.buys, y!.sells, y!.sellers, y!.sharesSold, y!.sold, y!.planSells, y!.netShares, y!.net], [2, 2, 2, 430, 4700, 1, -280, -3700]);
+  assert.deepEqual([q!.sells, q!.sellers, q!.sharesSold, q!.sold, q!.planSells, q!.notCounted], [1, 1, 100, 1100, 1, 2]);
+  assert.deepEqual([q!.netShares, q!.net, q!.unpriced], [50, -100, 1]);
+  assert.deepEqual([y!.buys, y!.sells, y!.sellers, y!.sharesSold, y!.sold, y!.planSells, y!.notCounted, y!.netShares, y!.net], [2, 2, 2, 130, 1400, 1, 2, 20, -400]);
   const none = insiderPeriods([], since);
   assert.deepEqual(none.map((p) => [p.buys, p.sells, p.netShares, p.net]), [[0, 0, 0, 0], [0, 0, 0, 0]]);
+  assert.equal(NOT_COUNTED_LABEL, "Not counted as buys or sales (option exercises, plan purchases)");
 });
 
 test("industry: the SEC's code and wording, with the division looked up from the code", () => {

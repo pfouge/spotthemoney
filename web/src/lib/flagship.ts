@@ -45,8 +45,9 @@ import { naicsLog } from "./naics";
 import { foreignIssuerRows, sharedMainTickers, issuerLog } from "./issuer";
 import postgres from "postgres";
 import { normalizeOrgName, FORM4_FLOOR, cleanSicCode, sicDivision } from "@stm/shared";
-import { refStatsMap, buildTxn, jointMap, unusablePriceLog } from "./txnbuild";
-import { markExerciseSales, exerciseLog } from "./exercise";
+import { refStatsMap, buildTxn, jointMap, unusablePriceLog, labelTrades, filingNotes, reviewList } from "./txnbuild";
+import { exerciseLog } from "./exercise";
+import { classLog, type FilingNotes } from "@stm/shared";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -121,7 +122,7 @@ async function load(): Promise<Flagship> {
            and source in ('sec_form4','house_ptr','senate_ptr')
            -- Form 4 filings filed before the site's record starts are left out (shared/src/floor.ts).
            and not (source = 'sec_form4' and filed_at < ${FORM4_FLOOR}::date)`,
-      sql<{ id: number; filing_id: number; person_id: number | null; security_id: number | null; side: string; txn_code: string | null; is_derivative: boolean | null; txn_date: string | null; disclosed_at: string | null; amount_low: number | null; amount_high: number | null; shares: number | null; price: number | null; disclosure_lag_days: number | null; is_10b5_1: boolean | null; owner_type: string | null; asset_type: string | null; owned_after: number | null }[]>`
+      sql<{ id: number; filing_id: number; person_id: number | null; security_id: number | null; side: string; txn_code: string | null; is_derivative: boolean | null; txn_date: string | null; disclosed_at: string | null; amount_low: number | null; amount_high: number | null; shares: number | null; price: number | null; disclosure_lag_days: number | null; is_10b5_1: boolean | null; owner_type: string | null; asset_type: string | null; owned_after: number | null; note_ids?: unknown; exercise_price?: number | null; underlying_shares?: number | null }[]>`
         -- owned_after: "shares owned following the transaction" from the stored Form 4 payload. Rows are
         -- written in payload order, so the n-th row of a filing is the n-th payload entry; the share
         -- count is checked so a mismatch gives null rather than a wrong holding (used by lib/joint.ts).
@@ -135,7 +136,16 @@ async function load(): Promise<Flagship> {
                      and (f.payload->'transactions'->t.ord->>'shares') ~ '^[0-9]+(\\.[0-9]+)?$'
                      and (f.payload->'transactions'->t.ord->>'shares')::float8 = t.shares::float8
                      and (f.payload->'transactions'->t.ord->>'sharesOwnedAfter') ~ '^[0-9]+(\\.[0-9]+)?$'
-                    then (f.payload->'transactions'->t.ord->>'sharesOwnedAfter')::float8 end as owned_after
+                    then (f.payload->'transactions'->t.ord->>'sharesOwnedAfter')::float8 end as owned_after,
+               case when f.source = 'sec_form4'
+                     and (f.payload->'transactions'->t.ord->>'shares') ~ '^[0-9]+(\\.[0-9]+)?$'
+                     and (f.payload->'transactions'->t.ord->>'shares')::float8 = t.shares::float8
+                     and jsonb_typeof(f.payload->'transactions'->t.ord->'noteIds') = 'array'
+                    then f.payload->'transactions'->t.ord->'noteIds' end as note_ids,
+               case when f.source = 'sec_form4' and (f.payload->'transactions'->t.ord->>'exercisePrice') ~ '^[0-9]+(\\.[0-9]+)?$'
+                    then (f.payload->'transactions'->t.ord->>'exercisePrice')::float8 end as exercise_price,
+               case when f.source = 'sec_form4' and (f.payload->'transactions'->t.ord->>'underlyingShares') ~ '^[0-9]+(\\.[0-9]+)?$'
+                    then (f.payload->'transactions'->t.ord->>'underlyingShares')::float8 end as underlying_shares
           from t join site_filings f on f.id = t.filing_id
          where t.review in ('auto_approved','approved') and t.confidence >= 0.9
            and f.review in ('auto_approved','approved') and f.confidence >= 0.9
@@ -270,9 +280,24 @@ async function load(): Promise<Flagship> {
     // The same trade reported in more than one filing counts once (lib/joint.ts). The filer's own
     // page keeps the row as filed; every list that spans filers gets it with side "other", which
     // takes it out of the buy/sell totals the same way a derivative row is.
-    markExerciseSales(built); // lib/exercise.ts: sales of shares from options exercised the same day
-    console.log(exerciseLog(built, "tracked"));
     const joint = jointMap(built, ownedAfter);
+    const RAWBY = new Map(txnRows.map((t) => [t.id, t]));
+    // The one classification of Form 4 purchases and sales (shared/src/tradeclass.ts). It reads the
+    // footnotes of filings with a purchase, and of sales only where the filing records row ids.
+    const classNotes = new Map<number, FilingNotes>();
+    try {
+      const want = [...new Set(built.filter((t) => t.source === "sec_form4" && t.isDerivative !== true && (t.code === "P" || (t.code === "S" && Array.isArray(RAWBY.get(t.id)?.note_ids)))).map((t) => t.filingId))];
+      for (let i = 0; i < want.length; i += 10000) {
+        const part = want.slice(i, i + 10000);
+        for (const r of await sql<{ id: number; notes: unknown; ids: unknown }[]>`
+          select id, payload->'footnotes' as notes, payload->'footnoteIds' as ids from filings
+           where id = any(${sql.array(part)}::bigint[]) and jsonb_typeof(payload->'footnotes') = 'array' and jsonb_array_length(payload->'footnotes') > 0`) classNotes.set(r.id, filingNotes(r.notes, r.ids));
+      }
+    } catch (err) { console.warn("[web] footnotes for the trade classes not read:", (err as Error).message); }
+    const labels = labelTrades(built, (id) => RAWBY.get(id), joint, classNotes); // also sets exerciseSale (sales tied to an option exercise)
+    console.log(classLog(labels.values(), "web, tracked"));
+    model.classReview = reviewList(built, "tracked");
+    console.log(exerciseLog(built, "tracked"));
     const byId = new Map(built.map((t) => [t.id, t]));
     for (const own of built) {
       const jointOf = joint.get(own.id) ?? null;

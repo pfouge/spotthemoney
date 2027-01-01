@@ -1,20 +1,21 @@
 // The home first screen's figures, worked out from the build model with the same sets and dates the hubs use
 // (washhub-build.ts). No query of its own.
 import type { Flagship } from "./flagship";
+import { isCountedTrade } from "@stm/shared";
 import { allFormFourTxns, securityPath, personPath } from "./flagship";
 import { siteEventsHub } from "./events8k-build";
 import { sitePlanned } from "./plannedsales-build";
 import { siteLarge } from "./largeholders-build";
 import { siteCompanyByCik } from "./form144-build";
 import { unpackHub } from "./events8k";
-import { buildRoutes, topActive, type HomeInputs, type RouteTile, type ActiveItem } from "./hometop";
+import { buildRoutes, homeOnly, HOME_HIDDEN_ROUTES, topActive, type HomeInputs, type RouteTile, type ActiveItem } from "./hometop";
 
 export function homeInputs(m: Flagship, companies: number, rates: { tenYear: string; ibond: string } | null): HomeInputs {
   const built = m.builtAt.slice(0, 10);
   const pub = m.txns.filter((t) => t.isPublished);
   const congressDates = pub.filter((t) => t.source !== "sec_form4").map((t) => t.disclosedAt);
   const members = [...m.people.values()].filter((p) => p.isCongress).length;
-  const openMarket = allFormFourTxns(m).filter((t) => t.isPublished && !t.isDerivative && t.jointOf == null && ((t.code === "P" && t.side === "buy") || (t.code === "S" && t.side === "sell")));
+  const openMarket = allFormFourTxns(m).filter((t) => t.isPublished && t.jointOf == null && isCountedTrade(t) && (t.side === "buy" || t.side === "sell"));
   const ev = unpackHub(siteEventsHub(m).data);
   const pl = sitePlanned(m).all, lh = siteLarge(m).all;
   const siteCos = new Set([...siteCompanyByCik(m).entries()].filter(([, c]) => c.slug).map(([cik]) => cik));
@@ -37,8 +38,8 @@ export function homeInputs(m: Flagship, companies: number, rates: { tenYear: str
   };
 }
 
-export function homeRoutes(m: Flagship, companies: number, rates: { tenYear: string; ibond: string } | null): RouteTile[] {
-  return buildRoutes(homeInputs(m, companies, rates));
+export function homeRoutes(m: Flagship, companies: number): RouteTile[] {
+  return homeOnly(buildRoutes(homeInputs(m, companies, null)), HOME_HIDDEN_ROUTES);
 }
 
 /** Three tickers and three members with the most trades disclosed in the last 30 days (counts only). */

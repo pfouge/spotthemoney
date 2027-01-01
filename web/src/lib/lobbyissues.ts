@@ -80,6 +80,18 @@ const bump = (m: Map<string, IssueParty>, name: string | null, amount: number) =
   e.amount += amount; e.filings++; m.set(name, e);
 };
 
+/**
+ * The filing year the lobbying pages show: the current year once its reports have started to arrive,
+ * the year before until then. A year's first quarterly reports are due in April, so on 1 January the
+ * current year holds nothing (on 2027-01-01 every lobbying page and tile read "0 filings in 2027").
+ */
+export const LOBBY_YEAR_MIN_SHARE = 0.05;
+export function lobbyingYear(rows: readonly { year: number | null }[], now: Date = new Date()): number {
+  const y = now.getUTCFullYear(); let cur = 0, prev = 0;
+  for (const r of rows) { if (r.year === y) cur++; else if (r.year === y - 1) prev++; }
+  return prev > 0 && cur < prev * LOBBY_YEAR_MIN_SHARE ? y - 1 : y;
+}
+
 /** One entry per issue that any filing on record lists; figures are for `year`. Largest reported amount first. */
 const built = new WeakMap<LobbyingRow[], { year: number; names: Map<string, string>; issues: Issue[] }>();
 export function buildIssues(rows: LobbyingRow[], names: Map<string, string>, year: number): Issue[] {

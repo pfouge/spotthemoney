@@ -3,20 +3,26 @@ import assert from "node:assert/strict";
 import {
   CLUSTER_DAYS, CLUSTER_MIN_INSIDERS, CONGRESS_MIN_LOW, LARGE_SALE_MIN, STAKE_MIN_PCT, STAKE_MIN_VALUE,
   buildFeed, eligible, findClusters, findClusterSells, reasonsOf, selectFeed, resolveView, sinceOf, topLists, countLine, emptyLine, presetFromHash, PRESET_HASH, PRESETS,
-  CLUSTER_SELL_MIN_INSIDERS, CLUSTER_SELL_MIN_VALUE, CLUSTER_SELL_MIN_PCT, DEFAULT_STATE, type NRow,
+  CLUSTER_SELL_MIN_INSIDERS, CLUSTER_SELL_MIN_VALUE, CLUSTER_SELL_MIN_PCT, DEFAULT_STATE, CLUSTER_MIN_TOTAL, STRONG_NOTE, sentenceText, stateFromHash, hashWithState, effectiveSort, smallCount, smallLine, clusterFacts, type NRow,
 } from "../web/src/lib/notable";
 
 const ALL = { ...DEFAULT_STATE, preset: "all" as const };
 const CL = { ...DEFAULT_STATE, preset: "cluster" as const };
 let n = 0;
+/** The class the build would give the row (shared/src/tradeclass.ts). */
+function cls(r: Pick<NRow, "code" | "is10b51" | "source">): NRow["cls"] {
+  if (r.source !== "sec_form4" || (r.code !== "P" && r.code !== "S")) return null;
+  return { kind: r.code === "P" ? "buy" : "sale", excl: r.is10b51 ? "plan_10b5_1" : null };
+}
 function row(o: Partial<NRow> = {}): NRow {
   n++;
-  return {
+  const out: NRow = {
     id: n, personId: n, name: `Person ${n}`, path: `/insiders/p${n}/`, role: "CEO", companyKey: "c1", company: "Acme", ticker: "ACME", stockPath: "/stocks/acme/",
     source: "sec_form4", code: "P", side: "buy", isDerivative: false, is10b51: false, jointOf: null, isPublished: true,
     txnDate: "2026-11-10", disclosedAt: "2026-11-12", value: 50_000, shares: 1000, price: 50, amountLow: null, change: 1,
     valueLabel: "$50K", subLabel: "1,000 × $50", changeLabel: "+1.0%", srcUrl: "https://example.test/f", srcLabel: "Form 4", ...o,
   };
+  return { ...out, cls: "cls" in o ? o.cls : cls(out) };
 }
 const cong = (o: Partial<NRow> = {}) => row({ source: "house_ptr", code: null, shares: null, price: null, value: 50_000, amountLow: 15_001, change: null, role: "Rep. D-AZ-4", ...o });
 
@@ -214,7 +220,7 @@ test("a company with both a cluster buy and a cluster sell shows both; All folds
   ];
   const d = feed(rows);
   assert.equal(d.clusters.length, 2);
-  const cl = selectFeed(d, CL);
+  const cl = selectFeed(d, { ...CL, sort: "new" });
   assert.deepEqual(cl.map((e) => (e.k === "c" ? e.b : -1)), [0, 1], "Clusters preset: newest disclosure first (sell filed 11-13), buys before sells only on a tie");
   assert.equal(selectFeed(d, { ...CL, preset: "cbuy" }).length, 1);
   assert.equal(selectFeed(d, { ...CL, preset: "csell" }).length, 1);
@@ -234,13 +240,13 @@ test("ordering in Clusters: newest disclosure first; ties buys before sells, the
     seller(7, "2026-11-05", "2026-11-13", { value: 900_000 }, "c4"), seller(8, "2026-11-06", "2026-11-13", { value: 900_000 }, "c4"), seller(9, "2026-11-07", "2026-11-13", { value: 900_000 }, "c4"),
   ];
   const d = feed(rows);
-  const c = selectFeed(d, CL) as ReturnType<typeof findClusters>;
+  const c = selectFeed(d, { ...CL, sort: "new" }) as ReturnType<typeof findClusters>;
   assert.deepEqual(c.map((x) => x.d), ["2026-11-14", "2026-11-13", "2026-11-13", "2026-11-13"]);
   assert.deepEqual(c.slice(1).map((x) => [x.b, x.v]), [[1, 150_000], [0, 2_700_000], [0, 900_000]], "buy first on the tie, then larger sell");
 });
 
 test("default state is Clusters, 7 days, newest; presets and hash values", () => {
-  assert.deepEqual(DEFAULT_STATE, { win: 7, preset: "cbuy", q: "", sort: "new" });
+  assert.deepEqual(DEFAULT_STATE, { win: 7, preset: "cbuy", q: "", sort: "strong", small: false });
   assert.deepEqual(PRESETS.map((p) => p.label), ["Cluster buys", "Cluster sells", "All clusters", "Insider buys", "Stake changes", "Large sales", "Congress", "All"]);
   assert.deepEqual(Object.values(PRESET_HASH), ["clusters", "cbuy", "csell", "buys", "stake", "sales", "congress", "all"]);
   for (const p of PRESETS) assert.equal(presetFromHash(PRESET_HASH[p.id]), p.id);
@@ -276,4 +282,81 @@ test("Clusters falls back from 7 to 30 days, then offers All", () => {
 test("wording has no em-dashes and never says signal, bullish or bearish", () => {
   const texts = [countLine(0, 0, CL, "2026-11-15", true), emptyLine(CL, true), emptyLine(ALL), ...PRESETS.map((p) => p.label)];
   for (const t of texts) { assert.ok(!/—/.test(t), t); assert.ok(!/signal|bullish|bearish/i.test(t), t); }
+});
+
+// ── small clusters, the Strongest order, the facts on a cluster row ───────────────────────
+const group = (co: string, value: number, filed = "2026-11-12", o: Partial<NRow> = {}) =>
+  [1, 2, 3].map((i) => row({ personId: Number(co.slice(1)) * 100 + i, name: `${co} ${i}`, companyKey: co, ticker: co.toUpperCase(), value, txnDate: "2026-11-10", disclosedAt: filed, ...o }));
+
+test("a cluster buy under $100,000 of real buys is hidden until asked for, and counted", () => {
+  assert.equal(CLUSTER_MIN_TOTAL, 100_000);
+  const d = feed([...group("c1", 20_000), ...group("c2", 40_000), ...group("c3", 33_334)]);
+  const cbuy = { ...DEFAULT_STATE, win: 7 as const };
+  assert.deepEqual(selectFeed(d, cbuy).map((e) => e.tk).sort(), ["C2", "C3"], "$60,000 is small, $100,002 and $120,000 are not");
+  assert.equal(smallCount(d, cbuy), 1);
+  assert.equal(smallLine(1), "1 small cluster hidden (under $100,000 of real buys)");
+  assert.equal(smallLine(3), "3 small clusters hidden (under $100,000 of real buys)");
+  assert.equal(smallLine(0), "");
+  assert.equal(selectFeed(d, { ...cbuy, small: true }).length, 3);
+  assert.equal(smallCount(d, { ...cbuy, preset: "buys" }), 0, "the switch means nothing where no cluster is listed");
+  assert.equal(smallCount(d, { ...cbuy, q: "c2" }), 0, "the count follows the search");
+  assert.equal(selectFeed(d, ALL).filter((e) => e.k === "r").length, 3, "All lists the members of a hidden cluster on their own");
+  assert.equal(selectFeed(d, { ...ALL, small: true }).filter((e) => e.k === "r").length, 0);
+});
+
+test("cluster sells are never hidden as small", () => {
+  const d = feed(group("c1", 300_000, "2026-11-12", { code: "S", side: "sell", change: -25 }));
+  assert.equal(selectFeed(d, { ...CL, win: 30 }).length, 1);
+  assert.equal(smallCount(d, CL), 0);
+});
+
+test("Strongest is the default for cluster buys; other presets list newest; sells follow buys", () => {
+  assert.equal(effectiveSort(DEFAULT_STATE), "strong");
+  assert.equal(effectiveSort({ ...DEFAULT_STATE, preset: "buys" }), "new");
+  assert.equal(effectiveSort({ ...DEFAULT_STATE, preset: "csell" }), "new");
+  assert.equal(effectiveSort({ ...DEFAULT_STATE, sort: "large" }), "large");
+  const d = feed([
+    ...group("c1", 50_000, "2026-11-14", { role: "Director" }), // newest, weakest
+    ...group("c2", 2_000_000, "2026-11-12"),
+    ...group("c3", 300_000, "2026-11-13", { code: "S", side: "sell", change: -25 }),
+  ]);
+  assert.deepEqual(selectFeed(d, { ...CL }).map((e) => e.tk), ["C2", "C1", "C3"]);
+  assert.deepEqual(selectFeed(d, { ...CL, sort: "new" }).map((e) => e.tk), ["C1", "C3", "C2"]);
+  assert.deepEqual(selectFeed(d, { ...CL, sort: "large" }).map((e) => e.tk), ["C2", "C3", "C1"]);
+});
+
+test("Strongest ties: newest filing, then larger total", () => {
+  // both past every cap: 8+ buyers is not needed, equal shares of each part are
+  const capped = (co: string, value: number, filed: string) => group(co, value, filed, { change: 100, shares: 1000, ownedAfter: 1000 });
+  const d = feed([...capped("c1", 5_000_000, "2026-11-12"), ...capped("c2", 6_000_000, "2026-11-12"), ...capped("c3", 5_000_000, "2026-11-13")]);
+  assert.deepEqual(selectFeed(d, CL).map((e) => e.tk), ["C3", "C2", "C1"]);
+});
+
+test("a cluster buy carries buyers largest first with role and stake, and its row says the facts", () => {
+  const rows = [
+    row({ personId: 1, name: "Small", role: "Director", value: 20_000, shares: 100, ownedAfter: 1100, companyKey: "c1" }),
+    row({ personId: 2, name: "Big", role: "Chief Executive Officer", value: 200_000, shares: 1000, ownedAfter: 1000, companyKey: "c1" }),
+    row({ personId: 3, name: "Mid", role: "Director", value: 30_000, shares: 100, ownedAfter: 1100, companyKey: "c1" }),
+  ];
+  const c = feed(rows).clusters[0]!;
+  assert.deepEqual(c.who.map((w) => w.n), ["Big", "Mid", "Small"]);
+  assert.deepEqual(c.by!.map((x) => [x.r, x.v, x.s]), [["Chief Executive Officer", 200_000, "new"], ["Director", 30_000, 10], ["Director", 20_000, 10]]);
+  assert.equal(clusterFacts(c), "$250,000 total · 3 buyers · CEO, 2 directors · stake +82%");
+  assert.equal(findClusterSells([seller(1), seller(2), seller(3)])[0]!.by, undefined);
+});
+
+test("order wording: the note is the published one and no row calls a stock strong", () => {
+  assert.equal(STRONG_NOTE, "Order only: most dollars, buyers, senior roles and stake increase first. Not a rating of the stock and not a prediction.");
+  const c = feed(group("c1", 500_000)).clusters[0]!;
+  assert.ok(!/strong|score|rank|grade|rating/i.test(clusterFacts(c) + sentenceText(c)));
+});
+
+test("the hash keeps the small-cluster switch and the sort", () => {
+  const s = { ...DEFAULT_STATE, small: true, sort: "new" as const };
+  assert.deepEqual(stateFromHash("#small=1&ns=new"), s);
+  assert.deepEqual(stateFromHash(""), DEFAULT_STATE);
+  assert.equal(stateFromHash("#ns=strong").sort, "strong");
+  assert.equal(stateFromHash("#small=yes").small, false);
+  assert.equal(hashWithState("#v=net", s), "v=net&ns=new&small=1");
+  assert.equal(hashWithState("#v=net&small=1&ns=new", DEFAULT_STATE), "v=net");
 });

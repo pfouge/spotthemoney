@@ -12,7 +12,7 @@
 // Rule for all three: a link is added only where the target is certain. No fuzzy matching.
 import type { Flagship, Company } from "./flagship";
 import { companyPath } from "./flagship-core";
-import { normalizeOrgName } from "@stm/shared";
+import { normalizeOrgName, exclusionLabel } from "@stm/shared";
 import { isHistFlag } from "./tickerhistory";
 
 // ── organisations ────────────────────────────────────────────────────────────────────────
@@ -35,11 +35,19 @@ export function orgPath(m: Flagship, name: string | null | undefined): string | 
 
 // ── flags ────────────────────────────────────────────────────────────────────────────────
 const G = (slug: string, hash = "") => `/guides/${slug}/${hash ? `#${hash}` : ""}`;
+/** Where the rule for what counts as a buy is explained. */
+export const REAL_BUYS_HREF = "/methodology/#real-buys";
+/** The "not counted" reason flags a table adds beside the plan and repeat-filing flags (those two keep their own). */
+export const EXCLUSION_FLAGS: ReadonlySet<string> = new Set([
+  ...(["option_exercise", "espp", "drip", "company_plan"] as const).map((excl) => exclusionLabel({ kind: "buy", excl })!),
+  exclusionLabel({ kind: "sale", excl: "exercise_sale" })!,
+]);
 /** The guide that explains a trade-table flag; null when there is none (e.g. "under review"). */
 export function flagHref(flag: string, source: string): string | null {
   const form4 = source === "sec_form4";
   // "first on record", "3rd buy in a row" (lib/tickerhistory.ts): congressional rows only.
   if (isHistFlag(flag)) return form4 ? null : G("how-to-read-a-congressional-trade-report", "ticker-history");
+  if (EXCLUSION_FLAGS.has(flag)) return form4 ? REAL_BUYS_HREF : null;
   switch (flag) {
     case "late": return form4 ? G("what-is-form-4", "when") : G("late-congressional-trade-disclosures", "how-counted");
     case "10b5-1 plan": return G("rule-10b5-1-trading-plans");

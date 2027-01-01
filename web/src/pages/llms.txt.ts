@@ -49,6 +49,7 @@ ${SITE_URL}/corrections/. Sitemaps: ${SITE_URL}/sitemap-index.xml
 
 ## Follow the Money (SEC EDGAR, House Clerk, FEC, Senate LDA, USAspending)
 - [Insider trades](${SITE_URL}/insiders/): newest Form 4 filings, cluster buys, CEO/CFO buys, officer sales (${num(c.insiderTxns ?? 0)} transactions on record).
+- [Setups](${SITE_URL}/setups/): stocks with a cluster of insider buys, a large insider buy, or buys by both insiders and Congress in the last 30 days of filings. Not a rating.
 - [Congress stock trades](${SITE_URL}/congress/): STOCK Act disclosures, days-to-report, late filers (${num(c.congressTxns ?? 0)} trades on record).
 - [Congress trade screener](${SITE_URL}/congress-trades/): every transaction in the House and Senate periodic transaction reports on record in one table; filters for member, ticker, chamber, party, state, committee, side, amount range, owner, disclosure date and late reports. Amounts are the ranges the reports give.
 - [Member directory](${SITE_URL}/congress-members/): every member of Congress on record with trade counts; filters for chamber, party, state, committee and recent activity.

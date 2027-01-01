@@ -207,6 +207,20 @@ export interface FeedRow {
   ticker: string | null; security_name: string | null; source: string; source_url: string | null;
 }
 
+/** Trades shown on the row of a followed page that has no card (most stocks and insiders outside the tracked set). */
+export const PLAIN_ROW_TRADES = 3;
+/**
+ * The feed rows that belong to one followed page, newest disclosure first. The feed names one
+ * followed page per trade, so a stock or a person is also matched on the row's own ticker or slug.
+ */
+export function itemTrades(rows: FeedRow[], item: { kind: Kind; key: string }): FeedRow[] {
+  return rows.filter((r) => (r.kind === item.kind && r.key === item.key)
+      || (item.kind === "stock" && r.ticker?.toLowerCase() === item.key)
+      || ((item.kind === "insider" || item.kind === "member") && r.person_slug === item.key))
+    .sort((a, b) => b.disclosed_at.localeCompare(a.disclosed_at) || b.txn_id - a.txn_id)
+    .slice(0, PLAIN_ROW_TRADES);
+}
+
 const money = (v: number): string => {
   const a = Math.abs(v);
   return a >= 1e9 ? `$${(a / 1e9).toFixed(a >= 1e10 ? 0 : 1)}B` : a >= 1e6 ? `$${(a / 1e6).toFixed(a >= 1e7 ? 0 : 1)}M` : a >= 1e3 ? `$${Math.round(a / 1e3)}K` : `$${Math.round(a)}`;

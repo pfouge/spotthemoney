@@ -2,9 +2,8 @@
 // selection live in lib/notable.ts (shared with the build, which writes the default view into the
 // HTML). All text goes in as text nodes (scripts/dom.ts): names and labels come from filings.
 import { h, type Kids } from "./dom";
-import { sentence, alsoTraded, longDate, DEFAULT_STATE, FEED_PAGE, PREVIEW_ROWS, PREVIEW_ROWS_PHONE, PRESETS, PRESET_HASH, REASON_LABEL, SORTS, WINDOWS, countLine, capLine, emptyLine, presetFromHash, resolveView, type Entry, type FeedItem, type FeedCluster, type FeedState, type NotableData, type Preset, type SortKey, type Win } from "../lib/notable";
+import { sentence, alsoTraded, clusterFacts, effectiveSort, hasStrongSort, listsClusterBuys, smallCount, smallLine, longDate, FEED_PAGE, PREVIEW_ROWS, PREVIEW_ROWS_PHONE, REASON_LABEL, countLine, capLine, emptyLine, stateFromHash, hashWithState, resolveView, type Entry, type FeedItem, type FeedCluster, type FeedState, type NotableData, type Preset, type SortKey, type Win } from "../lib/notable";
 
-const KEYS = ["nw", "np", "nq", "ns"] as const;
 
 const cell = (cls: string, ...kids: Kids) => h("div", { class: `nf-c ${cls}` }, ...kids);
 const sub = (t: string) => h("span", { class: "nf-sub" }, t);
@@ -17,7 +16,10 @@ function expander(label: string): HTMLElement {
 
 const day = (e: Entry) => cell("nf-date", h("time", { datetime: e.d }, longDate(e.d)));
 /** "4 insiders bought $10.5M of JUSH": the words come from lib/notable.ts, as in the built page. */
-const say = (e: Entry) => h("p", { class: "nf-c nf-say" }, ...sentence(e).map((p) => (p.href ? h("a", { href: p.href, class: p.cls }, p.t) : p.cls ? h("span", { class: p.cls }, p.t) : p.t)));
+const say = (e: Entry) => {
+  const facts = e.k === "c" ? clusterFacts(e) : "";
+  return h("p", { class: "nf-c nf-say" }, ...sentence(e).map((p) => (p.href ? h("a", { href: p.href, class: p.cls }, p.t) : p.cls ? h("span", { class: p.cls }, p.t) : p.t)), ...(facts ? [h("span", { class: "nf-facts" }, facts)] : []));
+};
 
 function itemEl(e: FeedItem): HTMLElement {
   return h("li", { class: "nf-item" }, day(e), say(e),
@@ -44,29 +46,10 @@ function clusterEl(e: FeedCluster): HTMLElement {
   );
 }
 
-export function readState(hash: string): FeedState {
-  const p = new URLSearchParams(hash.replace(/^#/, ""));
-  const w = Number(p.get("nw"));
-  const np = presetFromHash(p.get("np")), ns = p.get("ns") as SortKey | null;
-  return {
-    win: (WINDOWS as readonly number[]).includes(w) ? (w as Win) : DEFAULT_STATE.win,
-    preset: np ?? DEFAULT_STATE.preset,
-    q: (p.get("nq") ?? "").slice(0, 60),
-    sort: ns && SORTS.some((x) => x.id === ns) ? ns : DEFAULT_STATE.sort,
-  };
-}
-
-/** Writes the feed's keys into the hash and leaves every other key (the map's) alone. */
-export function writeState(s: FeedState): void {
-  const p = new URLSearchParams(location.hash.replace(/^#/, ""));
-  for (const k of KEYS) p.delete(k);
-  if (s.win !== DEFAULT_STATE.win) p.set("nw", String(s.win));
-  if (s.preset !== DEFAULT_STATE.preset) p.set("np", PRESET_HASH[s.preset]);
-  if (s.q.trim()) p.set("nq", s.q.trim());
-  if (s.sort !== DEFAULT_STATE.sort) p.set("ns", s.sort);
-  const str = p.toString();
+const writeState = (s: FeedState): void => {
+  const str = hashWithState(location.hash, s);
   history.replaceState(null, "", str ? `#${str}` : location.pathname + location.search);
-}
+};
 
 function init(root: HTMLElement): void {
   const allBtn = () => { const b = h("button", { type: "button", class: "btn nf-all", "data-nf-all": true }, "Show all notable trades"); b.addEventListener("click", () => set({ preset: "all" })); return b; };
@@ -78,8 +61,12 @@ function init(root: HTMLElement): void {
   const more = root.querySelector<HTMLButtonElement>("[data-nf-more]")!;
   const input = root.querySelector<HTMLInputElement>("[data-nq]")!;
   const sortSel = root.querySelector<HTMLSelectElement>("[data-ns]")!;
+  const orderEl = root.querySelector<HTMLElement>("[data-nf-order]");
+  const smallRow = root.querySelector<HTMLElement>("[data-nf-smallrow]");
+  const smallBox = root.querySelector<HTMLInputElement>("[data-nf-small]");
+  const hiddenEl = root.querySelector<HTMLElement>("[data-nf-hidden]");
   let data: NotableData | null = null;
-  let state = readState(location.hash);
+  let state = stateFromHash(location.hash);
   let visible = FEED_PAGE;
   let preview = true; // only the first rows show until the first "Show more"
   const previewRows = () => (matchMedia("(max-width: 640px)").matches ? PREVIEW_ROWS_PHONE : PREVIEW_ROWS);
@@ -89,7 +76,12 @@ function init(root: HTMLElement): void {
     root.querySelectorAll<HTMLButtonElement>("[data-nw]").forEach((b) => { const on = Number(b.dataset.nw) === shownWin; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
     root.querySelectorAll<HTMLButtonElement>("[data-np]").forEach((b) => { const on = b.dataset.np === state.preset; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
     if (document.activeElement !== input) input.value = state.q;
-    sortSel.value = state.sort;
+    const strongOpt = sortSel.querySelector<HTMLOptionElement>('option[value="strong"]');
+    if (strongOpt) strongOpt.hidden = strongOpt.disabled = !hasStrongSort(state.preset);
+    sortSel.value = effectiveSort(state);
+    if (orderEl) orderEl.hidden = effectiveSort(state) !== "strong";
+    if (smallRow) smallRow.hidden = !listsClusterBuys(state.preset);
+    if (smallBox) smallBox.checked = state.small;
   };
 
   const render = () => {
@@ -104,6 +96,8 @@ function init(root: HTMLElement): void {
     ul.toggleAttribute("data-preview", preview);
     ul.replaceChildren(...shown.map((e: Entry) => (e.k === "c" ? clusterEl(e) : itemEl(e))));
     ul.hidden = all.length === 0;
+    // with the switch on nothing is hidden, so there is no count
+    if (hiddenEl) hiddenEl.textContent = state.small ? "" : smallLine(smallCount(data, { ...state, win: view.win }));
     if (capEl) capEl.textContent = capLine(data, { ...state, win: view.win });
     count.textContent = all.length ? countLine(all.length, shown.length, { ...state, win: view.win }, data.newest, view.fellBack) : "";
     emptyEl.hidden = all.length > 0;
@@ -115,6 +109,7 @@ function init(root: HTMLElement): void {
 
   root.querySelectorAll<HTMLButtonElement>("[data-nw]").forEach((b) => b.addEventListener("click", () => set({ win: Number(b.dataset.nw) as Win })));
   root.querySelectorAll<HTMLButtonElement>("[data-np]").forEach((b) => b.addEventListener("click", () => set({ preset: b.dataset.np as Preset })));
+  smallBox?.addEventListener("change", () => set({ small: smallBox.checked }));
   input.addEventListener("input", () => set({ q: input.value }));
   sortSel.addEventListener("change", () => set({ sort: sortSel.value as SortKey }));
   more.addEventListener("click", () => { if (preview) preview = false; else visible += FEED_PAGE; render(); });
@@ -125,7 +120,7 @@ function init(root: HTMLElement): void {
     b.setAttribute("aria-expanded", String(open));
     b.closest("li")?.querySelector<HTMLElement>(".nf-detail")?.toggleAttribute("hidden", !open);
   });
-  window.addEventListener("hashchange", () => { const s = readState(location.hash); if (JSON.stringify(s) !== JSON.stringify(state)) { state = s; visible = FEED_PAGE; preview = true; input.value = state.q; render(); } });
+  window.addEventListener("hashchange", () => { const s = stateFromHash(location.hash); if (JSON.stringify(s) !== JSON.stringify(state)) { state = s; visible = FEED_PAGE; preview = true; input.value = state.q; render(); } });
 
   paintControls();
   root.dataset.nf = "loading";

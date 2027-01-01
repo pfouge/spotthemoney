@@ -4,8 +4,8 @@
 // build-time JSON at /data/heatmap-<kind>.json. Two kinds share one component:
 //   congress  — scope All / House / Senate / Democrats / Republicans, member picker
 //   insiders  — scope All / Officers / Directors / 10% owners, filer picker, open-market-only
-//               10b5-1 and exercise-sale switches (defaults: open-market only, plans and sales of
-//               shares from options exercised the same day excluded; lib/exercise.ts)
+//               10b5-1, option-exercise and employee-plan switches (defaults: real buys and counted sales
+//               only, shared/src/tradeclass.ts). The note under a full-size map says so (lib/mapnote.ts).
 // Both: window 7D/30D/90D/1Y, view Net/Buying/Selling, ticker filter, ticker/filer side list.
 // Redesign pass 2 (2026-11-23): one control line (an optional `lead` slot, window, view), every other filter in the
 // "More filters" disclosure with a count of the active ones; the chart opens 420px tall. The hooks (data-ctl, data-seg) are unchanged.
@@ -19,6 +19,7 @@
 // on the scatter). `win` and `view` change that for one instance.
 import { CAP_BANDS } from "../lib/capband";
 import { getFlagship, senateShown } from "../lib/flagship";
+import { mapNote } from "../lib/mapnote";
 const hasSenate = senateShown(await getFlagship());
 interface Props { kind: "congress" | "insiders" | "all"; primary?: boolean; height?: number; id?: string; compact?: boolean; chart?: "scatter" | "map"; view?: "net" | "buy" | "sell"; win?: 7 | 30 | 90 | 365; }
 const { kind, primary = false, compact = false, id = `hm-${kind}` } = Astro.props as Props;
@@ -89,8 +90,13 @@ const hasInsiders = kind !== "congress";
           </div>
         )}
         {hasInsiders && (
-          <div class="ctl"><span class="lbl">Option exercise sales</span>
-            <div class="seg" data-seg="ex" title="Sales of shares from options exercised the same day, in the same Form 4. Left out by default: they are how option pay is cashed in."><button type="button" data-v="exclude" class="on">No exercise sales</button><button type="button" data-v="include">With exercise sales</button></div>
+          <div class="ctl"><span class="lbl">Option exercises</span>
+            <div class="seg" data-seg="ex" title="Shares bought by exercising an option, and sales of shares from options exercised that day. Left out by default: they are how option pay is taken and cashed in."><button type="button" data-v="exclude" class="on">No option exercises</button><button type="button" data-v="include">With option exercises</button></div>
+          </div>
+        )}
+        {hasInsiders && (
+          <div class="ctl"><span class="lbl">Employee plan and dividend purchases</span>
+            <div class="seg" data-seg="cp" title="Purchases made by an employee stock purchase plan, a dividend reinvestment or a company plan such as a 401(k). Left out by default: the insider did not choose the day or the price."><button type="button" data-v="exclude" class="on">Not included</button><button type="button" data-v="include">Included</button></div>
           </div>
         )}
         <div class="ctl"><span class="lbl">Market cap</span>
@@ -130,6 +136,8 @@ const hasInsiders = kind !== "congress";
       <div class="hm-side-rows"></div>
     </aside>
   </div>
+
+  {hasInsiders && !compact && <p class="small soft" data-hm-note>{mapNote({ codes: "open", plan: false, ex: false, cp: false })}</p>}
 
   <div class="hm-foot">
     <div class="hm-legend"></div>

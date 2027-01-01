@@ -3,7 +3,7 @@
 // counts once. Pure (no database, no Node APIs): lib/flagship.ts feeds it every row at build time,
 // and lib/server/od.ts feeds it one entity's rows when the Worker renders a page on demand, so the
 // two can never disagree about a number.
-import { tradeValue, unitPrice, median, priceUnusable, WEAK_REF_ROWS, MAX_UNCONFIRMED_PRICE, MAX_IMPLIED_COMPANY_VALUE, IMPLIED_TEST_MIN_PRICE } from "@stm/shared";
+import { tradeValue, unitPrice, median, priceUnusable, WEAK_REF_ROWS, MAX_UNCONFIRMED_PRICE, MAX_IMPLIED_COMPANY_VALUE, IMPLIED_TEST_MIN_PRICE, classifyTrades, type ClassRow, type FilingNotes, type TradeLabel } from "@stm/shared";
 import { jointDuplicates, type JointRow } from "./joint";
 import { heldAfter, holdingsChange } from "./holdings";
 import type { Txn } from "./flagship-core";
@@ -14,6 +14,8 @@ export interface RawTxn {
   is_derivative: boolean | null; txn_date: string | null; disclosed_at: string | null; amount_low: number | null; amount_high: number | null;
   shares: number | null; price: number | null; disclosure_lag_days: number | null; is_10b5_1: boolean | null; owner_type: string | null;
   asset_type: string | null; owned_after: number | null;
+  /** Form 4 filings stored since 2027-01: the footnote ids the row carries, and a derivative row's exercise price and underlying shares. */
+  note_ids?: unknown; exercise_price?: number | null; underlying_shares?: number | null;
 }
 /** What a row needs to know about its filing. */
 export interface FilingFacts { source: string; filedAt: string | null; sourceUrl: string | null; isPublished: boolean }
@@ -107,4 +109,46 @@ export function buildTxn(t: RawTxn, f: FilingFacts, refPrice: number | null | un
 export function jointMap(built: Txn[], ownedAfter: Map<number, number | null>): Map<number, number> {
   return jointDuplicates(built.filter((t) => t.source === "sec_form4" && (t.side === "buy" || t.side === "sell")).map((t): JointRow =>
     ({ id: t.id, filingId: t.filingId, personId: t.personId, securityId: t.securityId, date: t.txnDate, code: t.code, isDerivative: t.isDerivative, shares: t.shares, price: t.price, value: t.value, ownedAfter: ownedAfter.get(t.id) ?? null })));
+}
+
+/** A filing's stored footnotes as the classification reads them: the texts as filed, and their ids when the filing has them. */
+export function filingNotes(notes: unknown, ids: unknown): FilingNotes {
+  const texts = Array.isArray(notes) ? notes.map((n) => (typeof n === "string" ? n : "")) : [];
+  const idList = Array.isArray(ids) && ids.length === texts.length ? ids.map((x) => (typeof x === "string" ? x : null)) : null;
+  return { texts, ids: idList };
+}
+
+/**
+ * Gives every Form 4 stock purchase and sale its label (shared/src/tradeclass.ts) and sets
+ * `exerciseSale` from it. The ONE place the build, the market slice and the on-demand Worker
+ * classify trades. `rawOf` gives the stored row (its price as filed and the newer payload fields).
+ */
+export function labelTrades(built: Txn[], rawOf: (id: number) => RawTxn | undefined, joint: ReadonlyMap<number, number>, notes?: ReadonlyMap<number, FilingNotes>): Map<number, TradeLabel> {
+  const rows: ClassRow[] = built.map((t) => {
+    const r = rawOf(t.id);
+    const noteIds = Array.isArray(r?.note_ids) ? (r!.note_ids as unknown[]).filter((x): x is string => typeof x === "string") : null;
+    return { id: t.id, filingId: t.filingId, personId: t.personId, securityId: t.securityId, source: t.source, code: t.code, isDerivative: t.isDerivative,
+      txnDate: t.txnDate, shares: t.shares, price: r?.price ?? t.price, is10b51: t.is10b51, noteIds, exercisePrice: r?.exercise_price ?? null, underlyingShares: r?.underlying_shares ?? null };
+  });
+  const labels = classifyTrades(rows, { notes, duplicateOf: joint });
+  for (const t of built) {
+    const l = labels.get(t.id);
+    if (l && l.kind !== "none") {
+      t.cls = l;
+      // A purchase that is not a real buy for a reason other than a 10b5-1 plan, and a sale tied to an
+      // option exercise, leave the buy and sell side everywhere (the way a derivative row does): every
+      // total keyed on side then leaves them out. `filedSide` remembers what the form said; the trade
+      // map's switches use it to show them again. Plan trades keep their side and their flag, as before;
+      // a duplicate is taken out of cross-filer lists by the caller.
+      if (l.excl != null && l.excl !== "plan_10b5_1" && l.excl !== "duplicate" && (t.side === "buy" || t.side === "sell")) { t.filedSide = t.side; t.side = "other"; }
+    }
+    if (l?.excl === "exercise_sale") t.exerciseSale = true; else delete t.exerciseSale;
+  }
+  return labels;
+}
+
+/** A row whose classification a person should look at (TradeLabel.review), for the build report. */
+export interface ClassReviewItem { id: number; filingId: number; personId: number | null; securityId: number | null; scope: string; code: string | null; txnDate: string | null; shares: number | null; price: number | null; excl: string | null; why: string; sourceUrl: string | null }
+export function reviewList(built: readonly Txn[], scope: string): ClassReviewItem[] {
+  return built.filter((t) => t.cls?.review).map((t) => ({ id: t.id, filingId: t.filingId, personId: t.personId, securityId: t.securityId, scope, code: t.code, txnDate: t.txnDate, shares: t.shares, price: t.price, excl: t.cls!.excl, why: t.cls!.review!, sourceUrl: t.sourceUrl }));
 }

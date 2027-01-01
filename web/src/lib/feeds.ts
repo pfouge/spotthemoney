@@ -8,11 +8,13 @@
 //                      filled in twelve lots is twelve rows on the form and one item here.
 //   insider-purchases  the purchase items of insider-trades only.
 //
-// Awards, option exercises, gifts, shares withheld for tax, derivative rows and a second filing
-// of a trade already on file are not open-market trades and are in no feed (the rules are
+// Awards, gifts, shares withheld for tax, derivative rows, option exercises and the sales tied to
+// them, plan purchases, 10b5-1 plan trades and a second filing of a trade already on file are not
+// counted and are in no feed (isRealBuy / isCountedSale in shared/src/tradeclass.ts, as in
 // isOpenBuy / isOpenSale in lib/entity.ts). Rows under review are never in a feed.
 // Every item links to the filer's page on this site at the row (#t<id>) and names the original
 // filing. A feed states what a filing shows, never a reason for a trade.
+import { isRealBuy, isCountedSale } from "@stm/shared";
 import type { Txn } from "./flagship-core";
 import { tradeSentence } from "./sharetext";
 
@@ -23,9 +25,9 @@ export const FEEDS: FeedDef[] = [
   { id: "congress-trades", path: "/feeds/congress-trades.xml", title: "Spot the Money: Congress stock trades", pagePath: "/congress/", limit: 200,
     description: "The newest trades disclosed by members of Congress in House and Senate periodic transaction reports, one item per reported transaction." },
   { id: "insider-purchases", path: "/feeds/insider-purchases.xml", title: "Spot the Money: Insider open-market purchases", pagePath: "/insiders/", limit: 100,
-    description: "The newest open-market purchases reported by corporate insiders on SEC Form 4, one item per filing." },
+    description: "The newest open-market purchases reported by corporate insiders on SEC Form 4, one item per filing. Option exercises, plan purchases and 10b5-1 plan trades are left out." },
   { id: "insider-trades", path: "/feeds/insider-trades.xml", title: "Spot the Money: Insider open-market trades", pagePath: "/insiders/", limit: 200,
-    description: "The newest open-market purchases and sales reported by corporate insiders on SEC Form 4, one item per filing and direction." },
+    description: "The newest open-market purchases and sales reported by corporate insiders on SEC Form 4, one item per filing and direction. Option exercises and their sales, plan purchases and 10b5-1 plan trades are left out." },
 ];
 export const feedDef = (id: FeedId): FeedDef => FEEDS.find((f) => f.id === id)!;
 
@@ -65,14 +67,14 @@ const day = (iso: string | null | undefined) => (iso ?? "").slice(0, 10);
 const shortDate = (iso: string): string =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const isForm4 = (t: Txn) => t.source === "sec_form4";
-const openBuy = (t: Txn) => isForm4(t) && t.code === "P" && t.side === "buy";
-const openSale = (t: Txn) => isForm4(t) && t.code === "S" && t.side === "sell";
+const openBuy = (t: Txn) => isForm4(t) && isRealBuy(t) && t.side === "buy";
+const openSale = (t: Txn) => isForm4(t) && isCountedSale(t) && t.side === "sell";
 /** A row a feed may carry: published, disclosed on a known day that is not in the future. */
 const feedable = (t: Txn, today: string) => t.isPublished && /^\d{4}-\d{2}-\d{2}/.test(t.disclosedAt ?? "") && day(t.disclosedAt) <= today;
 
 const sourceName = (t: Txn) => (t.source === "sec_form4" ? "SEC Form 4" : t.source === "house_ptr" ? "House periodic transaction report" : "Senate periodic transaction report");
-const tail = (t: Txn, look: FeedLookup, extra: string[] = []): string => {
-  const parts = [...extra];
+const tail = (t: Txn, look: FeedLookup): string => {
+  const parts: string[] = [];
   const role = look.role?.(t);
   if (role) parts.unshift(role + ".");
   if (t.ownerType && t.ownerType !== "self") parts.push(`Owner: ${t.ownerType}.`);
@@ -136,11 +138,8 @@ export function insiderItems(txns: Txn[], look: FeedLookup, today: string, limit
     const path = look.path(t);
     if (!path) continue;
     const title = filingSentence(rows, look);
-    const extra: string[] = [];
-    const plan = rows.filter((r) => r.is10b51 === true).length;
-    if (plan > 0) extra.push(plan === rows.length ? "Made under a Rule 10b5-1 trading plan, as stated on the form." : `${look.num(plan)} of the ${look.num(rows.length)} transactions were made under a Rule 10b5-1 trading plan, as stated on the form.`);
     const ticker = look.ticker(t);
-    out.push({ guid: `stm-form4-${key}`, title, link: `${path}#t${t.id}`, date: day(t.disclosedAt), description: `${title} ${tail(t, look, extra)}`,
+    out.push({ guid: `stm-form4-${key}`, title, link: `${path}#t${t.id}`, date: day(t.disclosedAt), description: `${title} ${tail(t, look)}`,
       categories: ["Insiders", t.side === "buy" ? "Purchase" : "Sale", ...(ticker ? [ticker] : [])], rows: rows.length });
   }
   return out;

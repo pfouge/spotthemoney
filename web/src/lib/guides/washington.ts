@@ -3,7 +3,6 @@ import type { Guide } from "./types";
 import type { GuideCtx } from "./ctx";
 import { ext, table } from "./html";
 
-const U = "2026-10-08";
 
 export const washingtonGuides: ((c: GuideCtx) => Guide)[] = [
   // ───────────────────────────────────────────────────────────────────────────────────────
@@ -92,7 +91,7 @@ ${table(["Type", "What it is"], [
   (c) => {
     const l = c.facts.ldaThresholds;
     return {
-      slug: "lobbying-disclosure-reports", group: "washington", updated: "2026-11-22",
+      slug: "lobbying-disclosure-reports", group: "washington", updated: "2027-01-01",
       title: "Lobbying disclosure reports",
       seoTitle: ["Lobbying Disclosure Reports Explained (LD-2 Filings)", "Lobbying Disclosure Reports Explained"],
       description: ["Lobbyists must report who pays them, how much, and which issues they work on, every quarter. How to read a lobbying report and what it leaves out.", "Lobbyists report clients, amounts and issues every quarter. How to read a lobbying report and what it leaves out."],
@@ -124,9 +123,10 @@ ${table(["Type", "What it is"], [
 <p>Amended reports are another trap, since an amendment repeats the whole filing. This site keeps one row per registrant, client and period, the most recently posted, so a corrected report replaces the original and is not added to it.</p>` },
         { id: "here", h: "What does this site show?", html: `
 <p>Filings posted since October 2025, read from the official ${ext("https://lda.gov/system/public/", "lobbying disclosure site")}: the largest clients and lobbying firms by reported amount, the newest filings, and lobbying by issue. There are ${c.counts.lobbying} filings on the <a href="/lobbying/">lobbying page</a> today, each linked to its record. Company pages show lobbying filed under the same name as the company.</p>
+<p>Yearly figures are for the current year once its reports have started to arrive. Until then, early in a year (the first quarterly reports are due in April), the lobbying pages show the previous year and say which year it is.</p>
 <p>Names are matched exactly as written, so a subsidiary that lobbies under its own name is not folded into its parent.</p>` },
         { id: "issues", h: "How does this site show the issues a filing lists?", html: `
-<p>A report can name several of the 79 general issue areas, and many do. Each row in a lobbying table here lists every issue area the filing names, the first ${c.issuesInline} when there are more, and each name opens that issue's page. The <a href="/lobbying-issues/">lobbying by issue</a> list has one row per issue area: the filings that name it this year, how many of them name no other issue, and the clients and registrants behind them. An issue's own page lists its ${c.issueTopRows} largest clients and registrants and the ${c.issueFilingRows} newest filings that name it.</p>
+<p>A report can name several of the 79 general issue areas, and many do. Each row in a lobbying table here lists every issue area the filing names, the first ${c.issuesInline} when there are more, and each name opens that issue's page. The <a href="/lobbying-issues/">lobbying by issue</a> list has one row per issue area: the filings that name it in the year shown, how many of them name no other issue, and the clients and registrants behind them. An issue's own page lists its ${c.issueTopRows} largest clients and registrants and the ${c.issueFilingRows} newest filings that name it.</p>
 <p>A report gives one amount for the quarter, not an amount for each issue. So the amount beside an issue is the total on the reports that name it, and a report that names three issues adds its whole amount to all three. The amounts of two issues overlap and cannot be added together, and none of them is what was spent on that issue alone. The chart on the lobbying page is different on purpose: it counts each report once, under its first issue, so that its tiles add up to the year's total.</p>
 <p>New filings are added once a day, newest first. If a daily run has to stop before it reaches filings it already has, it notes the gap, and the next run closes it, so a filing can occasionally appear a day late but should not stay missing.</p>` },
         { id: "contributions", h: "What is a lobbyist contribution report (LD-203)?", html: `

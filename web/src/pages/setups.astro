@@ -1,0 +1,46 @@
+---
+// /setups/ : every setup of the window (lib/setups.ts), with the rules in plain words.
+import BaseLayout from "../layouts/BaseLayout.astro";
+import AdSlot from "../components/AdSlot.astro";
+import Crumbs from "../components/Crumbs.astro";
+import Answer from "../components/Answer.astro";
+import Setups from "../components/Setups.astro";
+import { getFlagship, plural } from "../lib/flagship";
+import { homeSetups, chamberLineFor } from "../lib/setups-build";
+import { LARGE_BUY_MIN, SETUP_WINDOW_DAYS } from "../lib/setups";
+import { CLUSTER_MIN_INSIDERS, CLUSTER_DAYS, CLUSTER_MIN_TOTAL, CONGRESS_MIN_LOW, STRONG_NOTE, longDate } from "../lib/notable";
+
+const model = await getFlagship();
+const { list, newest, since } = homeSetups(model);
+const dates = chamberLineFor(model);
+const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+const answer = list.length
+  ? `${plural(list.length, "stock")} had a setup in filings made public from ${longDate(since)} to ${longDate(newest)}: a cluster buy, a large insider buy, or buying by both an insider and a member of Congress. This is a list of what was filed, not a rating or a recommendation.`
+  : `No stock met the setup rules in filings made public from ${longDate(since)} to ${longDate(newest)}.`;
+const description = "Stocks with a cluster of insider buys, a large insider buy, or buys by both insiders and Congress in the last 30 days of filings.";
+---
+<BaseLayout title="Setups: Cluster and Large Insider Buys | Spot the Money" description={description} section="Insiders" noindex={list.length === 0}>
+  <Crumbs crumbs={[{ name: "Home", path: "/" }, { name: "Insiders", path: "/insiders/" }, { name: "Setups", path: "/setups/" }]} />
+  <h1>Setups</h1>
+  <p class="lede">Stocks with a reason to look closer in the last {SETUP_WINDOW_DAYS} days of filings, with who bought, how much, and how much their holding grew.</p>
+  <Answer text={answer} updated={newest} sourceNote="Sources: SEC EDGAR Form 4; House Clerk PTRs; Senate eFD reports" />
+  {dates && <p class="soft small">{dates}</p>}
+
+  <section aria-labelledby="rulesH">
+    <h2 id="rulesH">What puts a stock on the list</h2>
+    <ul class="su-rules">
+      <li><strong>Cluster buy:</strong> {CLUSTER_MIN_INSIDERS} or more insiders of one company bought within {CLUSTER_DAYS} days, {usd(CLUSTER_MIN_TOTAL)} or more together.</li>
+      <li><strong>Large insider buy:</strong> one insider bought {usd(LARGE_BUY_MIN)} or more.</li>
+      <li><strong>Insiders and Congress:</strong> an insider bought, and a member of Congress disclosed a purchase of at least {usd(CONGRESS_MIN_LOW)}.</li>
+    </ul>
+    <p class="soft small">{STRONG_NOTE} <a href="/methodology/#setups">Setups</a> and <a href="/methodology/#cluster-order">how the order works</a>.</p>
+  </section>
+
+  <section aria-labelledby="listH">
+    <h2 id="listH">All setups</h2>
+    {list.length ? <Setups list={list} full={true} /> : <p class="empty-reason">No setups in this window.</p>}
+  </section>
+
+  <p class="disclaimer"><strong>Not investment advice.</strong> Public filings shown as filed; they can lag the trade and be amended later. No recommendation is made or implied.</p>
+  <AdSlot />
+</BaseLayout>

@@ -1,4 +1,5 @@
 ---
+import { lobbyingYear } from "../../lib/lobbyissues";
 // One issue area: /lobbying-issues/<slug>/ — the clients and registrants whose filings list it
 // this year, and the newest filings that list it. Figures come from lib/lobbyissues.ts.
 // A filing reports one amount for all its issues: amounts here are totals on the filings that
@@ -17,12 +18,12 @@ import { buildIssues, issueIndex, ISSUES_PATH, ISSUE_FILING_ROWS } from "../../l
 
 export async function getStaticPaths() {
   const model = await getFlagship();
-  return buildIssues(model.lobbying, model.issueNames, new Date().getUTCFullYear()).map((i) => ({ params: { slug: i.slug }, props: { code: i.code } }));
+  return buildIssues(model.lobbying, model.issueNames, lobbyingYear(model.lobbying)).map((i) => ({ params: { slug: i.slug }, props: { code: i.code } }));
 }
 
 const { code } = Astro.props as { code: string };
 const model = await getFlagship();
-const year = new Date().getUTCFullYear();
+const year = lobbyingYear(model.lobbying);
 const all = buildIssues(model.lobbying, model.issueNames, year);
 const index = issueIndex(model.lobbying, model.issueNames);
 const i = all.find((x) => x.code === code)!;

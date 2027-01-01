@@ -7,7 +7,8 @@ import { buildFeed, capFeed, capLine, findClusters, DEFAULT_STATE, FEED_CAPS, ty
 let id = 100;
 const txn = (o: Partial<Txn> = {}): Txn => ({ id: ++id, filingId: 1, personId: 1, securityId: 1, side: "buy", code: "P", isDerivative: false, txnDate: "2026-11-10", disclosedAt: "2026-11-12",
   amountLow: null, amountHigh: null, shares: 1000, price: 50, lagDays: 2, is10b51: false, ownerType: null, assetType: null, source: "sec_form4", sourceUrl: "https://www.sec.gov/Archives/edgar/data/1/0001-26-000001-index.htm",
-  filedAt: "2026-11-12", isPublished: true, value: 50_000, holdingsChange: 5, ...o });
+  filedAt: "2026-11-12", isPublished: true, value: 50_000, holdingsChange: 5,
+  cls: { kind: o.code === "S" ? "sale" : "buy", excl: null }, ...o });
 const person = (i: number, o: Partial<Person> = {}): Person => ({ id: i, name: `Person ${i}`, slug: `person-${i}`, bioguideId: null, cik: null, roles: [{ kind: "insider", chamber: null, state: null, district: null, party: null, companyId: 1, officerTitle: "CEO", isDirector: false, validFrom: null, validTo: null }],
   txns: [], filings: [], isCongress: false, isInsider: true, lastFiledAt: null, firstFiledAt: null, underReview: false, ...o });
 const sec = (i: number, ticker: string, companyId: number, o: Partial<Security> = {}): Security => ({ id: i, ticker, type: "equity", name: ticker, companyId, txns: [], insiderTxns: [], congressTxns: [], underReview: false, ...o });

@@ -8,7 +8,7 @@ import type { Flagship, Person, Txn, Security, Company } from "../web/src/lib/fl
 import type { Kind } from "../web/src/lib/account";
 
 let nid = 1;
-const f4 = (personId: number, securityId: number, code: string, side: string, date: string, shares: number, value: number): Txn => ({ id: nid++, filingId: 1, personId, securityId, side, code, isDerivative: false, txnDate: date, disclosedAt: date, amountLow: null, amountHigh: null, shares, price: value / shares, lagDays: 1, is10b51: false, ownerType: null, assetType: "stock", source: "sec_form4", sourceUrl: null, filedAt: date, isPublished: true, value });
+const f4 = (personId: number, securityId: number, code: string, side: string, date: string, shares: number, value: number): Txn => ({ id: nid++, filingId: 1, personId, securityId, side, code, isDerivative: false, txnDate: date, disclosedAt: date, amountLow: null, amountHigh: null, shares, price: value / shares, lagDays: 1, is10b51: false, ownerType: null, assetType: "stock", source: "sec_form4", sourceUrl: null, filedAt: date, isPublished: true, value, cls: code === "P" || code === "S" ? { kind: code === "P" ? "buy" : "sale", excl: null } : null });
 const ptr = (personId: number, securityId: number, side: string, date: string, low: number, high: number): Txn => ({ id: nid++, filingId: 2, personId, securityId, side, code: null, isDerivative: null, txnDate: date, disclosedAt: date, amountLow: low, amountHigh: high, shares: null, price: null, lagDays: 20, is10b51: null, ownerType: "self", assetType: "stock", source: "house_ptr", sourceUrl: null, filedAt: date, isPublished: true, value: high });
 
 function build() {
@@ -70,6 +70,18 @@ test("person cards: twelve months of bars, the latest trade, the window's totals
   assert.deepEqual(cy.tickers, [["AAA", 2], ["BBB", 1]]);
   assert.deepEqual(cy.months.filter(([, b, s]) => b || s), [["2026-01", 1, 1], ["2026-03", 0, 1]]);
   assert.ok(all.member.has("di-dunn") && !all.insider.has("cy-cole"));
+});
+
+test("rows that are not counted stay out of a card's buys and sales, and the latest one says why", () => {
+  const m = build(), ann = m.people.get(1)!;
+  const odd = (date: string, o: Partial<Txn>) => { const t = { ...f4(1, 1, "P", "buy", date, 100, 900), ...o }; ann.txns.unshift(t); return t; };
+  odd("2026-03-05", { side: "other", filedSide: "buy", cls: { kind: "buy", excl: "option_exercise" } });
+  odd("2026-03-04", { is10b51: true, cls: { kind: "buy", excl: "plan_10b5_1" } });
+  const card = buildCards(m).insider.get("ann-able") as PersonCard;
+  assert.deepEqual([card.buys, card.sells, card.bought, card.sold], [1, 1, 1000, 600]);
+  assert.equal(card.last?.verb, "Option exercise");
+  ann.txns.splice(ann.txns.findIndex((t) => t.disclosedAt === "2026-03-05"), 1);
+  assert.equal((buildCards(m).insider.get("ann-able") as PersonCard).last?.verb, "10b5-1 plan purchase");
 });
 
 test("shortSeat", () => {

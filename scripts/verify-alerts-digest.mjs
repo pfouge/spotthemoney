@@ -49,9 +49,18 @@ const setSwitch = (on) => sql`update app_settings set value = to_jsonb(${!!on}::
 
 // The oracle: items a period should hold for a set of followed people and tickers. Written
 // apart from the job's query: congressional rows one each, a Form 4 one per filing and class.
+// `excluded` is this script's own, simpler copy of shared/src/tradeclass.ts, enough for the seed: 10b5-1 plan rows,
+// a sale on the day the person exercised (code M or X), a purchase that day at the exercise price or for the
+// exercised shares, and the seed's two footnotes (employee stock purchase plan, dividend reinvestment).
 async function expectItems({ people = [], tickers = [] }, start, end) {
   const rows = await sql`
-    select distinct t.id, f.id as filing_id, f.source::text as source, t.txn_code, t.side::text as side, coalesce(t.is_derivative, false) as deriv
+    select distinct t.id, f.id as filing_id, f.source::text as source, t.txn_code, coalesce(t.is_derivative, false) as deriv,
+           (coalesce(t.is_10b5_1, false)
+            or (t.txn_code = 'S' and exists (select 1 from transactions m where m.person_id = t.person_id and m.txn_date = t.txn_date and m.txn_code in ('M', 'X')))
+            or (t.txn_code = 'P' and exists (select 1 from transactions m where m.person_id = t.person_id and m.txn_date = t.txn_date and m.txn_code in ('M', 'X')
+                  having bool_or(m.price > 0 and abs(m.price - t.price) <= greatest(0.005, 0.005 * t.price)) or abs(sum(m.shares) - t.shares) <= 1))
+            or (t.txn_code = 'P' and (coalesce(f.payload->>'footnotes', '') ilike '%employee stock purchase plan%'
+                  or coalesce(f.payload->>'footnotes', '') ilike '%dividend reinvestment plan%'))) as excluded
       from transactions t join filings f on f.id = t.filing_id
       left join people p on p.id = t.person_id left join securities s on s.id = t.security_id
      where f.is_published and (f.payload->>'superseded_by') is null
@@ -61,7 +70,7 @@ async function expectItems({ people = [], tickers = [] }, start, end) {
   const keys = new Set();
   for (const r of rows) {
     if (r.source !== "sec_form4") { keys.add(`t${r.id}`); continue; }
-    const cls = r.deriv ? "other" : r.txn_code === "P" && r.side === "buy" ? "buy" : r.txn_code === "S" && r.side === "sell" ? "sell" : "other";
+    const cls = r.deriv || r.excluded ? "other" : r.txn_code === "P" ? "buy" : r.txn_code === "S" ? "sell" : "other";
     keys.add(`f${r.filing_id}-${cls}`);
   }
   return { items: keys.size, txnIds: rows.map((r) => Number(r.id)) };
@@ -88,6 +97,8 @@ try {
   // a Form 4 sale by the followed insider gets two more lots, so its item covers three rows
   const [sale] = await sql`select t.id, t.filing_id from transactions t join filings f on f.id = t.filing_id join people p on p.id = t.person_id
     where p.slug = ${INSIDER} and f.source = 'sec_form4' and f.is_published and t.txn_code = 'S' and not coalesce(t.is_derivative, false)
+      and not coalesce(t.is_10b5_1, false)
+      and not exists (select 1 from transactions m where m.person_id = t.person_id and m.txn_date = t.txn_date and m.txn_code in ('M', 'X'))
     order by t.disclosed_at desc limit 1`;
   ok(!!sale, `the seed has an open-market sale by ${INSIDER}`);
   for (const bump of [1, 2]) {

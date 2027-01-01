@@ -1,4 +1,5 @@
 ---
+import { lobbyingYear } from "../../lib/lobbyissues";
 // /lobbying-issues/ — every general issue area lobbying filings list, with how many filings,
 // clients and registrants list it this year. Figures come from lib/lobbyissues.ts (unit-tested).
 // A filing reports one amount for all its issues: amounts here overlap and are not added up.
@@ -13,7 +14,7 @@ import { datasetLd, SOURCES } from "../../lib/seo";
 import { buildIssues, issueLogLine, rowIssues, ISSUES_PATH } from "../../lib/lobbyissues";
 
 const model = await getFlagship();
-const year = new Date().getUTCFullYear();
+const year = lobbyingYear(model.lobbying);
 const issues = buildIssues(model.lobbying, model.issueNames, year);
 const ytd = model.lobbying.filter((l) => l.year === year);
 const several = ytd.filter((l) => rowIssues(l).length > 1).length;

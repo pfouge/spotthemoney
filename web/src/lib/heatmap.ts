@@ -9,7 +9,7 @@
 //   - keys are short on purpose: the insiders file is thousands of rows
 import type { Flagship, Txn, Person } from "./flagship";
 import { sizeByTicker } from "./capband";
-import { pack, type Packed } from "./heatmap-pack";
+import { pack } from "./heatmap-pack";
 
 export const HEATMAP_WINDOW_DAYS = 365;
 
@@ -42,7 +42,9 @@ export interface InsiderRow {
   v: number;          // shares × price
   sh: number | null; pr: number | null;
   pl: boolean;        // Rule 10b5-1 plan
-  x: boolean;         // sale of shares from options exercised the same day (lib/exercise.ts)
+  x: boolean;         // option exercise sale (shared/src/tradeclass.ts)
+  xb?: boolean;       // code P row that is an option exercise, not a buy
+  cp?: boolean;       // code P row a company plan made: employee stock purchase, dividend reinvestment, 401(k)
   o: string | null;   // direct / indirect
   d: string;
   f: string | null;
@@ -115,7 +117,10 @@ export function insiderRows(m: Flagship): InsiderRow[] {
     out.push({
       t: s.ticker, n: s.name ?? (s.companyId != null ? m.companies.get(s.companyId)?.name ?? null : null),
       p: name, ps: slug, r, ti: role?.officerTitle ?? null,
-      c: t.code, s: sideOf(t), v, sh: t.shares, pr: t.price, pl: t.is10b51 === true, x: t.exerciseSale === true, o: t.ownerType,
+      // A row its class moved off the buy or sell side keeps the side the form gave it here, with a
+      // flag, so the map's switches can show it again; the map's defaults leave every flagged row out.
+      c: t.code, s: t.filedSide ?? sideOf(t), v, sh: t.shares, pr: t.price, pl: t.is10b51 === true, x: t.exerciseSale === true,
+      xb: t.cls?.excl === "option_exercise", cp: t.cls?.excl === "espp" || t.cls?.excl === "drip" || t.cls?.excl === "company_plan", o: t.ownerType,
       d, f: t.filedAt?.slice(0, 10) ?? null, u: t.sourceUrl,
     });
   }

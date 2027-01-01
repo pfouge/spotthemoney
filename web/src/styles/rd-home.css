@@ -1,42 +1,31 @@
 /* Home page, second pass (task H2, 2026-11-23). Loaded after global.css and rd-kit.css; tokens only.
-   Order of the page: band (what the site is, search, dataset tiles) -> answer -> notable trades + rail -> trade map -> charts -> rates.
-   Nothing here hides data without a control: the notable list shows 8 rows (6 on a phone) until "Show more", the tiles show 6
-   on a phone until "All datasets", the leaderboards show 5 rows until "Show all", the extra map filters sit in "More filters". */
+   Order of the page: h1 and search -> setups -> trade map -> dataset tiles -> answer -> notable trades + rail -> charts.
+   Nothing here hides data without a control: the notable list shows 12 rows until "Show more", the leaderboards show 5 rows until "Show all", the extra map filters sit in "More filters". */
 
-/* ── 1. Band ───────────────────────────────────────────────────────────────────────────────────────── */
-.ht-band { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); margin: 0; padding: var(--s-3) 0 var(--s-2); }
-.ht-left { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
-.ht-left .site-what { margin: 0 0 var(--s-1); max-width: 60ch; font-size: var(--t-xs); line-height: var(--lh-xs); color: var(--ink-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.ht-left .hero { padding: 0; margin: 0; }
-.ht-left .hero h1 { margin: 0 0 var(--s-1); }
-.ht-left .hero .lede { margin: 0; max-width: 60ch; font-size: var(--t-sm); line-height: var(--lh-sm); }
-.ht-left .home-search { margin: var(--s-3) 0 0; max-width: none; width: 100%; }
-.ht-recent { margin: var(--s-2) 0 0; font-size: var(--t-xs); line-height: var(--lh-xs); gap: 0 var(--s-3); max-height: calc(2 * var(--lh-xs)); overflow: hidden; }
-.ht-right { min-width: 0; }
-.ht-band .ht-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 0; border-top: 1px solid var(--line); }
-.ht-band .ht-tiles .ht-tile { padding: var(--s-2) var(--s-3); border: 0; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); gap: 0; }
-.ht-band .ht-tiles .ht-tile:nth-child(2n+1) { border-left: 0; padding-left: 0; }
-.ht-band .ht-tile .ht-row { min-height: 24px; }
-.ht-band .ht-tile .ht-v { font-size: var(--t-md); line-height: var(--lh-md); }
-.ht-band .ht-tile .ht-c { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ht-band .ht-tile .ht-c + .ht-c { display: none; }
-.ht-band .ht-spark svg { width: 56px; height: 20px; }
-.ht-all-btn { display: none; margin-top: var(--s-2); }
+/* ── 1. Top: h1, one sentence, search; the dataset tiles below the map ──────────────────────────────── */
+.home-top { padding: var(--s-3) 0 var(--s-4); }
+.home-top .hero { padding: 0; margin: 0; }
+.home-top .hero h1 { margin: 0 0 var(--s-1); }
+.home-top .hero .lede { margin: 0; max-width: 70ch; font-size: var(--t-sm); line-height: var(--lh-sm); }
+.home-top .home-search { margin: var(--s-3) 0 0; }
+.home-routes { margin: var(--s-4) 0 0; }
+.home-routes .ht-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 0; border-top: 1px solid var(--line); }
+.home-routes .ht-tiles .ht-tile { padding: var(--s-2) var(--s-3); border: 0; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); gap: 0; }
+.home-routes .ht-tiles .ht-tile:nth-child(2n+1) { border-left: 0; padding-left: 0; }
+.home-routes .ht-tile .ht-row { min-height: 28px; }
+.home-routes .ht-tile .ht-v { font-size: var(--t-md); line-height: var(--lh-md); }
+.home-routes .ht-tile .ht-c { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-routes .ht-spark svg { width: 56px; height: 20px; }
+.home-routes .ht-recent { margin: var(--s-2) 0 0; font-size: var(--t-xs); line-height: var(--lh-xs); gap: 0 var(--s-3); }
 @media (min-width: 640px) {
-  .ht-band .ht-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .ht-band .ht-tiles .ht-tile:nth-child(2n+1) { border-left: 1px solid var(--line); padding-left: var(--s-3); }
-  .ht-band .ht-tiles .ht-tile:nth-child(4n+1) { border-left: 0; padding-left: 0; }
-  .ht-band .ht-tile .ht-c + .ht-c { display: block; }
-  .ht-band .ht-spark svg { width: 64px; }
+  .home-routes .ht-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-routes .ht-tiles .ht-tile:nth-child(2n+1) { border-left: 1px solid var(--line); padding-left: var(--s-3); }
+  .home-routes .ht-tiles .ht-tile:nth-child(3n+1) { border-left: 0; padding-left: 0; }
 }
 @media (min-width: 1100px) {
-  .ht-band { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s-6); align-items: start; max-height: 420px; }
-  .ht-band .ht-tiles .ht-tile { padding-block: var(--s-3); }
-  .ht-band .ht-tile .ht-row { min-height: 28px; }
-}
-@media (max-width: 639px) {
-  html.js .ht-band .ht-tiles:not([data-open]) .ht-tile:nth-child(n+7) { display: none; }
-  html.js .ht-all-btn { display: inline-flex; }
+  .home-routes .ht-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .home-routes .ht-tiles .ht-tile:nth-child(3n+1) { border-left: 1px solid var(--line); padding-left: var(--s-3); }
+  .home-routes .ht-tiles .ht-tile:nth-child(6n+1) { border-left: 0; padding-left: 0; }
 }
 
 /* ── 2. Answer: one muted line pair, the coverage note in a closed disclosure beside it ────────────────── */
@@ -65,6 +54,31 @@ html.js .home-answer .answer-text:not([data-open]) { display: -webkit-box; -webk
 .nf-controls { padding: var(--s-2) 0 0; }
 .nf-count { margin: var(--s-2) 0 var(--s-1); }
 .nf-cap { margin: 0 0 var(--s-1); }
+.su-list, .su-list ul { list-style: none; margin: 0; padding: 0; }
+.su-item { border-top: 1px solid var(--line); padding: var(--s-3) 0; min-width: 0; }
+.su-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) var(--s-3); }
+.su-name { margin: 0; font-size: var(--t-md); line-height: var(--lh-md); font-weight: 600; overflow-wrap: anywhere; }
+.su-co { font-weight: 400; color: var(--ink-soft); }
+.su-tags { display: flex; flex-wrap: wrap; gap: 0 var(--s-2); }
+.su-facts { display: flex; flex-wrap: wrap; gap: 0 var(--s-4); margin: var(--s-1) 0; max-width: none; font-size: var(--t-sm); }
+.su-buyers li, .su-members li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--s-3); padding: 2px 0; font-size: var(--t-sm); overflow-wrap: anywhere; }
+.su-role, .su-stake { color: var(--ink-soft); }
+.su-amt, .su-stake { text-align: right; }
+.su-more { margin: var(--s-1) 0 0; font-size: var(--t-sm); }
+.su-rules { padding-left: 1.2em; }
+.setups-home .pn-note { margin: 0 0 var(--s-2); }
+/* The one-line description of Setups is short: never clamp it. */
+html.js .setups-home .pn-note:not([data-open]) { display: block; overflow: visible; }
+@media (max-width: 640px) {
+  /* Phone: the name and the dollars on one line, the role and the stake under them. */
+  .su-buyers li, .su-members li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who amt" "role stake"; padding: var(--s-1) 0; }
+  .su-who { grid-area: who; } .su-role { grid-area: role; } .su-amt { grid-area: amt; } .su-stake { grid-area: stake; }
+}
+.nf-order, .nf-dates { margin: var(--s-2) 0 0; }
+.nf-smallrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin: var(--s-2) 0 0; }
+.nf-smallrow[hidden] { display: none; }
+.nf-switch { display: inline-flex; align-items: center; gap: var(--s-2); min-height: 32px; cursor: pointer; }
+.nf-say .nf-facts { display: block; font-size: var(--t-xs); line-height: var(--lh-xs); color: var(--ink-soft); }
 .nf-list { border-top: 1px solid var(--line); display: block; }
 /* One row = one sentence: date, "4 insiders bought $10.5M of JUSH", why it is listed, details. The
    sentence wraps; no date, amount or name is ever cut (2026-12-27). */
@@ -198,6 +212,6 @@ figure.viz.rail-card { border: 0; padding: 0; background: none; box-shadow: none
 .rail-card .viz-body { padding: 0; }
 
 /* anchors on this page clear the sticky header (and the tape) */
-#howMap, #nfAbout, #hmSwitch, #hmMore, #htTiles, #notableH, .hp-map [id], .home-cov, .ht-band [id] { scroll-margin-top: 96px; }
+#howMap, #nfAbout, #hmSwitch, #hmMore, #htTiles, #notableH, .hp-map [id], .home-cov, .home-top [id] { scroll-margin-top: 96px; }
 .home-charts .viz-legend { flex-wrap: wrap; row-gap: 2px; }
 @media (max-width: 899px) { .heatmap:not([data-compact="true"]) { min-width: 0; max-width: 100%; } .heatmap:not([data-compact="true"]) .hm-summary { max-width: 100%; min-width: 0; box-sizing: border-box; } }

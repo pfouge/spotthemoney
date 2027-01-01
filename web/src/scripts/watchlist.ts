@@ -3,7 +3,7 @@
 // never innerHTML, because names and labels come from filings and from visitors.
 
 import { api, loadMe, signInUrl, toast, type Me } from "./account";
-import { ALERTS_ENABLED, DIGESTS, DIGEST_LABEL, KIND_LABEL, feedAmount, feedVerb, itemPath, type AlertState, type Digest, type FeedRow, type Kind } from "../lib/account";
+import { ALERTS_ENABLED, DIGESTS, DIGEST_LABEL, KIND_LABEL, feedAmount, feedVerb, itemPath, itemTrades, type AlertState, type Digest, type FeedRow, type Kind } from "../lib/account";
 
 import { h, fmtDate } from "./dom";
 import { loadCards, cardParts, cardSub, cardsNote, type Cards } from "./watchcards";
@@ -28,8 +28,19 @@ function tradeTable(rows: FeedRow[], showNew: boolean, caption: string): HTMLEle
       h("tbody", {}, ...rows.map((r) => tradeRow(r, showNew)))));
 }
 
+/** For a page with no card: its latest trades, from the rows the account API already sent. */
+function plainTrades(i: { kind: Kind; key: string }, rows: FeedRow[], where: "above" | "below"): HTMLElement {
+  const mine = itemTrades(rows, i);
+  if (!mine.length) return h("div", { class: "wl-who" }, h("p", { class: "empty-reason" }, `No trades for this one in the list ${where}.`));
+  return h("div", { class: "wl-who" },
+    h("p", { class: "wl-who-head" }, "Latest trades"),
+    ...mine.map((r) => h("p", {},
+      [`${fmtDate(r.disclosed_at)}:`, i.kind === "stock" ? r.person_name : null, feedVerb(r), i.kind === "stock" ? null : r.ticker?.toUpperCase() ?? r.security_name, feedAmount(r)].filter(Boolean).join(" "),
+      r.source_url ? h("span", {}, " · ", h("a", { href: r.source_url, rel: "noopener nofollow" }, "Filing")) : null)));
+}
+
 /** One followed page: its name and kind, then its card (chart and figures) on the same line. */
-function itemRow(i: { kind: Kind; key: string; label: string | null }, cards: Cards, actions: HTMLElement | null): HTMLElement {
+function itemRow(i: { kind: Kind; key: string; label: string | null }, cards: Cards, actions: HTMLElement | null, trades: FeedRow[], where: "above" | "below"): HTMLElement {
   const card = cards.get(i);
   const sub = cardSub(i.kind, card);
   return h("li", { class: `wl-row wl-row-${i.kind}${card ? "" : " wl-row-plain"}` },
@@ -38,7 +49,7 @@ function itemRow(i: { kind: Kind; key: string; label: string | null }, cards: Ca
       h("span", { class: "wl-name" }, itemLink(i)),
       sub ? h("span", { class: "wl-sub" }, sub) : null,
       actions),
-    ...cardParts(card, cards.window));
+    ...(card ? cardParts(card, cards.window) : [plainTrades(i, trades, where)]));
 }
 
 function itemLink(i: { kind: Kind; key: string; label: string | null }): HTMLElement {
@@ -84,7 +95,7 @@ async function render(out: HTMLElement, me: Me): Promise<void> {
     older.length ? h("details", { class: "wl-older" }, h("summary", {}, `Earlier trades in the last 12 months (${older.length})`), tradeTable(older, false, "Earlier trades")) : null);
 
   const cards = await loadCards(lists.flatMap((l) => l.items));
-  const listSecs = lists.map((l) => listSection(l, lists, out, cards));
+  const listSecs = lists.map((l) => listSection(l, lists, out, cards, feed));
   const newList = h("form", { class: "wl-new-list" },
     h("label", { for: "wl-new-name" }, "New list"),
     h("input", { id: "wl-new-name", name: "name", maxlength: "80", placeholder: "e.g. Banks, my state's delegation", required: true }),
@@ -113,7 +124,7 @@ async function render(out: HTMLElement, me: Me): Promise<void> {
 
 async function refresh(out: HTMLElement): Promise<void> { await render(out, await loadMe(true)); }
 
-function listSection(l: NonNullable<Me["lists"]>[number], all: NonNullable<Me["lists"]>, out: HTMLElement, cards: Cards): HTMLElement {
+function listSection(l: NonNullable<Me["lists"]>[number], all: NonNullable<Me["lists"]>, out: HTMLElement, cards: Cards, feed: FeedRow[]): HTMLElement {
   const shareUrl = l.share_slug ? `${location.origin}/watchlist/shared/#${l.share_slug}` : "";
   const rows = l.items.map((i) => {
     const move = all.length > 1 ? h("select", { "aria-label": `Move ${i.label ?? i.key} to another list` },
@@ -126,7 +137,7 @@ function listSection(l: NonNullable<Me["lists"]>[number], all: NonNullable<Me["l
     rm.addEventListener("click", async () => {
       try { await api("follow", { kind: i.kind, key: i.key, on: false, list: l.id }); await refresh(out); } catch (x) { toast((x as Error).message); }
     });
-    return itemRow(i, cards, h("span", { class: "wl-item-actions" }, move, rm));
+    return itemRow(i, cards, h("span", { class: "wl-item-actions" }, move, rm), feed, "above");
   });
 
   const rename = h("button", { type: "button", class: "btn-quiet" }, "Rename");
@@ -223,7 +234,7 @@ async function sharedPage(root: HTMLElement): Promise<void> {
     h("p", { class: "soft" }, `${list.items.length} ${list.items.length === 1 ? "page" : "pages"} followed. Shared by a Spot the Money visitor; the list shows what they chose to follow, not advice.`),
     h("div", { class: "wl-actions" }, copy),
     ...(list.items.length ? [cardsNote(cards)] : []),
-    h("ul", { class: "wl-items" }, ...list.items.map((i) => itemRow(i, cards, null))),
+    h("ul", { class: "wl-items" }, ...list.items.map((i) => itemRow(i, cards, null, list.recent, "below"))),
     h("h2", {}, "Trades disclosed in the last 90 days"),
     list.recent.length ? tradeTable(list.recent, false, "Recent trades") : h("p", { class: "empty-reason" }, "None of these has a trade disclosed in the last 90 days."));
 }

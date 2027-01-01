@@ -193,7 +193,8 @@ for (const path of pages) {
         for (const d of [90, 365]) {
           const bought = cell(`shares-bought-${d}`), sold = cell(`shares-sold-${d}`), net = cell(`net-shares-${d}`);
           ok(Number.isFinite(net) && net === bought - sold, `ENTITY ${path}: ${d}-day net shares ${net} is not bought ${bought} minus sold ${sold}`);
-          ok(cell(`buyers-${d}`) <= cell(`buys-${d}`) && cell(`sellers-${d}`) <= cell(`sells-${d}`) && cell(`plan-${d}`) <= cell(`sells-${d}`), `ENTITY ${path}: ${d}-day people or plan count exceeds its trade count`);
+          // Sales under a 10b5-1 plan have their own line and are no longer part of the sales line (2027-01).
+          ok(cell(`buyers-${d}`) <= cell(`buys-${d}`) && cell(`sellers-${d}`) <= cell(`sells-${d}`), `ENTITY ${path}: ${d}-day people count exceeds its trade count`);
         }
         for (const k of ["buys", "sells", "shares-bought", "shares-sold", "buyers", "sellers", "plan"]) ok(cell(`${k}-90`) <= cell(`${k}-365`), `ENTITY ${path}: ${k} is larger over 3 months than over 12`);
       }
@@ -232,6 +233,11 @@ for (const path of pages) {
   for (const m of main.matchAll(/<(a|span) class="flag (late|10b5-1-plan)"([^>]*)>/g)) {
     flagLinks++;
     if (!ok(m[1] === "a" && /href="\/guides\//.test(m[3]), `FLAG ${path}: a "${m[2]}" flag is not linked to its guide`)) break;
+  }
+  // A row left out of the buy and sale figures says why, and links to the rule.
+  for (const m of main.matchAll(/<(a|span) class="flag not-counted"([^>]*)>/g)) {
+    flagLinks++;
+    if (!ok(m[1] === "a" && /href="\/methodology\/#real-buys"/.test(m[2]), `FLAG ${path}: a "not counted" flag is not linked to the rule`)) break;
   }
 }
 

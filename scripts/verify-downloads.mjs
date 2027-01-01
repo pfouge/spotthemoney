@@ -82,6 +82,10 @@ function checkTrades(path, t) {
   ok(!(b = bad((r) => !["true", "false"].includes(r.under_review) || !["true", "false"].includes(r.also_in_another_filing) || !["true", "false", ""].includes(r.late))), `${path}: a yes/no column on trade ${b?.trade_id} is not true/false`);
   ok(!(b = bad((r) => !/^https:\/\//.test(r.filing_url ?? "") && r.filing_url !== "")), `${path}: trade ${b?.trade_id} has a filing_url that is not a link`);
   ok(!(b = bad((r) => !r.filer || !/^https?:\/\/[^/]+\/(congress|insiders)\/[^/]+\/$/.test(r.page_url))), `${path}: trade ${b?.trade_id} has no filer or page_url`);
+  // The two columns at the end say what the site counts; `side` keeps what the form said.
+  ok(!(b = bad((r) => !["", "real_buy", "sale"].includes(r.counted_as) || (r.counted_as && r.not_counted_reason))), `${path}: trade ${b?.trade_id} has a bad counted_as "${b?.counted_as}"`);
+  ok(!(b = bad((r) => (r.counted_as === "real_buy" && !(r.transaction_code === "P" && r.side === "buy")) || (r.counted_as === "sale" && !(r.transaction_code === "S" && r.side === "sell")))), `${path}: trade ${b?.trade_id} is counted but its code and side do not match`);
+  ok(!(b = bad((r) => !["", "option_exercise", "espp", "drip", "company_plan", "plan_10b5_1", "duplicate", "exercise_sale"].includes(r.not_counted_reason) || (r.source !== "SEC Form 4" && (r.counted_as || r.not_counted_reason)))), `${path}: trade ${b?.trade_id} has a bad not_counted_reason "${b?.not_counted_reason}"`);
   ok(!(b = bad((r) => r.late === "true" && !(int(r.lag_days) > (r.source === "SEC Form 4" ? 4 : 45)))), `${path}: trade ${b?.trade_id} is marked late with lag ${b?.lag_days}`);
 }
 

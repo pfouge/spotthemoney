@@ -16,7 +16,7 @@ const ok = (c, m) => { checks++; if (!c) bad.push(m); };
 const FOLD = 960, PHONE = 640;
 const WANT = {
   congress: ["/congress/", "/congress-trades/", "/congress-members/", "/congress-committees/", "/congress-votes/"],
-  insiders: ["/insiders/", "/disclosures/", "/planned-sales/", "/large-holders/", "/institutional-holders/"],
+  insiders: ["/insiders/", "/setups/", "/disclosures/", "/planned-sales/", "/large-holders/", "/institutional-holders/"],
   stocks: ["/stocks/", "/industries/", "/company-financials/", "/company-events/", "/executive-pay/"],
   more: ["/washington/", "/lobbying/", "/lobbying-issues/", "/lobbyist-contributions/", "/donations/", "/employer-gifts/", "/outside-spending/", "/contracts/", "/grants/",
     "/rates/", "/rates/i-bonds/", "/rates/treasury-yields/", "/rates/tips/", "/markets/largest-stock-exchanges/", "/guides/", "/writing/", "/faq/", "/methodology/"],

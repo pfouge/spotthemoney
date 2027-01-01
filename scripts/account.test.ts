@@ -3,7 +3,7 @@
 //   npx tsx --test scripts/account.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACTIONS, feedAmount, feedVerb, isKey, itemPath, readCookie, safeReturnPath, sameOrigin, setCookie } from "../web/src/lib/account";
+import { ACTIONS, PLAIN_ROW_TRADES, feedAmount, feedVerb, isKey, itemPath, itemTrades, readCookie, safeReturnPath, sameOrigin, setCookie, type FeedRow } from "../web/src/lib/account";
 
 test("safeReturnPath keeps on-site paths and refuses everything else", () => {
   assert.equal(safeReturnPath("/stocks/aapl/"), "/stocks/aapl/");
@@ -55,4 +55,15 @@ test("feed rows say what was filed and never call an option a buy", () => {
   assert.equal(feedVerb({ side: "buy", is_derivative: true, txn_code: "P" }), "option or conversion");
   assert.equal(feedVerb({ side: "buy", is_derivative: false, txn_code: "P" }), "bought");
   assert.equal(feedVerb({ side: "other", is_derivative: false, txn_code: "A" }), "Form 4 code A");
+});
+
+test("a followed page with no card takes its own trades from the feed, newest first", () => {
+  const row = (txn_id: number, o: Partial<FeedRow>) => ({ txn_id, kind: "stock", key: "borr", disclosed_at: "2026-12-01", ticker: "BORR", person_slug: "a-person", ...o }) as FeedRow;
+  const rows = [row(1, {}), row(2, { disclosed_at: "2026-12-20" }), row(3, { key: "wvvi", ticker: "WVVI", person_slug: "b" }),
+    row(4, { kind: "insider", key: "a-person" }), row(5, {}), row(6, { ticker: "OLDT", disclosed_at: "2026-12-30" })];
+  assert.equal(PLAIN_ROW_TRADES, 3);
+  // row 6: another ticker of the same company, named for this page by the database (migration 0046)
+  assert.deepEqual(itemTrades(rows, { kind: "stock", key: "borr" }).map((r) => r.txn_id), [6, 2, 5]);
+  assert.deepEqual(itemTrades(rows, { kind: "insider", key: "b" }).map((r) => r.txn_id), [3]);
+  assert.deepEqual(itemTrades(rows, { kind: "company", key: "nobody" }), []);
 });

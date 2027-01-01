@@ -4,6 +4,8 @@
 // A series with nothing in it returns [] so the tile draws no spark (sparkBars/sparkSvg also draw nothing
 // for fewer than two points).
 
+import { isCountedTrade, type TradeLabel } from "@stm/shared";
+
 export const SPARK_MONTHS = 12;
 export type MonthBar = number | { up: number; down: number };
 
@@ -42,6 +44,11 @@ export function monthlyCounts(dates: (string | null | undefined)[], now: string,
     if (i !== undefined) { out[i]!++; any = true; }
   }
   return any ? out : [];
+}
+
+/** A filed row as monthlyDirection takes it. A Form 4 row adds to a bar only when it is a real buy or a counted sale (shared/src/tradeclass.ts), so plan trades and option exercises draw nothing. */
+export function directionRow(t: { disclosedAt: string | null; side: string; source: string; cls?: TradeLabel | null }): { date: string | null; side: string } {
+  return { date: t.disclosedAt, side: t.source === "sec_form4" && !isCountedTrade(t) ? "other" : t.side };
 }
 
 /** Purchases (up) and sales (down) per month; rows whose side is neither are left out. [] when nothing is left. */

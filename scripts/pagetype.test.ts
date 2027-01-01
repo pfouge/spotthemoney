@@ -56,6 +56,7 @@ const FILES: Record<string, [string, PageType]> = {
   "large-holders.astro": ["/large-holders/", "hub"],
   "planned-sales.astro": ["/planned-sales/", "hub"],
   "disclosures/index.astro": ["/disclosures/", "hub"],
+  "setups.astro": ["/setups/", "hub"],
   "feeds/index.astro": ["/feeds/", "hub"],
   "downloads/index.astro": ["/downloads/", "hub"],
   "about.astro": ["/about/", "other"],

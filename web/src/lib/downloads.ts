@@ -13,6 +13,8 @@
 //   - One file per member with trades and per ticker with trades; none per corporate insider
 //     (that would double the file count, which is capped at 20,000 on the current plan) —
 //     an insider's rows are in the ticker file of the company they report for.
+import { isRealBuy, isCountedSale } from "@stm/shared";
+import { isBuy, isSale } from "./entity";
 import { pageTicker } from "./onepage";
 import { mainTicker } from "./flagship-core";
 const tk = (c: Company | null | undefined) => (c ? mainTicker(c) : null);
@@ -82,7 +84,7 @@ export function tradeColumns(m: Flagship): Column<Txn>[] {
     { key: "ticker", about: "Ticker symbol. Empty when the asset has none (bonds, private funds).", get: (t) => sec(t)?.ticker },
     { key: "security", about: "Name of the security, when known.", get: (t) => { const s = sec(t); return s ? s.name ?? (s.companyId != null ? m.companies.get(s.companyId)?.name : null) : null; } },
     { key: "asset_type", about: "Asset class as recorded (stock, bond, fund, option …).", get: (t) => t.assetType },
-    { key: "side", about: "buy, sell, exchange, option (a derivative row on Form 4) or other. Form 4 shares withheld for tax (code F) and returned to the company (code D) are other since December 27, 2026; they were sell before.", get: (t) => t.side },
+    { key: "side", about: "buy, sell, exchange, option (a derivative row on Form 4) or other, as the form states it: a row keeps buy or sell even when it is not counted (see counted_as). Form 4 shares withheld for tax (code F) and returned to the company (code D) are other since December 27, 2026; they were sell before.", get: (t) => t.filedSide ?? t.side },
     { key: "transaction_code", about: "Form 4 transaction code (P, S, A, M, F …). For a congressional report, the type code as filed, where the report gives one.", get: (t) => t.code },
     { key: "derivative", about: "true for a Form 4 row about options or other derivatives.", get: (t) => (t.source === "sec_form4" ? !!t.isDerivative : null) },
     { key: "owner", about: "Whose asset it was on a congressional report: self, spouse, joint or child.", get: (t) => (isPtr(t) ? t.ownerType : null) },
@@ -103,6 +105,9 @@ export function tradeColumns(m: Flagship): Column<Txn>[] {
     { key: "filing_id", about: "The report's id at the source (House or Senate document id, SEC accession number).", get: (t) => m.filings.get(t.filingId)?.externalId },
     { key: "filing_url", about: "Link to the original report. It is the authority for the row.", get: (t) => (t.source === "sec_form4" ? edgarFilingUrl(t.sourceUrl) : t.sourceUrl) },
     { key: "page_url", about: "The filer's page on this site.", get: (t) => { const p = person(t); const path = p ? personPath(p) : null; return path ? `${SITE_URL}${path}` : null; } },
+    // Last, so the columns before them keep their places.
+    { key: "counted_as", about: "Form 4 only: real_buy for an open-market purchase this site counts as a buy, sale for a sale it counts by default, empty otherwise.", get: (t) => (isRealBuy(t) ? "real_buy" : isCountedSale(t) ? "sale" : null) },
+    { key: "not_counted_reason", about: "Form 4 code P and S rows that are not counted, why: option_exercise, espp (employee stock purchase plan), drip (dividend reinvestment), company_plan, plan_10b5_1, duplicate (also in another filing) or exercise_sale. Empty otherwise.", get: (t) => t.cls?.excl ?? null },
   ];
 }
 
@@ -200,8 +205,8 @@ async function build(): Promise<Downloads> {
     { key: "left_office", about: "End date for a former member; empty for a sitting one.", get: (p) => seatOf(p)?.validTo },
     { key: "committees", about: "Number of full committees the member sits on now.", get: (p) => (m.seats.get(p.id) ?? []).filter((s) => !s.parent).length },
     { key: "trades_on_record", about: "Trades shown on this site for the member.", get: (p) => p.txns.length },
-    { key: "purchases", about: "Of those, purchases.", get: (p) => p.txns.filter((t) => t.side === "buy").length },
-    { key: "sales", about: "Of those, sales.", get: (p) => p.txns.filter((t) => t.side === "sell").length },
+    { key: "purchases", about: "Of those, purchases.", get: (p) => p.txns.filter(isBuy).length },
+    { key: "sales", about: "Of those, sales.", get: (p) => p.txns.filter(isSale).length },
     { key: "reported_late", about: "Trades reported more than 45 days after the trade.", get: (p) => p.txns.filter(isLate).length },
     { key: "first_trade", about: "Earliest trade date on record.", get: (p) => p.txns.map((t) => t.txnDate).filter(Boolean).sort()[0] },
     { key: "latest_trade", about: "Latest trade date on record.", get: (p) => p.txns.map((t) => t.txnDate).filter(Boolean).sort().at(-1) },

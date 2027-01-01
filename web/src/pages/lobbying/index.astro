@@ -1,4 +1,5 @@
 ---
+import { lobbyingYear } from "../../lib/lobbyissues";
 // /lobbying/ — Senate LDA filings: top clients and registrants this year, newest filings.
 import DownloadCsv from "../../components/DownloadCsv.astro";
 import { getDownloads } from "../../lib/downloads";
@@ -18,7 +19,7 @@ import IssueList from "../../components/IssueList.astro";
 import { buildIssues, issueIndex, ISSUES_PATH } from "../../lib/lobbyissues";
 
 const model = await getFlagship();
-const year = new Date().getUTCFullYear();
+const year = lobbyingYear(model.lobbying);
 const ytd = model.lobbying.filter((l) => l.year === year);
 const agg = (key: (l: (typeof ytd)[number]) => string | null) => {
   const m = new Map<string, { name: string; total: number; count: number }>();

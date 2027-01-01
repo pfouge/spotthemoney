@@ -56,9 +56,11 @@ const p = model.people.get(id)!;
 const path = personPath(p)!;
 const role = p.roles.find((r) => r.kind === "congress")!;
 const txns = p.txns;
-const year = new Date().getUTCFullYear();
+// "This year" is empty for everyone on 1 January: fall back to the newest year the member has a trade dated in, and print that year.
+const nowYear = String(new Date().getUTCFullYear());
+const year = txns.map((t) => (t.txnDate ?? "").slice(0, 4)).filter((y) => y && y <= nowYear).sort().at(-1) ?? nowYear;
 const today = new Date().toISOString().slice(0, 10);
-const thisYear = txns.filter((t) => (t.txnDate ?? "").startsWith(String(year)));
+const thisYear = txns.filter((t) => (t.txnDate ?? "").startsWith(year));
 const late = txns.filter(isLate);
 const medLag = medianOf(txns.map((t) => t.lagDays));
 const tickers = [...new Set(txns.map((t) => t.securityId).filter((x): x is number => x != null))].map((sid) => model.securities.get(sid)!).filter(Boolean);

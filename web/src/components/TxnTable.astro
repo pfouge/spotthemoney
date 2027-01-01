@@ -10,7 +10,8 @@ import Empty from "./Empty.astro";
 import CompanyLogo from "./CompanyLogo.astro";
 import type { LogoCell } from "../lib/logos-view";
 import { tradeSentence } from "../lib/sharetext";
-import { flagHref } from "../lib/links";
+import { flagHref, EXCLUSION_FLAGS } from "../lib/links";
+import { exclusionLabel } from "@stm/shared";
 import { dayKey, numKey } from "../lib/tablesort";
 import { changeLabel, changeSortKey } from "../lib/holdings";
 import { tableFootnotes, notesLabel, notesAnchor } from "../lib/footnotes";
@@ -48,12 +49,20 @@ const flags = (t: Txn) => {
   if (t.ownerType && t.ownerType !== "self") f.push(t.ownerType);
   if (t.isDerivative) f.push("derivative");
   if (t.jointOf != null) f.push("also in another filing");
+  // Why a row is in no buy or sale total (shared/src/tradeclass.ts). Plan and repeat rows are already flagged above.
+  const why = exclusionLabel(t.cls);
+  if (why && EXCLUSION_FLAGS.has(why)) f.push(why);
   if (!t.isPublished) f.push("under review");
   // Ticker history (lib/tickerhistory.ts): congressional rows only, from the rows on record.
   if (t.source !== "sec_form4") f.push(...histFlags(history.get(t.id), t.side));
   return f;
 };
-const flagTitle = (f: string, t: Txn) => (isHistFlag(f) ? histTitle(f, (t.securityId != null ? model.securities.get(t.securityId)?.ticker : "") ?? "") : "What this flag means");
+const flagTitle = (f: string, t: Txn) => {
+  if (isHistFlag(f)) return histTitle(f, (t.securityId != null ? model.securities.get(t.securityId)?.ticker : "") ?? "");
+  if (EXCLUSION_FLAGS.has(f)) return "Why this row is not counted";
+  const said = (f === "10b5-1 plan" && t.cls?.excl === "plan_10b5_1") || (f === "also in another filing" && t.cls?.excl === "duplicate");
+  return said ? `${exclusionLabel(t.cls)}. What this flag means` : "What this flag means";
+};
 // Column sorting (scripts/tablesort.ts): sortable headers carry a button, and each body cell in a
 // sortable column carries its machine-sortable value in `data-v` (lib/tablesort.ts).
 // "Held after" / "Change" (lib/holdings.ts): shown only when some row in this table has the data
@@ -109,7 +118,7 @@ const valueKey = (t: Txn) => numKey(t.value ?? t.amountHigh ?? t.amountLow);
           // The shared link opens the filer's own page at this row (their page keeps the row
           // longest); under-review rows are not offered for sharing.
           const home = pp ?? (s ? securityPath(s) : here);
-          const line = t.isPublished ? tradeSentence({ name: p?.name ?? null, side: t.side, amount: amountLabel(t), what: s?.ticker ?? assetLabel(t.assetType), txnDate: t.txnDate, disclosedAt: t.disclosedAt, lagDays: t.lagDays }) : null;
+          const line = t.isPublished ? tradeSentence({ name: p?.name ?? null, side: t.side, amount: amountLabel(t), what: s?.ticker ?? assetLabel(t.assetType), txnDate: t.txnDate, disclosedAt: t.disclosedAt, lagDays: t.lagDays, plan: t.cls?.excl === "plan_10b5_1" }) : null;
           return (
             <tr class={!t.isPublished ? "review" : undefined} id={first ? `t${t.id}` : undefined}>
               {showPerson && <td data-v={p?.name ?? ""}>{p ? (pp ? <a href={pp}>{p.name}</a> : p.name) : "—"}</td>}
@@ -123,7 +132,7 @@ const valueKey = (t: Txn) => numKey(t.value ?? t.amountHigh ?? t.amountLow);
               {showHoldings && <td class="num" data-v={numKey(t.ownedAfter)}>{t.ownedAfter != null ? num(t.ownedAfter) : "—"}</td>}
               {showHoldings && <td class={`num ${changeClass(t.holdingsChange)}`} data-v={numKey(changeSortKey(t.holdingsChange ?? null))}>{changeLabel(t.holdingsChange ?? null)}</td>}
               <td class="num strong" data-v={valueKey(t)}>{amountLabel(t)}</td>
-              <td class="flags">{flags(t).map((f) => { const to = flagHref(f, t.source); const cls = isHistFlag(f) ? `flag hist ${f === "first on record" ? "first" : "run"}` : `flag ${f.replace(/\W+/g, "-")}`; return to ? <a class={cls} href={to} title={flagTitle(f, t)}>{f}</a> : <span class={cls}>{f}</span>; })}{noteCount(t) > 0 && <a class="flag notes" href={`#${notesAnchor(t.filingId)}`} data-notes title="Footnotes in this filing">{notesLabel(noteCount(t))}</a>}</td>
+              <td class="flags">{flags(t).map((f) => { const to = flagHref(f, t.source); const cls = isHistFlag(f) ? `flag hist ${f === "first on record" ? "first" : "run"}` : EXCLUSION_FLAGS.has(f) ? "flag not-counted" : `flag ${f.replace(/\W+/g, "-")}`; return to ? <a class={cls} href={to} title={flagTitle(f, t)}>{f}</a> : <span class={cls}>{f}</span>; })}{noteCount(t) > 0 && <a class="flag notes" href={`#${notesAnchor(t.filingId)}`} data-notes title="Footnotes in this filing">{notesLabel(noteCount(t))}</a>}</td>
               <td>{href ? <a href={href} rel="noopener nofollow" target="_blank">{sourceLabel(t)} ↗</a> : sourceLabel(t)}</td>
               <td class="rs">{line && <button type="button" class="row-share" data-share="trade" data-share-text={line} data-share-path={home !== here ? home : undefined} data-share-id={`t${t.id}`} data-share-date={(t.disclosedAt ?? "").slice(0, 10) || undefined} aria-label="Share or cite this trade"></button>}</td>
             </tr>

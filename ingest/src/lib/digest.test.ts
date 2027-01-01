@@ -14,8 +14,12 @@ const row = (o: Partial<DigestRow>): DigestRow => ({
   isDerivative: false, txnDate: "2026-11-03", disclosedAt: "2026-11-12", lagDays: 9, amountLow: 1001, amountHigh: 15000,
   shares: null, price: null, ownerType: null, assetType: "stock", matchKind: "member", matchKey: "jane-doe", matchLabel: "Jane Doe", ...o,
 });
+/** The label the job would put on the row when nothing excludes it. */
+const labelFor = (o: Partial<DigestRow>): DigestRow["cls"] =>
+  o.isDerivative ? { kind: "none", excl: null } : o.txnCode === "P" ? { kind: "buy", excl: null }
+    : o.txnCode === undefined || o.txnCode === "S" ? { kind: "sale", excl: null } : { kind: "none", excl: null };
 const f4 = (o: Partial<DigestRow>): DigestRow => row({
-  source: "sec_form4", personName: "HUANG JEN HSUN", personSlug: "huang-jen-hsun", personKind: "insider", side: "sell",
+  cls: labelFor(o), source: "sec_form4", personName: "HUANG JEN HSUN", personSlug: "huang-jen-hsun", personKind: "insider", side: "sell",
   txnCode: "S", amountLow: null, amountHigh: null, shares: 1000, price: 140.5, lagDays: 2, disclosedAt: "2026-11-05",
   matchKind: "stock", matchKey: "nvda", matchLabel: "NVDA", filingId: 20, ...o,
 });
@@ -139,4 +143,16 @@ test("composeDigest: text from a filing cannot break the HTML, and a long digest
   assert.equal((big.text.match(/On the site:/g) ?? []).length, MAX_ITEMS);
   assert.ok(big.text.includes("7 more items are not listed here. Your watchlist shows them all: https://spotthemoney.com/watchlist/"));
   assert.ok(big.subject.startsWith(`${MAX_ITEMS + 7} new disclosures`));
+});
+
+test("buildItems: excluded purchases and sales are only counted, and the count says why", () => {
+  const items = buildItems([
+    f4({ txnId: 1, side: "buy", txnCode: "P" }),
+    f4({ txnId: 2, side: "buy", txnCode: "P", cls: { kind: "buy", excl: "espp" } }),
+    f4({ txnId: 3, cls: { kind: "sale", excl: "plan_10b5_1" } }),
+    f4({ txnId: 4, cls: null }),
+  ], SITE);
+  assert.deepEqual(items.map((i) => [i.key, i.rows]), [["f20-buy", 1], ["f20-other", 3]]);
+  assert.ok(items[1]!.sentence.includes("not counted as open-market trades"));
+  assert.ok(!items[1]!.sentence.includes("—"));
 });
