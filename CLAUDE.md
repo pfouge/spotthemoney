@@ -5407,3 +5407,17 @@ Found while reading why `congress_votes` had ended `partial` every day since lat
 - **To watch in January 2027:** the first House and Senate roll calls of the 120th Congress on `/congress-votes/`
   (the page hides itself if the newest roll call is over 60 days old); `departed_closed` on the first roster run
   after the dataset's maintainers move the departed members to the historical file; the committee file coming back.
+
+### Deploys wait in line; a running deploy is never cancelled (2027-01-01, night)
+
+- **Fault.** `deploy.yml` had `cancel-in-progress: true`. The build takes about 13 minutes, and five workflows end
+  in a deploy (push, `ingest`, the Congress PTR job twice a day, `intraday` five times a day, `publish`). On
+  2027-01-01 three deploys in a row were cancelled by the next one (20:37, 20:43 and 20:55 UTC) and nothing went
+  out for over half an hour; on a day with more loads it could be hours.
+- **Now** `cancel-in-progress: false`: the running deploy finishes; one deploy waits; a newer one takes the waiting
+  one's place. Every deploy checks out `main` and reads the database when it STARTS, so the one that waited carries
+  the newest code and data. **This supersedes every older note that says a newer deploy cancels the running one.**
+  A run whose deploy was replaced while waiting still shows "cancelled": that is not a failure.
+- Cost: a code push can wait up to one build (about 13 minutes) before its own build starts.
+- The EDGAR index walk at the turn of a year is pinned by a test (`edgar-days.test.ts`, "turn of the year"): no
+  listing and no full index for the new quarter is "pending", never a failure.

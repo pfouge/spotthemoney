@@ -52,9 +52,16 @@ on:
       CLOUDFLARE_ACCOUNT_ID:
         required: true
 
+# One deploy at a time, and a running deploy is never cancelled. A deploy that arrives while one
+# is running waits; a newer one takes the waiting one's place (GitHub shows the replaced one as
+# cancelled, which is not a failure). Every deploy builds main and reads the database when it
+# starts, so the waiting deploy always carries the newest code and data.
+# Until 2027-01-01 a newer deploy cancelled the running one. The build takes about 13 minutes and
+# five workflows end in a deploy, so on a busy day deploys cancelled one another for an hour and
+# nothing went out (three in a row on 2027-01-01, 20:37 to 20:56 UTC).
 concurrency:
   group: deploy-web
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # The job token can read the repository and nothing else (security audit, 2026-11-17).
 permissions:
