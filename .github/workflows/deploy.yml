@@ -63,7 +63,9 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # 45, not 25: the build reads the whole database, and on 2027-01-01 it took over 22 minutes while
+    # three loaders were writing (the older-filings load among them). A slow build must still deploy.
+    timeout-minutes: 45
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       PUBLIC_SITE_URL: https://spotthemoney.com
