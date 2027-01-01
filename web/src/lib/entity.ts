@@ -5,14 +5,20 @@
 import type { Flagship, Person, Security, Company, Txn } from "./flagship";
 import { personPath, securityPath, companyPath, roleLabel, daysAgo } from "./flagship-core";
 import { sizeByTicker, CAP_BANDS, type SizeEstimate } from "./capband";
-import { sicDivision } from "@stm/shared";
+import { sicDivision, isRealBuy, isCountedSale } from "@stm/shared";
 
 const isForm4 = (t: Txn) => t.source === "sec_form4";
 const val = (ts: Txn[]) => ts.reduce((a, t) => a + (t.value ?? 0), 0);
 const dates = (ts: Txn[]) => ts.map((t) => t.txnDate ?? t.disclosedAt).filter((d): d is string => !!d).sort();
-/** Open-market purchase (Form 4 code P) — the only Form 4 rows this site calls buying. */
-export const isOpenBuy = (t: Txn) => isForm4(t) && t.code === "P" && t.side === "buy";
-export const isSale = (t: Txn) => t.side === "sell";
+/** A real buy (shared/src/tradeclass.ts): the only Form 4 rows this site calls buying. A code P row that was an option exercise, a company-plan purchase, a 10b5-1 plan trade or a repeat filing is not one. */
+export const isOpenBuy = (t: Txn) => isForm4(t) && isRealBuy(t) && t.side === "buy";
+/** A counted buy or sale: for a Form 4 the real buys and counted sales only; a congressional row by its side. */
+export const isBuy = (t: Txn) => (isForm4(t) ? isOpenBuy(t) : t.side === "buy");
+export const isSale = (t: Txn) => (isForm4(t) ? isOpenSale(t) : t.side === "sell");
+/** A code P or S row that a buy or sale total leaves out and that has no line of its own: option exercises and their sales,
+ *  company-plan purchases and 10b5-1 plan purchases. Plan sales have their own line, and a repeat filing is counted once. */
+export const isNotCounted = (t: Txn) => isForm4(t) && !!t.cls && t.cls.kind !== "none" && t.cls.excl != null && t.cls.excl !== "duplicate" && !(t.cls.kind === "sale" && t.cls.excl === "plan_10b5_1");
+export const NOT_COUNTED_LABEL = "Not counted as buys or sales (option exercises, plan purchases)";
 
 // ── Form 4 codes in words (kept in step with the codes guide) ────────────────────────────
 export const CODE_LABEL: Record<string, string> = {
@@ -38,14 +44,14 @@ export function yearRows(txns: Txn[]): YearRow[] {
   const m = new Map<string, Txn[]>();
   for (const t of txns) { const y = (t.txnDate ?? t.disclosedAt ?? "").slice(0, 4); if (!/^\d{4}$/.test(y)) continue; const a = m.get(y); if (a) a.push(t); else m.set(y, [t]); }
   return [...m].sort((a, b) => b[0].localeCompare(a[0])).map(([year, ts]) => {
-    const b = ts.filter((t) => (isForm4(t) ? isOpenBuy(t) : t.side === "buy")), s = ts.filter(isSale);
+    const b = ts.filter(isBuy), s = ts.filter(isSale);
     return { year, rows: ts.length, buys: b.length, sells: s.length, other: ts.length - b.length - s.length, bought: val(b), sold: val(s) };
   });
 }
 
 // ── open-market buying and selling over a period (stock pages) ─────────────────────────────
-/** Open-market sale (Form 4 code S). Shares withheld for tax (F) and sales back to the company (D) are not counted here. */
-export const isOpenSale = (t: Txn) => isForm4(t) && t.code === "S" && t.side === "sell";
+/** A counted sale (code S, outside a 10b5-1 plan, not tied to an option exercise). Shares withheld for tax (F) and sales back to the company (D) are not counted here. */
+export const isOpenSale = (t: Txn) => isForm4(t) && isCountedSale(t) && t.side === "sell";
 /** Open-market purchase (up) and sale (down) dollars by month of disclosure, the 12 months ending `end` (the stock pages' month bars). */
 export function monthlyOpenMarket(txns: Txn[], end: Date): { key: string; label: string; up: number; down: number }[] {
   const out: { key: string; label: string; up: number; down: number }[] = [];
@@ -59,16 +65,20 @@ export interface PeriodSummary {
   days: number; label: string;
   /** Open-market purchases: rows, distinct insiders, shares, dollars at reported prices. */
   buys: number; buyers: number; sharesBought: number; bought: number;
-  /** Open-market sales, the same four figures, and how many of the rows were made under a Rule 10b5-1 plan. */
-  sells: number; sellers: number; sharesSold: number; sold: number; planSells: number;
+  /** Counted sales, the same four figures. */
+  sells: number; sellers: number; sharesSold: number; sold: number;
+  /** Sales made under a Rule 10b5-1 plan: their own line, not part of the four above. */
+  planSells: number;
+  /** Code P and S rows in the period that are in none of the figures above (isNotCounted). A count only. */
+  notCounted: number;
   /** Bought minus sold. */
   netShares: number; net: number;
   /** Rows counted above that report no usable price, so they add shares but no dollars. */
   unpriced: number;
 }
 /**
- * Insider buying and selling in a set of rows over each period. Only open-market purchases
- * (code P) and open-market sales (code S) count; derivative rows and a trade already reported
+ * Insider buying and selling in a set of rows over each period. Only real buys and counted
+ * sales (shared/src/tradeclass.ts) are added up; derivative rows and a trade already reported
  * in another filing carry a different side in the build model and so stay out. A row belongs
  * to a period by its disclosure date, the same rule the trade map uses. Counts and sums only.
  */
@@ -81,7 +91,7 @@ export function insiderPeriods(txns: Txn[], since: (days: number) => string = da
     const b = inP.filter(isOpenBuy), s = inP.filter(isOpenSale);
     const sharesBought = sumOf(b, (t) => t.shares), sharesSold = sumOf(s, (t) => t.shares), bought = val(b), sold = val(s);
     return { days, label, buys: b.length, buyers: people(b), sharesBought, bought, sells: s.length, sellers: people(s), sharesSold, sold,
-      planSells: s.filter((t) => t.is10b51 === true).length, netShares: sharesBought - sharesSold, net: bought - sold,
+      planSells: inP.filter((t) => isForm4(t) && t.side === "sell" && t.cls?.kind === "sale" && t.cls.excl === "plan_10b5_1").length, notCounted: inP.filter(isNotCounted).length, netShares: sharesBought - sharesSold, net: bought - sold,
       unpriced: [...b, ...s].filter((t) => t.value == null).length };
   });
 }

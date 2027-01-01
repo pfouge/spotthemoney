@@ -8,7 +8,7 @@ import { sitePlanned } from "./plannedsales-build";
 import { siteLarge } from "./largeholders-build";
 import { siteCompanyByCik } from "./form144-build";
 import { unpackHub } from "./events8k";
-import { buildRoutes, topActive, type HomeInputs, type RouteTile, type ActiveItem } from "./hometop";
+import { buildRoutes, homeOnly, HOME_HIDDEN_ROUTES, topActive, type HomeInputs, type RouteTile, type ActiveItem } from "./hometop";
 
 export function homeInputs(m: Flagship, companies: number, rates: { tenYear: string; ibond: string } | null): HomeInputs {
   const built = m.builtAt.slice(0, 10);
@@ -38,8 +38,8 @@ export function homeInputs(m: Flagship, companies: number, rates: { tenYear: str
   };
 }
 
-export function homeRoutes(m: Flagship, companies: number, rates: { tenYear: string; ibond: string } | null): RouteTile[] {
-  return buildRoutes(homeInputs(m, companies, rates));
+export function homeRoutes(m: Flagship, companies: number): RouteTile[] {
+  return homeOnly(buildRoutes(homeInputs(m, companies, null)), HOME_HIDDEN_ROUTES);
 }
 
 /** Three tickers and three members with the most trades disclosed in the last 30 days (counts only). */

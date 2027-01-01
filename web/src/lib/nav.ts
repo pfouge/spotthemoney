@@ -19,6 +19,7 @@ export const NAV: NavGroup[] = [
   ] },
   { key: "insiders", label: "Insiders", href: "/insiders/", items: [
     { href: "/insiders/", label: "Overview and trade map", desc: "Corporate insiders buying and selling", live: true },
+    { href: "/setups/", label: "Setups", desc: "Cluster buys and large insider buys, with who", live: true },
     { href: "/disclosures/", label: "Newest filings", desc: "The latest disclosures as they arrive", live: true },
     { href: "/planned-sales/", label: "Planned sales", desc: "Form 144 notices of proposed sales", live: true },
     { href: "/large-holders/", label: "Large holders", desc: "Owners of more than 5 percent of a company", live: true },
@@ -87,7 +88,7 @@ const one = (...items: HeaderItem[]): HeaderColumn[] => [{ key: "all", label: nu
 
 export const HEADER: HeaderMenu[] = [
   { key: "congress", label: "Congress", href: "/congress/", columns: one(item("/congress/"), item("/congress-trades/"), item("/congress-members/"), item("/congress-committees/"), item("/congress-votes/")) },
-  { key: "insiders", label: "Insiders", href: "/insiders/", columns: one(item("/insiders/"), item("/disclosures/"), item("/planned-sales/"), item("/large-holders/"), item("/institutional-holders/")) },
+  { key: "insiders", label: "Insiders", href: "/insiders/", columns: one(item("/insiders/"), item("/setups/"), item("/disclosures/"), item("/planned-sales/"), item("/large-holders/"), item("/institutional-holders/")) },
   { key: "stocks", label: "Stocks", href: "/stocks/", columns: one(item("/stocks/", "All stocks"), item("/industries/"), item("/company-financials/"), item("/company-events/"), item("/executive-pay/")) },
   { key: "more", label: "More", href: null, columns: [
     { key: "washington", label: "Washington", items: [item("/washington/"), item("/lobbying/"), item("/lobbying-issues/"), item("/lobbyist-contributions/"), item("/donations/"), item("/employer-gifts/"), item("/outside-spending/"), item("/contracts/"), item("/grants/")] },
@@ -100,7 +101,7 @@ export const HEADER: HeaderMenu[] = [
 // family of pages (/congress-trades/, /congress-members/ ...).
 const RULES: [prefix: string, key: HeaderMenu["key"]][] = [
   ["/congress/", "congress"], ["/congress-", "congress"],
-  ["/insiders/", "insiders"], ["/disclosures/", "insiders"], ["/planned-sales/", "insiders"], ["/large-holders/", "insiders"], ["/institutional-holders/", "insiders"],
+  ["/insiders/", "insiders"], ["/setups/", "insiders"], ["/disclosures/", "insiders"], ["/planned-sales/", "insiders"], ["/large-holders/", "insiders"], ["/institutional-holders/", "insiders"],
   ["/stocks/", "stocks"], ["/companies/", "stocks"], ["/industries/", "stocks"], ["/company-", "stocks"], ["/executive-pay/", "stocks"],
   ["/washington/", "more"], ["/lobbying", "more"], ["/lobbyist-", "more"], ["/donations/", "more"], ["/employer-gifts/", "more"], ["/outside-spending/", "more"], ["/contracts/", "more"], ["/grants/", "more"],
   ["/rates/", "more"], ["/markets/", "more"], ["/guides/", "more"], ["/writing/", "more"], ["/faq/", "more"], ["/methodology/", "more"],

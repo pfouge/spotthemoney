@@ -7,10 +7,11 @@
 
 type Side = "buy" | "sell" | "other";
 interface CongressRow { t: string; n: string | null; p: string; ps: string | null; ch: "house" | "senate" | null; pa: string | null; st: string | null; s: Side; v: number; lo: number | null; hi: number | null; o: string | null; d: string; f: string | null; u: string | null }
-interface InsiderRow { t: string; n: string | null; p: string; ps: string | null; r: "officer" | "director" | "owner"; ti: string | null; c: string | null; s: Side; v: number; sh: number | null; pr: number | null; pl: boolean; x?: boolean; o: string | null; d: string; f: string | null; u: string | null }
+interface InsiderRow { t: string; n: string | null; p: string; ps: string | null; r: "officer" | "director" | "owner"; ti: string | null; c: string | null; s: Side; v: number; sh: number | null; pr: number | null; pl: boolean; x?: boolean; xb?: boolean; cp?: boolean; o: string | null; d: string; f: string | null; u: string | null }
 type Row = (CongressRow | InsiderRow) & { k: "congress" | "insiders" };
 const isC = (r: Row): r is CongressRow & { k: "congress" } => r.k === "congress";
 import { unpack, type Packed } from "../lib/heatmap-pack";
+import { mapNote } from "../lib/mapnote";
 import { scatterMarkup, shareGradientCss, type Pt } from "./scatter";
 interface Cross { builtAt: string; windows: number[]; congress: Record<string, number[]>; insiders: Record<string, number[]> }
 interface File { kind: "congress" | "insiders"; builtAt: string; windowDays: number; recentDays?: number; older?: string | null; caps?: Record<string, string>; v?: number; rows: unknown[] }
@@ -23,7 +24,8 @@ interface State {
   who: string;        // person slug or "" (congress: member; insiders: filer)
   codes: "open" | "all";   // insiders only
   plan: "exclude" | "include"; // insiders only
-  ex: "exclude" | "include";   // insiders only: sales of shares from options exercised the same day (lib/exercise.ts)
+  ex: "exclude" | "include";   // insiders only: option exercises, both purchases by exercise and sales of the exercised shares
+  cp: "exclude" | "include";   // insiders only: employee stock purchase, dividend reinvestment and other company plan purchases
   window: number;     // days
   view: "net" | "buy" | "sell";
   tickers: string;    // comma list, "" = all
@@ -115,7 +117,7 @@ export function initHeatmap(root: HTMLElement): void {
   // The chart, window and view a map opens on come from its markup (Heatmap.astro): the main maps
   // open on the scatter, the small map on the treemap; all of them on 90 days in the Net view
   // (Peter, 2026-10-09).
-  const DEFAULTS: State = { cls: "all", chamber: "all", party: "all", role: "all", who: "", codes: "open", plan: "exclude", ex: "exclude", window: ([7, 30, 90, 365].includes(Number(root.dataset.window)) ? Number(root.dataset.window) : 90),
+  const DEFAULTS: State = { cls: "all", chamber: "all", party: "all", role: "all", who: "", codes: "open", plan: "exclude", ex: "exclude", cp: "exclude", window: ([7, 30, 90, 365].includes(Number(root.dataset.window)) ? Number(root.dataset.window) : 90),
     view: (["net", "buy", "sell"].includes(root.dataset.view ?? "") ? root.dataset.view : "net") as State["view"], tickers: "", cap: "all", side: "tickers",
     chart: root.dataset.chart === "scatter" ? "scatter" : "map" };
   const crossSrc = root.dataset.cross || "";
@@ -132,12 +134,15 @@ export function initHeatmap(root: HTMLElement): void {
   const primary = root.dataset.primary === "true";
   if (primary && location.hash.length > 1) {
     const h = new URLSearchParams(location.hash.slice(1));
-    for (const k of ["cls", "chamber", "party", "role", "who", "codes", "plan", "ex", "view", "tickers", "side", "cap"] as const) { const v = h.get(k); if (v != null) (state as unknown as Record<string, string>)[k] = v; }
+    for (const k of ["cls", "chamber", "party", "role", "who", "codes", "plan", "ex", "cp", "view", "tickers", "side", "cap"] as const) { const v = h.get(k); if (v != null) (state as unknown as Record<string, string>)[k] = v; }
     // Only a hash that carries one of our keys is a saved view ("#heatmap" is a jump link).
-    const ours = ["cls", "chamber", "party", "role", "who", "codes", "plan", "ex", "view", "tickers", "side", "cap", "w", "chart"].some((k) => h.has(k));
+    const ours = ["cls", "chamber", "party", "role", "who", "codes", "plan", "ex", "cp", "view", "tickers", "side", "cap", "w", "chart"].some((k) => h.has(k));
     const w = Number(h.get("w")); if ([7, 30, 90, 365].includes(w)) state.window = w;
     if (!["all", "mega", "large", "mid", "small", "micro"].includes(state.cap)) state.cap = "all";
     if (!["net", "buy", "sell"].includes(state.view)) state.view = DEFAULTS.view;
+    // A mistyped value in a link must not switch a filter on or off behind the note's back.
+    if (state.codes !== "all") state.codes = "open";
+    for (const k of ["plan", "ex", "cp"] as const) if (state[k] !== "include") state[k] = "exclude";
     // Old links keep their meaning. A link written today always states its window and view, so
     // one that leaves them out is older and meant what the map opened on then: 30 days, and the
     // treemap in the Net view (no "chart" key, before 2026-10-09) or the Buying view (with one).
@@ -155,6 +160,7 @@ export function initHeatmap(root: HTMLElement): void {
     if (hasInsiders && state.codes !== "open") h.set("codes", state.codes);
     if (hasInsiders && state.plan !== "exclude") h.set("plan", state.plan);
     if (hasInsiders && state.ex !== "exclude") h.set("ex", state.ex);
+    if (hasInsiders && state.cp !== "exclude") h.set("cp", state.cp);
     if (state.window !== DEFAULTS.window) h.set("w", String(state.window));
     if (state.view !== DEFAULTS.view) h.set("view", state.view);
     if (state.tickers) h.set("tickers", state.tickers);
@@ -162,7 +168,7 @@ export function initHeatmap(root: HTMLElement): void {
     if (state.side !== "tickers") h.set("side", state.side);
     if (state.chart !== DEFAULTS.chart || [...h.keys()].length) { h.set("chart", state.chart); h.set("w", String(state.window)); h.set("view", state.view); } // a saved view always says all three
     // Keys that are not the map's own (the home feed's nw / np / nq / ns) stay as they are.
-    const mine = new Set(["cls", "chamber", "party", "role", "who", "codes", "plan", "ex", "view", "tickers", "side", "cap", "w", "chart"]);
+    const mine = new Set(["cls", "chamber", "party", "role", "who", "codes", "plan", "ex", "cp", "view", "tickers", "side", "cap", "w", "chart"]);
     for (const [k, v] of new URLSearchParams(location.hash.slice(1))) if (!mine.has(k)) h.set(k, v);
     const s = h.toString(); history.replaceState(null, "", s ? "#" + s : location.pathname + location.search);
   };
@@ -177,6 +183,10 @@ export function initHeatmap(root: HTMLElement): void {
     const p = (pa ?? "").toLowerCase(); if (!p) return null;
     return p.startsWith("dem") ? "dem" : p.startsWith("rep") ? "rep" : "ind";
   };
+  // A real buy or a counted sale by default (shared/src/tradeclass.ts): a row carrying any of the four flags is left
+  // out until its switch is on. One place, so the dots, tiles, totals and the scatter's other axis cannot differ.
+  const insiderMatch = (i: InsiderRow): boolean =>
+    !(state.codes === "open" && i.c !== "P" && i.c !== "S") && !(state.plan !== "include" && i.pl) && !(state.ex !== "include" && (i.x || i.xb)) && !(state.cp !== "include" && i.cp) && (state.role === "all" || i.r === state.role);
   // On the combined map a class-specific filter narrows to its class: Party = Democrats
   // means "what Democrats traded", not "Democrats plus every corporate insider" (which is
   // what it showed until 2026-10-04 — insider dollars swamped the answer). If both classes
@@ -193,12 +203,7 @@ export function initHeatmap(root: HTMLElement): void {
     }
     if (state.cls === "congress") return false;
     if (state.cls === "all" && congressFilter && !insiderFilter) return false;
-    const i = r as InsiderRow;
-    if (state.codes === "open" && i.c !== "P" && i.c !== "S") return false;
-    if (state.plan === "exclude" && i.pl) return false;
-    if (state.ex === "exclude" && i.x) return false;
-    if (state.role !== "all" && i.r !== state.role) return false;
-    return true;
+    return insiderMatch(r as InsiderRow);
   };
   function filtered(): Row[] {
     const c = cutoff(); const ts = tickerSet();
@@ -266,6 +271,8 @@ export function initHeatmap(root: HTMLElement): void {
       }
     }
     renderSummary(nodes, sel); renderSide(nodes, sel); renderLegend();
+    const note = root.querySelector<HTMLElement>("[data-hm-note]");
+    if (note) note.textContent = mapNote({ codes: state.codes === "all" ? "all" : "open", plan: state.plan === "include", ex: state.ex === "include", cp: state.cp === "include" });
     writeHash();
   }
   // ── scatter view ──
@@ -282,8 +289,7 @@ export function initHeatmap(root: HTMLElement): void {
   /** A group's own filters, applied whether or not the other group is narrowed. */
   const classMatch = (r: Row): boolean => {
     if (isC(r)) return (state.chamber === "all" || r.ch === state.chamber) && (state.party === "all" || partyOf(r.pa) === state.party);
-    const i = r as InsiderRow;
-    return !(state.codes === "open" && i.c !== "P" && i.c !== "S") && !(state.plan === "exclude" && i.pl) && !(state.ex === "exclude" && i.x) && (state.role === "all" || i.r === state.role);
+    return insiderMatch(r as InsiderRow);
   };
   /** ticker → [bought, sold] for the group plotted up and down. Null while its file is loading. */
   function otherTotals(yc: Cls): Map<string, [number, number]> | null {
@@ -414,7 +420,7 @@ export function initHeatmap(root: HTMLElement): void {
     const R = isDark() ? RAMPS.dark : RAMPS.light; const el = q(".hm-legend");
     if (state.chart === "scatter") {
       const xc = xClass(), yc: Cls = xc === "insiders" ? "congress" : "insiders"; const across = state.view === "buy" ? "dollars bought" : state.view === "sell" ? "dollars sold" : "bought minus sold";
-      const other = kind === "all" ? "" : crossState === "failed" ? ` · ${NAME[yc]} figures could not be loaded` : ` · ${NAME[yc]} figures: ${yc === "insiders" ? "open-market trades, no 10b5-1 plans or exercise sales" : "all members"}`;
+      const other = kind === "all" ? "" : crossState === "failed" ? ` · ${NAME[yc]} figures could not be loaded` : ` · ${NAME[yc]} figures: ${yc === "insiders" ? "open-market trades, no option exercises, plan purchases, dividend reinvestments or 10b5-1 plans" : "all members"}`;
       el.innerHTML = `<span class="hm-grad"><span>Mostly selling</span><span class="bar" style="background:${shareGradientCss(isDark())}"></span><span>Mostly buying</span></span>` +
         `<span>Across = ${NAME[xc]}, ${across} · up and down = ${NAME[yc]}, buying minus selling · dot size = dollars · window = date disclosed${other}</span>`;
     } else {
@@ -438,6 +444,7 @@ export function initHeatmap(root: HTMLElement): void {
   bindSeg("codes", (v) => { state.codes = v as State["codes"]; });
   bindSeg("plan", (v) => { state.plan = v as State["plan"]; });
   bindSeg("ex", (v) => { state.ex = v as State["ex"]; });
+  bindSeg("cp", (v) => { state.cp = v as State["cp"]; });
   bindSeg("side", (v) => { state.side = v as State["side"]; });
   // The chart switch under the map: a real switch (off = scatter, on = heatmap) with a clickable
   // icon on each side.
@@ -468,7 +475,7 @@ export function initHeatmap(root: HTMLElement): void {
   const resetBtn = root.querySelector<HTMLButtonElement>('[data-ctl="reset"]');
   resetBtn?.addEventListener("click", () => { Object.assign(state, DEFAULTS, { chart: state.chart }); syncAll(); render(); }); // Reset clears the filters, not the choice of chart
   function syncAll(): void {
-    ["window", "view", "codes", "plan", "ex", "side"].forEach(syncSeg);
+    ["window", "view", "codes", "plan", "ex", "cp", "side"].forEach(syncSeg);
     for (const k of ["cls", "chamber", "party", "role"] as const) { const el = sels[k]; if (el) el.value = state[k]; }
     if (whoSel) whoSel.value = state.who; if (tickIn) tickIn.value = state.tickers;
     if (capSel) capSel.value = state.cap;

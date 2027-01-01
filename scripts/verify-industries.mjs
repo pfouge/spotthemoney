@@ -122,8 +122,8 @@ for (const r of coRows) {
   const mine = tickers.flatMap((t) => f4By.get(t) ?? []), cong = tickers.flatMap((t) => ptrBy.get(t) ?? []);
   const e = {
     path: new URL(r.page_url).pathname, name: text0(r.company), sic: r.sic_code, description: text0(r.sic_description), ticker: r.ticker,
-    buys: mine.filter((t) => t.transaction_code === "P" && t.side === "buy" && inWindow(t.disclosed_date)).length,
-    sells: mine.filter((t) => t.transaction_code === "S" && t.side === "sell" && inWindow(t.disclosed_date)).length,
+    buys: mine.filter((t) => t.counted_as === "real_buy" && inWindow(t.disclosed_date)).length,
+    sells: mine.filter((t) => t.counted_as === "sale" && inWindow(t.disclosed_date)).length,
     congress: cong.filter((t) => inWindow(t.disclosed_date)).length,
     latest: mine.map((t) => t.disclosed_date).filter((x) => x && x <= built).sort().at(-1) ?? "",
   };

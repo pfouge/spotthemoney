@@ -1,6 +1,7 @@
 // The /washington/ tiles and the home page's week counts, worked out from the build model with the
 // figures, helpers and wording each dataset's own hub page uses. Pure selection is in washhub.ts.
 import type { Flagship } from "./flagship";
+import { lobbyingYear } from "./lobbyissues";
 import { num, plural, money, sum } from "./flagship";
 import { orgPath } from "./links";
 import { formatDate } from "./format";
@@ -22,7 +23,7 @@ const usd = (n: number) => money(n, { compact: false });
 
 export function washTiles(m: Flagship): Tile[] {
   const built = m.builtAt.slice(0, 10);
-  const year = new Date(m.builtAt).getUTCFullYear();
+  const year = lobbyingYear(m.lobbying, new Date(m.builtAt));
   const tiles: (Tile | null)[] = [];
 
   // Lobbying: the same rows and year as /lobbying/.

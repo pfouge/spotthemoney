@@ -14,7 +14,7 @@ import { ASSISTANCE_WINDOW_DAYS } from "../assistance";
 import { OUTSIDE_AMOUNT_MAX } from "../outsidespending";
 import { DLA_WINDOW_DAYS, windowLabel } from "../dla";
 import { feedDef } from "../feeds";
-import { ALERTS_ENABLED, ALERT_BODY_DAYS, ALERT_MAX_AGE_DAYS, ALERT_PENDING_DAYS, FEED_NEW_MAX_AGE_DAYS } from "../account";
+import { ALERTS_ENABLED, ALERT_BODY_DAYS, ALERT_MAX_AGE_DAYS, ALERT_PENDING_DAYS, FEED_NEW_MAX_AGE_DAYS, PLAIN_ROW_TRADES } from "../account";
 import { WATCH_WINDOW_DAYS } from "../watchcards";
 import { COMMITTEE_TRADE_ROWS } from "../committees";
 import { VOTE_ROWS } from "../votes";
@@ -35,10 +35,18 @@ import { creditWording, currentGifts, hubShown as employerHubShown, EMPLOYER_ALI
 import { CHART_ROWS as EG_CHART_ROWS, TABLE_ROWS as EG_TABLE_ROWS, CSV_GROUPS as EG_CSV_GROUPS, COMPANY_MEMBERS as EG_COMPANY_MEMBERS, MEMBER_GROUPS as EG_MEMBER_GROUPS } from "../employergifts-view";
 import { EMPLOYER_ROWS as CAMPAIGN_EMPLOYER_ROWS, STATE_ROWS as CAMPAIGN_STATE_ROWS, MAX_COMMITTEES_PER_MEMBER as CAMPAIGN_MAX_COMMITTEES, RECENT_DAYS as CAMPAIGN_RECENT_DAYS } from "../campaign";
 import { ISSUES_INLINE, ISSUE_FILING_ROWS, ISSUE_TOP_ROWS } from "../lobbyissues";
-import { FEED_CAPS, CLUSTER_MIN_INSIDERS, CLUSTER_DAYS, STAKE_MIN_PCT, STAKE_MIN_VALUE, LARGE_SALE_MIN, CONGRESS_MIN_LOW, CLUSTER_SELL_MIN_INSIDERS, CLUSTER_SELL_MIN_VALUE, CLUSTER_SELL_MIN_PCT } from "../notable";
+import { FEED_CAPS, CLUSTER_MIN_INSIDERS, CLUSTER_DAYS, STAKE_MIN_PCT, STAKE_MIN_VALUE, LARGE_SALE_MIN, CONGRESS_MIN_LOW, CLUSTER_SELL_MIN_INSIDERS, CLUSTER_SELL_MIN_VALUE, CLUSTER_SELL_MIN_PCT, CLUSTER_MIN_TOTAL } from "../notable";
+import { STRENGTH, SETUP_WINDOW_DAYS, LARGE_BUY_MIN, SETUP_HOME_N, SETUP_BUYERS_SHOWN } from "../setups";
+import { mapNote } from "../mapnote";
 
 export interface GuideCtx {
   facts: typeof FACTS;
+  /** Setups (lib/setups.ts) and the parts of the "Strongest" order, as text where they are dollars. */
+  setups: { windowDays: number; largeBuy: string; clusterTotal: string; homeN: number; buyersShown: number; dollarsFloor: string; dollarsFull: string; buyersFull: number; roleTop: number; stakeFull: number; stakeCap: number };
+  /** The line under the trade map as it reads with every switch off (lib/mapnote.ts). */
+  mapNoteDefault: string;
+  /** Latest trades shown for a followed page with no chart card (lib/account.ts). */
+  plainRowTrades: number;
   /** Days a member of Congress has to report a trade (the site's late rule). */
   congressDeadlineDays: number;
   /** Days of trades counted in the watchlist cards (lib/watchcards.ts). */
@@ -119,6 +127,9 @@ async function build(): Promise<GuideCtx> {
   return {
     facts: FACTS,
     congressDeadlineDays: CONGRESS_DEADLINE_DAYS,
+    setups: { windowDays: SETUP_WINDOW_DAYS, largeBuy: usd(LARGE_BUY_MIN), clusterTotal: usd(CLUSTER_MIN_TOTAL), homeN: SETUP_HOME_N, buyersShown: SETUP_BUYERS_SHOWN, dollarsFloor: usd(STRENGTH.DOLLARS_FLOOR), dollarsFull: usd(STRENGTH.DOLLARS_FULL), buyersFull: STRENGTH.BUYERS_FULL, roleTop: STRENGTH.ROLE_TOP, stakeFull: STRENGTH.STAKE_FULL_PCT, stakeCap: STRENGTH.STAKE_CAP_PCT },
+    mapNoteDefault: mapNote({ codes: "open", plan: false, ex: false, cp: false }),
+    plainRowTrades: PLAIN_ROW_TRADES,
     watchWindowDays: WATCH_WINDOW_DAYS, feedNewMaxAgeDays: FEED_NEW_MAX_AGE_DAYS, outsideAmountMax: OUTSIDE_AMOUNT_MAX,
     alertsEnabled: ALERTS_ENABLED, alertPendingDays: ALERT_PENDING_DAYS, alertBodyDays: ALERT_BODY_DAYS, alertMaxAgeDays: ALERT_MAX_AGE_DAYS,
     feedCongressItems: feedDef("congress-trades").limit, feedPurchaseItems: feedDef("insider-purchases").limit, feedInsiderItems: feedDef("insider-trades").limit,

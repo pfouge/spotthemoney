@@ -3,6 +3,7 @@
 // no database, no site model. The build (lib/notable-build.ts) turns the model into `NRow`s, this
 // file does everything else, and scripts/notable.ts runs the same `selectFeed` in the browser so
 // the page rendered at build time and the page after a click can never disagree.
+// Cluster buys are ordered by lib/setups.ts `strength` (an order, never a printed score).
 // Tests: scripts/notable.test.ts. Wording of the rules for readers: methodology #notable.
 //
 // A trade is NOTABLE when it matches at least one of five rules (thresholds below):
@@ -21,7 +22,11 @@
 // Always excluded: unpublished rows, duplicates of another filing (jointOf), derivative rows, rows
 // with no ticker, and rows whose trade date is missing or after the filing date.
 
+import { buyerFacts, strength, groupStake, rolesText, stakeText, type Stake } from "./setups";
+
 export const CLUSTER_MIN_INSIDERS = 3;
+/** A cluster buy whose real buys add up to less than this is hidden unless the reader asks for small clusters. Cluster sells are not affected. */
+export const CLUSTER_MIN_TOTAL = 100_000;
 export const CLUSTER_DAYS = 30;
 export const STAKE_MIN_PCT = 20;
 export const STAKE_MIN_VALUE = 100_000;
@@ -56,6 +61,8 @@ export interface NRow {
   txnDate: string | null; disclosedAt: string | null;
   /** Insiders: shares x price. Congress: the top of the range. */
   value: number | null; shares: number | null; price: number | null; amountLow: number | null;
+  /** Shares owned after the transaction, as filed (Form 4). */
+  ownedAfter?: number | null;
   /** From lib/holdings.ts: percent, "new", or null. */
   change: number | "new" | null | undefined;
   /** Form 4 stock purchases and sales: the row's class, set by the build (shared/src/tradeclass.ts). */
@@ -99,6 +106,7 @@ export function reasonsOf(r: NRow): Reason[] {
 export interface FeedCluster {
   k: "c"; /** 1 = cluster buy, 0 = cluster sell */ b: 0 | 1; /** latest disclosure date among members */ d: string; /** first / last trade date */ f: string; l: string;
   tk: string; tp: string | null; co: string; n: number; who: { n: string; p: string | null }[];
+  /** Cluster buys only, in the order of `who`: role, dollars bought and stake increase, for the row's facts and the order. */ by?: { r: string; v: number; s: Stake }[];
   v: number; vl: string; ids: number[]; u: string | null;
   /** insiders of the company with an open-market purchase or sale (Form 4 code P or S) traded inside the cluster's dates, either direction */ tn?: number;
 }
@@ -130,11 +138,13 @@ function clustersBy(byCo: Map<string, NRow[]>, qualify: Qualify, b: 0 | 1, fmt: 
     if (!best) continue;
     const people = new Map<string, { n: string; p: string | null }>();
     for (const r of best) { const k = String(r.personId ?? `n:${r.name}`); if (!people.has(k)) people.set(k, { n: r.name, p: r.path }); }
+    const facts = b === 1 ? buyerFacts(best) : null; // largest buyer first
     const total = best.reduce((s, r) => s + (r.value ?? 0), 0);
     const first = best[0]!;
     out.push({
       k: "c", b, d: bestKey, f: best.reduce((m, r) => (r.txnDate! < m ? r.txnDate! : m), first.txnDate!), l: best.reduce((m, r) => (r.txnDate! > m ? r.txnDate! : m), first.txnDate!),
-      tk: first.ticker!, tp: first.stockPath, co: first.company, n: people.size, who: [...people.values()],
+      tk: first.ticker!, tp: first.stockPath, co: first.company, n: people.size, who: facts ? facts.map((x) => ({ n: x.n, p: x.p })) : [...people.values()],
+      ...(facts ? { by: facts.map((x) => ({ r: x.r, v: x.v, s: x.s })) } : {}),
       v: total, vl: fmt(total), ids: best.map((r) => r.id), u: null,
     });
   }
@@ -307,7 +317,7 @@ export function buildFeed(rows: NRow[], builtDay: string, extra: { companies: nu
 
 // ── choosing what to show (build and browser) ──────────────────────────────────────────────
 export type Preset = "cluster" | "cbuy" | "csell" | "buys" | "stake" | "sales" | "congress" | "all";
-export type SortKey = "new" | "large" | "stake";
+export type SortKey = "strong" | "new" | "large" | "stake";
 export const PRESETS: { id: Preset; label: string }[] = [
   { id: "cbuy", label: "Cluster buys" }, { id: "csell", label: "Cluster sells" }, { id: "cluster", label: "All clusters" }, { id: "buys", label: "Insider buys" },
   { id: "stake", label: "Stake changes" }, { id: "sales", label: "Large sales" }, { id: "congress", label: "Congress" }, { id: "all", label: "All" },
@@ -319,40 +329,97 @@ export function presetFromHash(v: string | null): Preset | null {
   if (v === "cluster") return "cluster";
   return (Object.entries(PRESET_HASH).find(([, h]) => h === v)?.[0] as Preset | undefined) ?? null;
 }
-export const SORTS: { id: SortKey; label: string }[] = [{ id: "new", label: "Newest filed" }, { id: "large", label: "Largest" }, { id: "stake", label: "Biggest stake change" }];
+export const SORTS: { id: SortKey; label: string }[] = [{ id: "strong", label: "Strongest" }, { id: "new", label: "Newest filed" }, { id: "large", label: "Largest" }, { id: "stake", label: "Biggest stake change" }];
 export const WIN_LABEL: Record<Win, string> = { 1: "Today", 7: "7 days", 30: "30 days" };
-export interface FeedState { win: Win; preset: Preset; q: string; sort: SortKey }
-export const DEFAULT_STATE: FeedState = { win: 7, preset: "cbuy", q: "", sort: "new" };
+export interface FeedState { win: Win; preset: Preset; q: string; sort: SortKey; /** show cluster buys under CLUSTER_MIN_TOTAL */ small: boolean }
+export const DEFAULT_STATE: FeedState = { win: 7, preset: "cbuy", q: "", sort: "strong", small: false };
+/** Presets that can be ordered by strength: the ones that list cluster buys alone or with cluster sells. */
+const STRENGTH_PRESETS: Preset[] = ["cbuy", "cluster"];
+export const hasStrongSort = (p: Preset) => STRENGTH_PRESETS.includes(p);
+/** "Strongest" means nothing for the other presets, which then list newest first. */
+export const effectiveSort = (s: Pick<FeedState, "sort" | "preset">): SortKey => (s.sort === "strong" && !hasStrongSort(s.preset) ? "new" : s.sort);
+export const STRONG_NOTE = "Order only: most dollars, buyers, senior roles and stake increase first. Not a rating of the stock and not a prediction.";
 export type Entry = FeedItem | FeedCluster;
+
+const HASH_KEYS = ["nw", "np", "nq", "ns", "small"] as const;
+export function stateFromHash(hash: string): FeedState {
+  const p = new URLSearchParams(hash.replace(/^#/, ""));
+  const w = Number(p.get("nw")), ns = p.get("ns") as SortKey | null;
+  return {
+    win: (WINDOWS as readonly number[]).includes(w) ? (w as Win) : DEFAULT_STATE.win,
+    preset: presetFromHash(p.get("np")) ?? DEFAULT_STATE.preset,
+    q: (p.get("nq") ?? "").slice(0, 60),
+    sort: ns && SORTS.some((x) => x.id === ns) ? ns : DEFAULT_STATE.sort,
+    small: p.get("small") === "1",
+  };
+}
+/** The hash (without "#") with the feed's keys set and every other key (the map's) left alone. */
+export function hashWithState(hash: string, s: FeedState): string {
+  const p = new URLSearchParams(hash.replace(/^#/, ""));
+  for (const k of HASH_KEYS) p.delete(k);
+  if (s.win !== DEFAULT_STATE.win) p.set("nw", String(s.win));
+  if (s.preset !== DEFAULT_STATE.preset) p.set("np", PRESET_HASH[s.preset]);
+  if (s.q.trim()) p.set("nq", s.q.trim());
+  if (s.sort !== DEFAULT_STATE.sort) p.set("ns", s.sort);
+  if (s.small) p.set("small", "1");
+  return p.toString();
+}
 
 const PRESET_REASON: Partial<Record<Preset, Reason>> = { buys: "insider-buy", stake: "stake-change", sales: "large-sale", congress: "congress" };
 const CLUSTER_PRESETS: Preset[] = ["cluster", "cbuy", "csell"];
+
+export const isSmallCluster = (c: Pick<FeedCluster, "b" | "v">) => c.b === 1 && c.v < CLUSTER_MIN_TOTAL;
+/** Presets in which cluster buys appear, so the small-cluster switch means something. */
+export const listsClusterBuys = (p: Preset) => p === "cbuy" || p === "cluster" || p === "all";
+
+const matches = (e: Entry, q: string) => (e.k === "c" ? [e.tk, e.co, ...e.who.map((w) => w.n)] : [e.tk, e.co, e.n]).some((x) => x.toLowerCase().includes(q));
+
+/** Small cluster buys filed in the window (and matching the search): how many the switch is about. */
+export function smallCount(data: Pick<NotableData, "newest" | "clusters">, s: FeedState): number {
+  if (!listsClusterBuys(s.preset)) return 0;
+  const since = sinceOf(data.newest, s.win), q = s.q.trim().toLowerCase();
+  return data.clusters.filter((c) => c.d >= since && isSmallCluster(c) && (!q || matches(c, q))).length;
+}
+export const smallLine = (hidden: number): string =>
+  hidden > 0 ? `${hidden.toLocaleString("en-US")} small ${hidden === 1 ? "cluster" : "clusters"} hidden (under $${CLUSTER_MIN_TOTAL.toLocaleString("en-US")} of real buys)` : "";
+
+/** The facts every cluster buy row shows: total, buyers, roles, stake increase. Empty for a cluster sell. */
+export function clusterFacts(c: FeedCluster): string {
+  if (c.b !== 1 || !c.by) return "";
+  return [`${c.vl} total`, `${c.n} buyers`, rolesText(c.by.map((x) => x.r)), `stake ${stakeText(groupStake(c.by), true)}`].join(" · ");
+}
 
 export function selectFeed(data: Pick<NotableData, "newest" | "items" | "clusters">, s: FeedState): Entry[] {
   const since = sinceOf(data.newest, s.win);
   const q = s.q.trim().toLowerCase();
   const showClusters = s.preset === "all" || CLUSTER_PRESETS.includes(s.preset);
   const out: Entry[] = [];
-  if (showClusters) for (const c of data.clusters) if (c.d >= since && (s.preset !== "cbuy" || c.b === 1) && (s.preset !== "csell" || c.b === 0)) out.push(c);
+  const shownCluster = (c: FeedCluster) => s.small || !isSmallCluster(c);
+  if (showClusters) for (const c of data.clusters) if (c.d >= since && shownCluster(c) && (s.preset !== "cbuy" || c.b === 1) && (s.preset !== "csell" || c.b === 0)) out.push(c);
   if (!CLUSTER_PRESETS.includes(s.preset)) {
     const need = PRESET_REASON[s.preset];
     for (const it of data.items) {
       if (it.d < since) continue;
-      if (need ? !it.tg.includes(need) : it.cl >= 0) continue; // "All" folds cluster members into their cluster
+      // "All" folds cluster members into their cluster; the members of a hidden small cluster are listed on their own
+      if (need ? !it.tg.includes(need) : it.cl >= 0 && shownCluster(data.clusters[it.cl]!)) continue;
       out.push(it);
     }
   }
-  const hit = q ? out.filter((e) => (e.k === "c" ? [e.tk, e.co, ...e.who.map((w) => w.n)] : [e.tk, e.co, e.n]).some((x) => x.toLowerCase().includes(q))) : out;
+  const hit = q ? out.filter((e) => matches(e, q)) : out;
+  const sort = effectiveSort(s);
+  const order = new Map<Entry, number>(sort === "strong" ? hit.map((e) => [e, e.k === "c" && e.by ? strength(e.by) : -1]) : []);
   const val = (e: Entry) => e.v;
   const chg = (e: Entry) => (e.k === "c" ? null : e.cs);
   const idOf = (e: Entry) => (e.k === "c" ? e.ids[0]! : e.id);
   const buyFirst = (a: Entry, b: Entry) => (a.k === "c" && b.k === "c" ? b.b - a.b : 0); // ties: buys before sells
   hit.sort((a, b) => {
-    if (s.sort === "new") {
+    // strongest cluster buys first; cluster sells have no strength and follow, newest first
+    if (sort === "strong") return order.get(b)! - order.get(a)! || b.d.localeCompare(a.d) || val(b) - val(a) || idOf(b) - idOf(a);
+    if (sort === "new") {
       if (showClusters && (a.k === "c") !== (b.k === "c")) return a.k === "c" ? -1 : 1; // clusters pinned on top
       return b.d.localeCompare(a.d) || buyFirst(a, b) || val(b) - val(a) || idOf(b) - idOf(a);
     }
-    if (s.sort === "large") return val(b) - val(a) || b.d.localeCompare(a.d) || buyFirst(a, b) || idOf(b) - idOf(a);
+    if (sort === "large") return val(b) - val(a) || b.d.localeCompare(a.d) || buyFirst(a, b) || idOf(b) - idOf(a);
     const ca = chg(a), cb = chg(b);
     if ((ca == null) !== (cb == null)) return ca == null ? 1 : -1;
     return (cb ?? 0) - (ca ?? 0) || val(b) - val(a) || b.d.localeCompare(a.d) || buyFirst(a, b) || idOf(b) - idOf(a);

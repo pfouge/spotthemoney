@@ -244,6 +244,12 @@ interface ParsedTransaction {
   sharesOwnedAfter: number | null;
   /** D (direct) / I (indirect). */
   ownership: string | null;
+  /** Ids of the footnotes referenced anywhere inside this row's block: upper-cased, unique, in document order. */
+  noteIds: string[];
+  /** Conversion or exercise price (derivative rows); null when the row states none. */
+  exercisePrice: number | null;
+  /** Shares of the underlying security; null when the row states none. */
+  underlyingShares: number | null;
 }
 
 export interface ParsedForm4 {
@@ -257,6 +263,8 @@ export interface ParsedForm4 {
   officerTitle: string | null;
   transactions: ParsedTransaction[];
   footnotes: string[];
+  /** The id of each entry of `footnotes`, same order and length; null where the element has none. */
+  footnoteIds: (string | null)[];
   /** Rule 10b5-1 trading-plan checkbox (EDGAR 23.1, April 2023+); null when the element is absent. */
   aff10b5One: boolean | null;
 }
@@ -360,6 +368,10 @@ function parseTransactionBlock(block: string, isDerivative: boolean): ParsedTran
   const ownBlock = tagBlock(block, "ownershipNature");
   const ownership = ownBlock ? tagValue(ownBlock, "directOrIndirectOwnership") : null;
 
+  const exercisePrice = numOrNull(tagValue(block, "conversionOrExercisePrice"));
+  const underlying = tagBlock(block, "underlyingSecurity");
+  const underlyingShares = underlying ? numOrNull(tagValue(underlying, "underlyingSecurityShares")) : null;
+
   return {
     isDerivative,
     transactionDate,
@@ -368,7 +380,35 @@ function parseTransactionBlock(block: string, isDerivative: boolean): ParsedTran
     transactionPricePerShare,
     sharesOwnedAfter,
     ownership: ownership ? ownership.trim() : null,
+    noteIds: footnoteRefs(block),
+    exercisePrice,
+    underlyingShares,
   };
+}
+
+/** The footnotes a block points at: every `<footnoteId id="F1"/>` inside it, whatever element carries it. */
+function footnoteRefs(block: string): string[] {
+  const out = new Set<string>();
+  for (const m of block.matchAll(/<(?:\w+:)?footnoteId\b[^>]*?\sid\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    const id = (m[1] ?? m[2] ?? "").trim().toUpperCase();
+    if (id) out.add(id);
+  }
+  return [...out];
+}
+
+/** The footnotes with their ids. Text and id are read from the same match, so dropping an empty note keeps the two aligned. */
+function parseFootnotes(xml: string): { footnotes: string[]; footnoteIds: (string | null)[] } {
+  const footnotes: string[] = [];
+  const footnoteIds: (string | null)[] = [];
+  const block = tagBlock(xml, "footnotes") ?? "";
+  for (const m of block.matchAll(/<(?:\w+:)?footnote\b([^>]*)>([\s\S]*?)<\/(?:\w+:)?footnote>/gi)) {
+    const text = m[2]!.trim();
+    if (!text) continue;
+    const id = /(?:^|\s)id\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[1]!);
+    footnotes.push(text);
+    footnoteIds.push((id?.[1] ?? id?.[2] ?? "").trim() || null);
+  }
+  return { footnotes, footnoteIds };
 }
 
 /** Parse a Form 4 ownership XML document into the fields this job needs. */
@@ -408,12 +448,7 @@ export function parseForm4Xml(xml: string): ParsedForm4 {
   const aff = tagText(xml, "aff10b5One");
   const aff10b5One = aff == null ? null : boolFromToken(aff);
 
-  const footnotesBlock = tagBlock(xml, "footnotes");
-  const footnotes = footnotesBlock
-    ? tagBlocks(footnotesBlock, "footnote")
-        .map((f) => f.trim())
-        .filter((f) => f.length > 0)
-    : [];
+  const { footnotes, footnoteIds } = parseFootnotes(xml);
 
   return {
     issuerCik: issuerCik ? issuerCik.trim() : null,
@@ -426,6 +461,7 @@ export function parseForm4Xml(xml: string): ParsedForm4 {
     officerTitle: officerTitle ? officerTitle.trim() : null,
     transactions,
     footnotes,
+    footnoteIds,
     aff10b5One,
   };
 }
@@ -576,6 +612,7 @@ export async function storeForm4Filing(sql: Sql, input: StoreForm4Input): Promis
     officerTitle: parsed.officerTitle,
     transactions: parsed.transactions,
     footnotes: parsed.footnotes,
+    footnoteIds: parsed.footnoteIds,
     aff10b5One: parsed.aff10b5One,
   });
 
@@ -729,11 +766,13 @@ export async function storeForm4Filing(sql: Sql, input: StoreForm4Input): Promis
       officerTitle: clean.officerTitle,
     },
     footnotes: clean.footnotes,
+    footnoteIds: clean.footnoteIds,
     aff10b5One: clean.aff10b5One,
     transactions: clean.transactions.map((t) => ({
       code: t.transactionCode, date: t.transactionDate, shares: t.transactionShares,
       price: t.transactionPricePerShare, sharesOwnedAfter: t.sharesOwnedAfter,
       ownership: t.ownership, isDerivative: t.isDerivative,
+      noteIds: t.noteIds, exercisePrice: t.exercisePrice, underlyingShares: t.underlyingShares,
     })),
   };
 

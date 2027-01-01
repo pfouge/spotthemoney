@@ -209,7 +209,7 @@ export function buildOd(doc: OdDoc, now: Date = new Date()): OdPage {
 export interface Figures { rows: number; buys: number; sells: number; bought: number; sold: number; latestTrade: string | null; codes: CodeRow[]; years: YearRow[]; periods: PeriodSummary[]; who: InsiderRow[]; insiderCount: number }
 const sumV = (ts: Txn[]) => ts.reduce((a, t) => a + (t.value ?? 0), 0);
 
-/** Counts, dollar totals and tables for the rows on the page. Open-market means code P or S, non-derivative (the site's rule). */
+/** Counts, dollar totals and tables for the rows on the page. A buy is a real buy and a sale a counted sale (shared/src/tradeclass.ts), as on the static pages. */
 export function figures(page: OdPage, since?: (days: number) => string): Figures {
   const t = page.txns;
   const b = t.filter(isOpenBuy), s = t.filter(isOpenSale);

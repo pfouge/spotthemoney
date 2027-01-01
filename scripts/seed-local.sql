@@ -189,6 +189,33 @@ insert into transactions (filing_id, person_id, security_id, side, txn_code, is_
 select fi.id, fi.filer_person_id, s.id, 'option'::txn_side, 'M', true, current_date - 6, current_date - 4, 15000, 42.10, 2, 1.0, 'auto_approved', false, 'self', 'derivative'
   from filings fi join securities s on s.ticker = 'NVDA' and s.type = 'equity' where fi.external_id = '0001045810-26-000104';
 
+-- Form 4 rows that are not counted as buys or sales (shared/src/tradeclass.ts), all on Lockheed Martin
+-- (/stocks/lmt/, James Taiclet), beside his plain open-market purchase above (…000401), which is counted:
+-- (a) 000403 an option exercise reported as a purchase at the exercise price, with the sale of those shares
+--     and the derivative row; (b) 000404 an employee stock purchase plan; (c) 000405 a dividend
+--     reinvestment plan (both known from the footnote); (d) 000406 a purchase under a 10b5-1 plan.
+create temp table seed_cls (accession text, ord int, filed date, txn date, code text, shares numeric, price numeric, aff boolean, after_shares numeric, note text);
+insert into seed_cls values
+  ('0000936468-26-000403', 1, current_date - 8,  current_date - 10, 'P', 20000, 12.00,  false, 140000, null),
+  ('0000936468-26-000403', 2, current_date - 8,  current_date - 10, 'S', 20000, 461.00, false, 120000, null),
+  ('0000936468-26-000403', 3, current_date - 8,  current_date - 10, 'M', 20000, 12.00,  false, 0,      null),
+  ('0000936468-26-000404', 1, current_date - 14, current_date - 15, 'P', 120,   392.90, false, 120120, 'Shares purchased pursuant to the Company''s Employee Stock Purchase Plan.'),
+  ('0000936468-26-000405', 1, current_date - 18, current_date - 19, 'P', 35,    455.20, false, 120155, 'Shares acquired through the issuer''s dividend reinvestment plan.'),
+  ('0000936468-26-000406', 1, current_date - 22, current_date - 23, 'P', 400,   451.75, true,  120555, null);
+insert into filings (source, external_id, filer_person_id, filer_company_id, filed_at, source_url, confidence, review, is_published, payload)
+select 'sec_form4', f.accession, p.id, c.id, f.filed::timestamptz,
+       'https://www.sec.gov/Archives/edgar/data/' || ltrim(c.cik, '0') || '/' || replace(f.accession, '-', '') || '/wk-form4_' || replace(f.accession, '-', '') || '.xml',
+       1.0, 'auto_approved', false, jsonb_build_object('accession', f.accession, 'seed', true,
+       'transactions', f.rows) || case when f.notes is null then '{}'::jsonb else jsonb_build_object('footnotes', f.notes) end
+  from (select accession, min(filed) as filed, jsonb_agg(jsonb_build_object('shares', shares, 'sharesOwnedAfter', after_shares) order by ord) as rows,
+               jsonb_agg(note order by ord) filter (where note is not null) as notes from seed_cls group by accession) f
+  join people p on p.cik = '0001100004' join companies c on c.primary_ticker = 'LMT';
+insert into transactions (filing_id, person_id, security_id, side, txn_code, is_derivative, txn_date, disclosed_at, shares, price, disclosure_lag_days, confidence, review, is_10b5_1, owner_type, asset_type)
+select fi.id, fi.filer_person_id, s.id, case f.code when 'P' then 'buy' when 'S' then 'sell' else 'option' end::txn_side,
+       f.code, f.code = 'M', f.txn, f.filed, f.shares, f.price, f.filed - f.txn, 1.0, 'auto_approved', f.aff, 'self', case when f.code = 'M' then 'derivative' else 'stock' end
+  from seed_cls f join filings fi on fi.external_id = f.accession join securities s on s.ticker = 'LMT' and s.type = 'equity'
+ order by f.accession, f.ord;
+
 -- ── House PTR filings ────────────────────────────────────────────────────────────────────
 create temp table seed_ptr (doc text, slug text, filed date, txn date, ttype text, ticker text, lo numeric, hi numeric, owner text, atype text, conf numeric, published boolean);
 insert into seed_ptr values

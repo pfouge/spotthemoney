@@ -38,7 +38,10 @@ const items = [
   { kind: "stock", key: s[0], label: s[1].ticker }, { kind: "company", key: co[0], label: co[1].name },
   { kind: "member", key: m[0], label: m[1].name }, { kind: "insider", key: ins[0], label: ins[1].name },
   { kind: "insider", key: "no-such-page-xyz", label: "A page that no longer exists" },
+  { kind: "stock", key: "zzmkt", label: "ZZMKT" }, // outside the tracked set: no card, its trades come from the feed
 ];
+const feedRows = [{ txn_id: 1, kind: "stock", key: "zzmkt", is_new: false, disclosed_at: "2026-12-01", txn_date: "2026-11-28", side: "buy", txn_code: "P", is_derivative: false, amount_low: null, amount_high: null,
+  shares: 1000, price: 5, owner_type: null, person_name: "A MARKET FILER", person_slug: "a-market-filer", ticker: "ZZMKT", security_name: "ZZ MARKET CO", source: "sec_form4", source_url: "https://www.sec.gov/" }];
 const me = { signedIn: true, available: true, email: "verify@example.com", new_count: 0, lists: [{ id: "11111111-1111-1111-1111-111111111111", name: "Verify list", is_default: true, is_public: false, share_slug: null, items }] };
 const axeSrc = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
@@ -56,7 +59,7 @@ for (const [label, path, dark, viewport] of [
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route(/(tradingview\.com|tradingview-widget\.com|googletagmanager\.com|google-analytics\.com|cloudflareinsights\.com)/, (r) => r.abort());
   await page.route("**/api/me", (r) => r.fulfill({ json: me }));
-  await page.route("**/api/feed", (r) => r.fulfill({ json: { rows: [] } }));
+  await page.route("**/api/feed", (r) => r.fulfill({ json: { rows: feedRows } }));
   await page.route("**/api/seen", (r) => r.fulfill({ json: me }));
   // Email digests (stage 3): the page says whether its build has the site switch on. Off: the
   // page must not ask for the setting or show the control. On (a PUBLIC_ALERTS_PREVIEW=1 build):
@@ -72,7 +75,7 @@ for (const [label, path, dark, viewport] of [
     digest = body.digest;
     return r.fulfill({ json: alertState() });
   });
-  await page.route("**/api/public?slug=*", (r) => r.fulfill({ json: { name: "Verify list", updated_at: "2026-10-10", items, recent: [] } }));
+  await page.route("**/api/public?slug=*", (r) => r.fulfill({ json: { name: "Verify list", updated_at: "2026-10-10", items, recent: feedRows } }));
   await page.goto(base + path, { waitUntil: "networkidle" });
   await page.waitForSelector(".wl-row .wl-who", { timeout: 20000 }).catch(() => {});
   const got = await page.evaluate(() => {
@@ -84,16 +87,19 @@ for (const [label, path, dark, viewport] of [
       bars: document.querySelectorAll("svg.wl-bars[aria-label]").length,
       groups: rows.slice(0, 2).map((r) => [...r.querySelectorAll(".wl-who-group h4")].map((h) => h.textContent)),
       people: rows.slice(2, 4).map((r) => r.querySelector(".wl-who")?.textContent ?? ""),
+      bare: rows.slice(4).map((r) => ({ href: r.querySelector(".wl-name a")?.getAttribute("href"), text: r.querySelector(".wl-who")?.textContent ?? "" })),
       overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
     };
   });
-  ok(got.rows === items.length && got.plain === 1, `${label}: ${items.length} rows, the missing page shown plain`);
+  ok(got.rows === items.length && got.plain === 2, `${label}: ${items.length} rows, the two pages with no card shown plain`);
   ok(got.minis.length === 2 && got.minis.every((x) => x.range === "3M" && x.href?.startsWith("/")), `${label}: two mini-chart slots, 3M, linking to our pages`);
   ok(got.minis[0]?.sym === s[1].ticker.toUpperCase() && got.minis[1]?.sym === co[1].ticker.toUpperCase(), `${label}: chart symbols ${got.minis.map((x) => x.sym).join(", ")}`);
   ok(got.bars === 2, `${label}: monthly bars for the member and the insider`);
   const want = (c) => [c.insiderCount ? `Corporate insiders (${c.insiderCount})` : null, c.memberCount ? `Members of Congress (${c.memberCount})` : null].filter(Boolean);
   ok(JSON.stringify(got.groups) === JSON.stringify([want(s[1]), want(co[1])]), `${label}: who-traded counts match the card files ${JSON.stringify(got.groups)}`);
   ok(got.people[0].includes(`${m[1].rows} trade`) && got.people[1].includes(`${ins[1].rows} row`), `${label}: person totals match the card files`);
+  ok(got.bare[0]?.text.includes("No trades for this one"), `${label}: a page with no card and no trades says so`);
+  ok(got.bare[1]?.href === "/stocks/zzmkt/" && got.bare[1].text.includes("A MARKET FILER bought 1,000 sh at $5"), `${label}: a market-only stock shows its link and its trade from the feed`);
   ok(!got.overflow, `${label}: no sideways scrolling`);
   // The chart must actually start loading once on screen (TradingView itself is blocked here, so
   // the check is that our loader mounted the widget into the slot).

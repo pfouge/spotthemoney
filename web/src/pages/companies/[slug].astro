@@ -10,6 +10,7 @@ import GroupBar from "../../components/GroupBar.astro";
 import PageGroup from "../../components/PageGroup.astro";
 import { shownYears, shownQuarters } from "../../lib/financials";
 import { insiderRows, memberRows, relatedCompanies, sizeOf, industryOf, tickerPages, isOpenBuy, isOpenSale } from "../../lib/entity";
+import { lobbyingYear } from "../../lib/lobbyissues";
 import { industryHref } from "../../lib/industries";
 import DownloadCsv from "../../components/DownloadCsv.astro";
 import { getDownloads } from "../../lib/downloads";
@@ -17,7 +18,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import SourcePanel from "../../components/SourcePanel.astro";
 import AdSlot from "../../components/AdSlot.astro";
 import Crumbs from "../../components/Crumbs.astro";
-import { monthlyCounts, monthlyDirection } from "../../lib/glancespark";
+import { monthlyCounts, monthlyDirection, directionRow } from "../../lib/glancespark";
 import Follow from "../../components/Follow.astro";
 import Answer from "../../components/Answer.astro";
 import ReviewNote from "../../components/ReviewNote.astro";
@@ -61,8 +62,8 @@ const y = txns.filter((t) => withinDays(t.disclosedAt, 365));
 const buys = y.filter(isOpenBuy).length;
 const sells = y.filter(isOpenSale).length;
 const contractsTotal = sum(c.contracts.map((r) => r.amount));
-const lobbyingYear = new Date().getUTCFullYear();
-const lobbyingYtd = c.lobbying.filter((r) => r.year === lobbyingYear);
+const lobbyYear = lobbyingYear(model.lobbying);
+const lobbyingYtd = c.lobbying.filter((r) => r.year === lobbyYear);
 const lobbyingTotal = sum(lobbyingYtd.map((r) => r.amount));
 const insiderList = insiderRows(model, txns);
 const memberList = memberRows(model, congressTxns);
@@ -98,7 +99,7 @@ const lcfItems = lcf ? lcf.years.reduce((a, y) => a + y.items, 0) : 0;
 const hasData = c.txns.length > 0 || c.contracts.length > 0 || c.lobbying.length > 0 || companyShown || plannedN > 0 || holdersN > 0 || holdingsN > 0 || instN > 0 || assistRows.length > 0 || lcfItems > 0;
 const latestInsider = txns.map((t) => t.disclosedAt).filter(Boolean).sort().at(-1) ?? null;
 const glance = [
-  ...(txns.length ? [{ label: "Insider transactions", value: num(txns.length), bars: monthlyDirection(txns.map((t) => ({ date: t.disclosedAt, side: t.side })), model.builtAt), note: latestInsider ? `Latest ${formatDate(latestInsider)}` : undefined, href: "#insider-transactions" }] : []),
+  ...(txns.length ? [{ label: "Insider transactions", value: num(txns.length), bars: monthlyDirection(txns.map(directionRow), model.builtAt), note: latestInsider ? `Latest ${formatDate(latestInsider)}` : undefined, href: "#insider-transactions" }] : []),
   ...(plannedN ? [{ label: "Planned sales", value: num(plannedN), note: "Form 144 notices, 12 months", href: "#planned-sales" }] : []),
   ...(holdersN ? [{ label: "Large holders", value: num(holdersN), note: "Schedules 13D and 13G", href: "#large-holders" }] : []),
   ...(instN ? [{ label: "Institutional holders", value: num(instN), note: `as of ${formatDate(model.inst.period!)}`, href: "#institutional-holders" }] : []),
@@ -120,7 +121,7 @@ const groupList = hasData ? [
 ] : [];
 const lastUpdated = [txns[0]?.filedAt, c.contracts[0]?.createdAt, c.lobbying[0]?.createdAt].filter(Boolean).sort().reverse()[0] ?? model.builtAt;
 
-const answer = `${c.name}${c.primaryTicker ? ` (${c.primaryTicker})` : ""} has ${plural(c.insiders.length, "insider")} on file who disclosed ${plural(y.length, "transaction")} in the last 12 months (${plural(buys, "open-market buy")}${worth(y.filter(isOpenBuy))} and ${plural(sells, "open-market sale")}${worth(y.filter(isOpenSale))} at reported prices)${congressTxns.length ? `, and ${plural(congressTxns.length, "congressional trade")} in its stock ${congressTxns.length === 1 ? "is" : "are"} on record` : ""}. ${c.contracts.length ? `USAspending shows ${plural(c.contracts.length, "federal contract award")} with a combined value of ${money(contractsTotal)} to a recipient with this name that started in the last 180 days` : "No federal contract award that started in the last 180 days was found for a recipient with exactly this name"}${lobbyingYtd.length ? `, and ${plural(lobbyingYtd.length, "lobbying filing")} naming it as client report ${money(lobbyingTotal)} in ${lobbyingYear}.` : "; no lobbying filing names it as client this year."}`;
+const answer = `${c.name}${c.primaryTicker ? ` (${c.primaryTicker})` : ""} has ${plural(c.insiders.length, "insider")} on file who disclosed ${plural(y.length, "transaction")} in the last 12 months (${plural(buys, "open-market buy")}${worth(y.filter(isOpenBuy))} and ${plural(sells, "open-market sale")}${worth(y.filter(isOpenSale))} at reported prices)${congressTxns.length ? `, and ${plural(congressTxns.length, "congressional trade")} in its stock ${congressTxns.length === 1 ? "is" : "are"} on record` : ""}. ${c.contracts.length ? `USAspending shows ${plural(c.contracts.length, "federal contract award")} with a combined value of ${money(contractsTotal)} to a recipient with this name that started in the last 180 days` : "No federal contract award that started in the last 180 days was found for a recipient with exactly this name"}${lobbyingYtd.length ? `, and ${plural(lobbyingYtd.length, "lobbying filing")} naming it as client report ${money(lobbyingTotal)} in ${lobbyYear}.` : `; no lobbying filing names it as client in ${lobbyYear}.`}`;
 
 const description = fitDescription([
   `${c.name}: insider trades from SEC Form 4 filings, federal contracts and lobbying disclosures under the same name, with source links.`,
@@ -173,7 +174,7 @@ const ld = organizationLd({ name: c.name, path, tickerSymbol: c.primaryTicker, d
       </table>
     </div>
   )}
-  {c.insiders.length > 0 && <p class="section-note">Rows are this company's Form 4 rows for each person. "Bought" and "sold" count open-market purchases (code P) and sales only. More in <a href="/guides/insider-buying-vs-insider-selling/">insider buying and insider selling</a>.</p>}
+  {c.insiders.length > 0 && <p class="section-note">Rows are this company's Form 4 rows for each person. "Bought" and "sold" count real open-market purchases (code P) and open-market sales (code S) outside 10b5-1 plans. Option exercises and their sales and plan purchases are not counted; each row shows its reason. More in <a href="/guides/insider-buying-vs-insider-selling/">insider buying and insider selling</a>.</p>}
   </section>
 
   {memberList.length > 0 && (

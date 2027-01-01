@@ -24,7 +24,7 @@ const SECTION: Record<string, PageType> = {
   "washington": "hub", "congress-members": "hub", "congress-trades": "hub", "congress-committees": "hub",
   "congress-votes": "hub", "industries": "hub", "company-financials": "hub", "company-events": "hub",
   "executive-pay": "hub", "institutional-holders": "hub", "large-holders": "hub", "planned-sales": "hub",
-  "disclosures": "hub", "feeds": "hub", "downloads": "hub",
+  "disclosures": "hub", "feeds": "hub", "downloads": "hub", "setups": "hub",
 };
 
 /**

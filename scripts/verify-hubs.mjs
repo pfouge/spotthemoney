@@ -123,8 +123,12 @@ const WORDER = Object.keys(WHUB);
 const wshown = {};
 for (const k of WORDER) { const r = k in hubPages ? hubPages[k] : (WHUB[k] === HUB.lobbycontrib ? hubPages.lobbycontrib : await get(WHUB[k])); wshown[k] = r.status === 200 && !noindex(r.text); }
 wshown.votes = shownHub("votes"); wshown.outside = shownHub("outside"); wshown.lobbycontrib = shownHub("lobbycontrib"); wshown.grants = shownHub("grants");
-const expectTiles = WORDER.filter((k) => wshown[k]);
-if (expectTiles.length < 3) ok(!week, `fewer than 3 datasets shown (${expectTiles.length}): no week section`);
+// The home page has no box for votes, outside spending, lobbyist contributions or grants (lib/hometop.ts);
+// the section still needs three shown datasets in all (lib/washhub.ts), and then lists the rest.
+const HOME_HIDDEN = ["votes", "outside", "lobbycontrib", "grants"];
+const nShown = WORDER.filter((k) => wshown[k]).length;
+const expectTiles = WORDER.filter((k) => wshown[k] && !HOME_HIDDEN.includes(k));
+if (nShown < 3 || expectTiles.length === 0) ok(!week, `${nShown} datasets shown, ${expectTiles.length} of them on the home page: no week section`);
 else {
   ok(!!week, "week section present");
   ok(JSON.stringify(wk.map((w) => w.key)) === JSON.stringify(expectTiles), `week tiles are the shown datasets in order (${wk.map((w) => w.key).join(", ")})`);
@@ -150,6 +154,9 @@ else {
   }
 }
 for (const k of WORDER) if (!wshown[k]) ok(!wk.some((w) => w.key === k), `week ${k}: hub not shown, so no tile`);
+// no tile, card or route box on the home page leads to a dataset that is not about trades (menus and footer do)
+const main = (home.text.match(/<main[\s\S]*<\/main>/) ?? [home.text])[0];
+for (const m of main.matchAll(/<a[^>]*class="(?:ht-tile|wk-row wk-tile)[^"]*"[^>]*>/g)) ok(!/href="\/(lobbying|lobbyist-contributions|donations|outside-spending|contracts|grants|congress-votes|rates)[\/"]/.test(m[0]), `home: no box for ${(m[0].match(/href="([^"]+)"/) ?? [])[1]}`);
 ok(!home.text.includes("This week in filings") || !!week, "week heading only with its section");
 
 console.log(failures ? `verify-hubs: ${failures} FAILED of ${checks} checks` : `verify-hubs: ${checks} checks pass; washington tiles ${keys.join(", ")}; week tiles ${wk.map((w) => `${w.key} ${w.n}`).join(", ") || "none"}`);

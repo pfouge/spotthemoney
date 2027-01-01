@@ -233,6 +233,11 @@ for (const path of pages) {
     flagLinks++;
     if (!ok(m[1] === "a" && /href="\/guides\//.test(m[3]), `FLAG ${path}: a "${m[2]}" flag is not linked to its guide`)) break;
   }
+  // A row left out of the buy and sale figures says why, and links to the rule.
+  for (const m of main.matchAll(/<(a|span) class="flag not-counted"([^>]*)>/g)) {
+    flagLinks++;
+    if (!ok(m[1] === "a" && /href="\/methodology\/#real-buys"/.test(m[2]), `FLAG ${path}: a "not counted" flag is not linked to the rule`)) break;
+  }
 }
 
 // 8. SCREEN: links into the Congress trade screener, recounted from the screener's data file.

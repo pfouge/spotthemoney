@@ -175,7 +175,7 @@ export const adsRatioOf = (m: Flagship, s: Security) => adsRatio([...new Set(s.i
  */
 export function tradePrices(m: Flagship, s: Security) {
   const cut = iso(Date.now() - 730 * DAY);
-  const rows = s.insiderTxns.filter((t) => t.isPublished && (t.code === "P" || t.code === "S") && !t.isDerivative && (t.side === "buy" || t.side === "sell") && t.cls?.excl !== "duplicate" && (t.price ?? 0) > 0 && t.txnDate != null && t.txnDate >= cut);
+  const rows = s.insiderTxns.filter((t) => t.isPublished && (t.code === "P" || t.code === "S") && !t.isDerivative && isSignal(t) && (t.price ?? 0) > 0 && t.txnDate != null && t.txnDate >= cut);
   const ratio = adsRatioOf(m, s), below = ordinaryBelow(rows.map((t) => t.price!), ratio);
   let converted = 0;
   const points = rows.map((t) => {
@@ -186,7 +186,7 @@ export function tradePrices(m: Flagship, s: Security) {
 }
 export function whoIsTrading(m: Flagship, txns: Txn[], days = 365) {
   const by = new Map<number, Txn[]>();
-  for (const t of since(txns, days)) if (t.personId != null && (t.side === "buy" || t.side === "sell")) by.set(t.personId, [...(by.get(t.personId) ?? []), t]);
+  for (const t of since(txns, days)) if (t.personId != null && isSignal(t)) by.set(t.personId, [...(by.get(t.personId) ?? []), t]);
   return [...by.entries()].map(([id, ts]) => { const p = m.people.get(id)!; return { label: p.isCongress ? `Rep. ${p.name}` : p.name, href: personPath(p), ...split(ts) }; })
     .sort((a, b) => b.buy + b.sell - (a.buy + a.sell)).slice(0, 8);
 }
@@ -206,12 +206,13 @@ export function contractsByAgency(c: Company, n = 6) {
 
 // 16 timeline · 17 portfolio mix · 18 lag strip (person pages)
 export function timelineDots(m: Flagship, txns: Txn[]) {
-  return txns.filter((t) => when(t)).map((t) => ({ date: when(t)!, value: val(t), side: t.side, label: (t.securityId != null ? m.securities.get(t.securityId)?.ticker : null) ?? "No ticker" }));
+  // A plan trade or option exercise keeps its place on the timeline, but not as a purchase or sale.
+  return txns.filter((t) => when(t)).map((t) => ({ date: when(t)!, value: val(t), side: (t.side === "buy" || t.side === "sell") && !isSignal(t) ? "other" : t.side, label: (t.securityId != null ? m.securities.get(t.securityId)?.ticker : null) ?? "No ticker" }));
 }
 export function portfolioMix(m: Flagship, txns: Txn[]) {
   const usd = (v: number) => (v >= 1e9 ? `$${(v / 1e9).toFixed(1)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}K`);
   const by = new Map<number, number>();
-  for (const t of txns) if (t.securityId != null && (t.side === "buy" || t.side === "sell")) by.set(t.securityId, (by.get(t.securityId) ?? 0) + val(t));
+  for (const t of txns) if (t.securityId != null && isSignal(t)) by.set(t.securityId, (by.get(t.securityId) ?? 0) + val(t));
   return [...by.entries()].map(([id, v]) => { const s = m.securities.get(id); return s ? { name: s.ticker, value: v, label: usd(v), href: securityPath(s) } : null; }).filter((x): x is NonNullable<typeof x> => !!x && x.value > 0);
 }
 export function lagBars(m: Flagship, p: Person) {

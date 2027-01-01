@@ -242,3 +242,62 @@ test("a transaction date with a time-zone suffix is stored as its day (2026-12-1
   for (const t of p.transactions) assert.ok(t.transactionDate == null || /^\d{4}-\d{2}-\d{2}$/.test(t.transactionDate), String(t.transactionDate));
   assert.ok(p.transactions.some((t) => t.transactionDate === "2026-09-15"));
 });
+
+// ── footnotes per row, exercise price and underlying shares (2027-01) ───────────────────────
+const NOTED = `<?xml version="1.0"?>
+<ns1:ownershipDocument xmlns:ns1="urn:x">
+  <ns1:nonDerivativeTable>
+    <ns1:nonDerivativeTransaction>
+      <ns1:transactionDate><ns1:value>2026-12-01</ns1:value></ns1:transactionDate>
+      <ns1:transactionCoding><ns1:transactionCode>P</ns1:transactionCode><ns1:footnoteId id="f3"/></ns1:transactionCoding>
+      <ns1:transactionAmounts>
+        <ns1:transactionShares><ns1:value>100</ns1:value><ns1:footnoteId id="F1"/></ns1:transactionShares>
+        <ns1:transactionPricePerShare><ns1:value>5</ns1:value><ns1:footnoteId id="F3"/></ns1:transactionPricePerShare>
+      </ns1:transactionAmounts>
+    </ns1:nonDerivativeTransaction>
+    <ns1:nonDerivativeTransaction>
+      <ns1:transactionCoding><ns1:transactionCode>P</ns1:transactionCode></ns1:transactionCoding>
+      <ns1:transactionAmounts>
+        <ns1:transactionShares><ns1:value>200</ns1:value></ns1:transactionShares>
+        <ns1:transactionPricePerShare><ns1:footnoteId id='F4'/></ns1:transactionPricePerShare>
+      </ns1:transactionAmounts>
+    </ns1:nonDerivativeTransaction>
+  </ns1:nonDerivativeTable>
+  <ns1:derivativeTable>
+    <ns1:derivativeTransaction>
+      <ns1:conversionOrExercisePrice><ns1:value>2.5</ns1:value></ns1:conversionOrExercisePrice>
+      <ns1:transactionCoding><ns1:transactionCode>M</ns1:transactionCode></ns1:transactionCoding>
+      <ns1:transactionAmounts><ns1:transactionShares><ns1:value>300</ns1:value></ns1:transactionShares></ns1:transactionAmounts>
+      <ns1:underlyingSecurity>
+        <ns1:underlyingSecurityTitle><ns1:value>Common Stock</ns1:value></ns1:underlyingSecurityTitle>
+        <ns1:underlyingSecurityShares><ns1:value>300</ns1:value></ns1:underlyingSecurityShares>
+      </ns1:underlyingSecurity>
+    </ns1:derivativeTransaction>
+  </ns1:derivativeTable>
+  <ns1:footnotes>
+    <ns1:footnote id="F1">First.</ns1:footnote>
+    <ns1:footnote id="F2">   </ns1:footnote>
+    <ns1:footnote id="F3">Third.</ns1:footnote>
+    <ns1:footnote>No id here.</ns1:footnote>
+    <ns1:footnote id="F4">Fourth.</ns1:footnote>
+  </ns1:footnotes>
+</ns1:ownershipDocument>`;
+
+test("each row lists its own footnote ids, upper-cased and once each, whatever element carries them", () => {
+  const [a, b, c] = parseForm4Xml(NOTED).transactions;
+  assert.deepEqual(a!.noteIds, ["F3", "F1"]);
+  assert.deepEqual(b!.noteIds, ["F4"]);
+  assert.deepEqual(c!.noteIds, []);
+});
+
+test("derivative rows carry the exercise price and the underlying shares; other rows null", () => {
+  const [a, b, c] = parseForm4Xml(NOTED).transactions;
+  assert.deepEqual([c!.exercisePrice, c!.underlyingShares], [2.5, 300]);
+  assert.deepEqual([a!.exercisePrice, a!.underlyingShares, b!.exercisePrice, b!.underlyingShares], [null, null, null, null]);
+});
+
+test("footnote ids stay aligned with the texts when an empty note is dropped or a note has no id", () => {
+  const p = parseForm4Xml(NOTED);
+  assert.deepEqual(p.footnotes, ["First.", "Third.", "No id here.", "Fourth."]);
+  assert.deepEqual(p.footnoteIds, ["F1", "F3", null, "F4"]);
+});

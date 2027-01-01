@@ -1,5 +1,5 @@
 // Home page behaviour that is not the trade map or the notable feed: the map's pane switch (three map instances, one switch
-// copy in each), the phone's "All datasets" button and each leaderboard's "Show all".
+// copy in each), and each leaderboard's "Show all".
 const links: Record<string, [string, string]> = {
   all: ["/congress/", "Congress: late filers, most active members, filings as they arrive →"],
   congress: ["/congress/", "Full Congress page: late filers, most active members, filings as they arrive →"],
@@ -18,17 +18,6 @@ function initPanes(): void {
   }));
 }
 
-function initTiles(): void {
-  const btn = document.querySelector<HTMLButtonElement>("[data-ht-more]");
-  const nav = document.getElementById("htTiles");
-  if (!btn || !nav) return;
-  btn.addEventListener("click", () => {
-    const open = nav.toggleAttribute("data-open");
-    btn.setAttribute("aria-expanded", String(open));
-    btn.textContent = open ? "Fewer datasets" : "All datasets";
-  });
-}
-
 function initBoards(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-lb-more]").forEach((b) => b.addEventListener("click", () => {
     const panel = b.closest<HTMLElement>("[data-panel]")!;
@@ -40,4 +29,4 @@ function initBoards(): void {
   }));
 }
 
-initPanes(); initTiles(); initBoards();
+initPanes(); initBoards();

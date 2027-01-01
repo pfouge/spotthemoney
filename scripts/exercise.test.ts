@@ -1,36 +1,45 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { markExerciseSales } from "../web/src/lib/exercise.ts";
+import { labelTrades, type RawTxn } from "../web/src/lib/txnbuild.ts";
 import { isSignal } from "../web/src/lib/vizdata.ts";
-import { pack, unpack, type PackableRow } from "../web/src/lib/heatmap-pack.ts";
+import { exerciseLog, isExerciseSale } from "../web/src/lib/exercise.ts";
+import type { Txn } from "../web/src/lib/flagship-core.ts";
 
-type R = { id: number; filingId: number; source: string; code: string | null; txnDate: string | null; exerciseSale?: boolean };
-const r = (id: number, filingId: number, code: string, txnDate: string | null, source = "sec_form4"): R => ({ id, filingId, source, code, txnDate });
+const t = (id: number, filingId: number, code: string, o: Partial<Txn> = {}): Txn => ({
+  id, filingId, personId: 1, securityId: 5, source: "sec_form4", code, isDerivative: false, txnDate: "2026-11-03",
+  side: code === "P" ? "buy" : code === "S" ? "sell" : "other", shares: 100, price: 10, value: 1000, is10b51: false, ...o,
+} as Txn);
+const label = (rows: Txn[], raw: Record<number, Partial<RawTxn>> = {}) => { labelTrades(rows, (id) => raw[id] as RawTxn | undefined, new Map()); return rows; };
 
-test("a sale is an exercise sale only with an exercise in the same filing on the same day", () => {
-  const rows = [
-    r(1, 10, "M", "2026-11-03"), r(2, 10, "S", "2026-11-03"),   // exercise and sell
-    r(3, 10, "S", "2026-11-04"),                                // same filing, another day
-    r(4, 11, "S", "2026-11-03"),                                // same day, another filing
-    r(5, 12, "X", "2026-11-05"), r(6, 12, "S", "2026-11-05"),   // code X counts too
-    r(7, 13, "M", null), r(8, 13, "S", null),                   // no trade date: never marked
-    r(9, 14, "M", "2026-11-06"), r(10, 14, "P", "2026-11-06"),  // a purchase is never marked
-    r(11, 15, "C", "2026-11-07"), r(12, 15, "S", "2026-11-07"), // a conversion is not an option exercise
-    r(13, 16, "M", "2026-11-08", "house_ptr"), r(14, 16, "S", "2026-11-08", "house_ptr"),
-  ];
-  assert.equal(markExerciseSales(rows), 2);
-  assert.deepEqual(rows.filter((x) => x.exerciseSale).map((x) => x.id), [2, 6]);
+test("a sale with an exercise by the same person that day is an exercise sale and no signal", () => {
+  const rows = label([t(1, 10, "M"), t(2, 10, "S"), t(3, 10, "S", { txnDate: "2026-11-04" })]);
+  assert.deepEqual(rows.map(isExerciseSale), [false, true, false]);
+  assert.equal(isSignal(rows[1]!), false);
+  assert.equal(rows[1]!.side, "other"); assert.equal(rows[1]!.filedSide, "sell");
+  assert.equal(isSignal(rows[2]!), true);
 });
 
-test("isSignal leaves exercise sales out, keeps other open-market sales", () => {
-  const base = { source: "sec_form4", side: "sell", code: "S", is10b51: false } as Parameters<typeof isSignal>[0];
-  assert.equal(isSignal(base), true);
-  assert.equal(isSignal({ ...base, exerciseSale: true }), false);
+test("also across two filings, and with code X", () => {
+  for (const code of ["M", "X"]) {
+    const rows = label([t(1, 10, code), t(2, 11, "S")]);
+    assert.equal(isExerciseSale(rows[1]!), true);
+    assert.equal(isSignal(rows[1]!), false);
+  }
+  assert.equal(isExerciseSale(label([t(1, 10, "M", { personId: 2 }), t(2, 10, "S")])[1]!), false);
 });
 
-test("the packed heatmap row keeps both flags", () => {
-  const row = (pl: boolean, x: boolean): PackableRow => ({ t: "ABC", n: "Abc", p: "Jo", ps: "jo", r: "officer", ti: "CEO", c: "S", s: "sell", v: 1000, sh: 10, pr: 100, pl, x, o: "direct", d: "2026-11-03", f: "2026-11-04", u: null });
-  const rows = [row(false, false), row(true, false), row(false, true), row(true, true)];
-  const back = unpack(pack(rows));
-  assert.deepEqual(back.map((b) => [b.pl, b.x]), [[false, false], [true, false], [false, true], [true, true]]);
+test("a purchase that is an option exercise is no signal", () => {
+  const rows = label([t(1, 10, "M", { isDerivative: true }), t(2, 10, "P")], { 1: { exercise_price: 10 } as Partial<RawTxn> });
+  assert.equal(rows[1]!.cls?.excl, "option_exercise");
+  assert.equal(isSignal(rows[1]!), false);
+});
+
+test("a plain purchase and a plain sale are signals", () => {
+  const rows = label([t(1, 10, "P"), t(2, 11, "S", { txnDate: "2026-11-05" })]);
+  assert.deepEqual(rows.map(isSignal), [true, true]);
+});
+
+test("the build log counts exercise sales by the side the form gave", () => {
+  const rows = label([t(1, 10, "M"), t(2, 10, "S"), t(3, 11, "S", { txnDate: "2026-11-05" })]);
+  assert.match(exerciseLog(rows, "x"), /: 1 of 2 open-market sale rows/);
 });

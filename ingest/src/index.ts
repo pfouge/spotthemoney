@@ -25,6 +25,7 @@ import { ingestSecForm4Bulk } from "./sources/sec_form4_bulk.js";
 import { ingestSec13fHoldings } from "./sources/sec_13f_holdings.js";
 import { ingestSecForm4Index } from "./sources/sec_form4_index.js";
 import { ingestSecForm144 } from "./sources/sec_form144.js";
+import { ingestSecForm4Notes } from "./sources/sec_form4_notes.js";
 import { ingestSecSchedule13 } from "./sources/sec_schedule13.js";
 import { ingestSecCompanySize } from "./sources/sec_company_size.js";
 import { ingestSecCompanySic } from "./sources/sec_company_sic.js";
@@ -93,6 +94,8 @@ const REGISTRY: Record<string, { label: string; cadence: string; daily: boolean;
   // Schedules 13D and 13G (holders of more than 5%), every issuer. Stored in schedule13_filings; no page reads it yet.
   sec_schedule13: { label: "SEC Schedules 13D and 13G, holders of more than 5% (daily index; stored, not yet shown)", cadence: "daily", daily: true, run: ingestSecSchedule13 },
   sec_form4_history: { label: "SEC EDGAR Form 4 history pass (back to 2025-10-01)", cadence: "on_demand", daily: false, run: ingestSecForm4History },
+  // Reads stored Form 4 filings again for their footnote ids (payload only, no transaction rows). Re-run until stats.remaining is 0.
+  sec_form4_notes: { label: "SEC Form 4 footnotes per row, re-read of stored filings", cadence: "on_demand", daily: false, run: ingestSecForm4Notes },
   twelvedata_eod: { label: "Twelve Data EOD Prices", cadence: "daily", daily: true, run: ingestTwelvedataEod },
   // Builds email digests into alert_outbox and sends nothing; a skip while the database switch
   // (app_settings alerts_enabled) is off, so it can ride with the daily batch.

@@ -4,13 +4,12 @@
 // scripts/watchcards.test.ts.
 import type { Flagship, Person, Txn } from "./flagship";
 import { personPath, securityPath, companyPath, roleLabel, sideLabel, amountLabel } from "./flagship";
-import { insiderRows, memberRows, tickerPages, isOpenBuy, isSale, codeLabel } from "./entity";
+import { insiderRows, memberRows, tickerPages, isBuy, isSale, codeLabel } from "./entity";
 import type { Kind } from "./account";
 import { WATCH_WINDOW_DAYS, WATCH_TOP, WATCH_MONTHS, SHARDS, shardOf, type Card, type StockCard, type PersonCard, type MonthBar, type WatchShard } from "./watchcards";
 
 const CHARTABLE = new Set(["equity", "etf", "adr"]);
 const isForm4 = (t: Txn) => t.source === "sec_form4";
-const isBuy = (t: Txn) => (isForm4(t) ? isOpenBuy(t) : t.side === "buy");
 
 function cutoff(builtAt: string, days: number): string {
   return new Date(Date.parse(builtAt.slice(0, 10) + "T00:00:00Z") - days * 86400_000).toISOString().slice(0, 10);
@@ -65,13 +64,21 @@ export function personCard(m: Flagship, p: Person, since: string, months: string
   const card: PersonCard = {
     name: p.name, path, role: roleLabel(p, m.companies),
     months: months.map((k) => bars.get(k)!),
-    last: newest?.disclosedAt ? { date: newest.disclosedAt.slice(0, 10), verb: isForm4(newest) ? codeLabel(newest.code) : sideLabel(newest), ticker: sec?.ticker ?? null, amount: amountLabel(newest) } : null,
+    last: newest?.disclosedAt ? { date: newest.disclosedAt.slice(0, 10), verb: verbOf(newest), ticker: sec?.ticker ?? null, amount: amountLabel(newest) } : null,
     rows: w.length, buys: buys.length, sells: sells.length,
     bought: buys.reduce((a, t) => a + (t.value ?? 0), 0), sold: sells.reduce((a, t) => a + (t.value ?? 0), 0),
     tickers: [...tick].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6),
   };
   if (congress) { card.low = w.reduce((a, t) => a + (t.amountLow ?? 0), 0); card.high = w.reduce((a, t) => a + (t.amountHigh ?? t.amountLow ?? 0), 0); }
   return card;
+}
+
+/** What the card calls its newest Form 4 row: a row that is not counted as a buy or sale says so. */
+function verbOf(t: Txn): string {
+  if (!isForm4(t)) return sideLabel(t);
+  if (t.filedSide && t.cls?.excl) return sideLabel(t);
+  if (t.cls?.excl === "plan_10b5_1") return `10b5-1 plan ${t.cls.kind === "buy" ? "purchase" : "sale"}`;
+  return codeLabel(t.code);
 }
 
 /** Every card, by kind and page key (the same keys watchlist items use). */

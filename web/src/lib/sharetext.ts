@@ -11,6 +11,8 @@ export interface TradeLine {
   txnDate: string | null;       // ISO date
   disclosedAt: string | null;   // ISO date or timestamp
   lagDays: number | null;
+  /** True for a trade the form says was made under a 10b5-1 plan: the sentence says so, as it is not counted as a buy. */
+  plan?: boolean;
 }
 
 const shortDate = (iso: string | null): string | null => {
@@ -38,7 +40,7 @@ export function tradeSentence(t: TradeLine): string {
     s += `; disclosed ${filed}`;
     if (t.lagDays != null && t.lagDays > 0 && on) s += `, ${t.lagDays} day${t.lagDays === 1 ? "" : "s"} later`;
   }
-  return s + ".";
+  return s + (t.plan ? ". Made under a Rule 10b5-1 trading plan." : ".");
 }
 
 /** A stable in-page anchor for a chart card, from its title ("Weekly flow" → "chart-weekly-flow"). */

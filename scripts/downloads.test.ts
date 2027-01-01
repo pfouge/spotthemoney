@@ -54,6 +54,23 @@ test("trade columns: a congressional row gives a range and no value; a Form 4 ro
   assert.ok(!head!.some((k) => /donor|email|address|ssn|phone/i.test(k)));
 });
 
+test("trade columns: side is what the form said; counted_as and not_counted_reason come last", () => {
+  const m = { people: new Map(), securities: new Map(), companies: new Map(), filings: new Map() } as unknown as Flagship;
+  const t = (o: object) => ({ id: 1, filingId: 1, source: "sec_form4", side: "buy", code: "P", ...o }) as unknown as Txn;
+  const [head, ...rows] = parseCsv(toCsv(tradeColumns(m), [
+    t({ cls: { kind: "buy", excl: null } }),
+    t({ side: "sell", code: "S", cls: { kind: "sale", excl: null } }),
+    t({ side: "other", filedSide: "buy", cls: { kind: "buy", excl: "option_exercise" } }),
+    t({ side: "sell", code: "S", is10b51: true, cls: { kind: "sale", excl: "plan_10b5_1" } }),
+    t({ source: "house_ptr", code: "p", cls: null }),
+  ]));
+  assert.deepEqual(head!.slice(-3), ["page_url", "counted_as", "not_counted_reason"]);
+  const col = (k: string) => rows.map((r) => r[head!.indexOf(k)]);
+  assert.deepEqual(col("side"), ["buy", "sell", "buy", "sell", "buy"]);
+  assert.deepEqual(col("counted_as"), ["real_buy", "sale", "", "", ""]);
+  assert.deepEqual(col("not_counted_reason"), ["", "", "option_exercise", "plan_10b5_1", ""]);
+});
+
 test("mergeOldSmall: the run of small old pieces becomes one 'before' file; nothing else moves", () => {
   const piece = (period: string, n: number) => ({ period, label: period.toUpperCase(), rows: Array(n).fill(period) });
   const out = mergeOldSmall([piece("2026-q3", 50), piece("2026-q2", 5000), piece("2026-q1", 3), piece("2025-q4", 9), piece("2025-q3", 1), piece("undated", 2)], 1000);

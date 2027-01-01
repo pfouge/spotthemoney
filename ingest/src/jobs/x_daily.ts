@@ -8,8 +8,10 @@
 //   late_filer   Congress rows disclosed more than 45 days after the trade (the STOCK Act
 //                deadline) and Form 4s filed more than 4 calendar days after the trade
 //   first_time   a person whose first filing we have ever seen landed in the window
-//   cluster_buy  a ticker with ≥3 distinct insiders buying (code P) in the last 30 days,
+//   cluster_buy  a ticker with ≥3 distinct insiders with a real buy in the last 30 days,
 //                at least one of them in the window
+// On a Form 4 "bought" and "sold" are said only of real buys and counted sales
+// (shared/tradeclass.ts): not of plan trades, option exercises or dividend reinvestments.
 // Only PUBLISHED filings (filings.is_published) with approved review and confidence ≥ 0.9
 // are eligible — this is public distribution, so the sample-approval gate applies strictly.
 // A filing is never posted twice (social_posts ledger), and a day's thread is posted once.
@@ -27,9 +29,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isPlanPurchase } from "@stm/shared";
 import { getDb } from "../lib/db.js";
 import { createRunContext } from "../lib/run.js";
+import { clusterBuys, countedSide, loadForm4Labels, type BuyRow } from "../lib/form4class.js";
 import { oauth1AuthorizationHeader } from "../lib/oauth1.js";
 import type { IngestRunResult } from "@stm/shared";
 
@@ -46,6 +48,7 @@ export interface Notable {
 }
 
 interface TxnRow {
+  id: string | number;
   filing_id: number;
   filing_source: string;
   person_id: number | null;
@@ -154,6 +157,11 @@ export async function selectNotables(sql: ReturnType<typeof getDb>, sinceIso: st
     select * from elig order by value desc nulls last
   `;
 
+  // What counts as a buy or a sale on a Form 4 is decided in one place (shared/tradeclass.ts): an
+  // excluded purchase or sale is still a transaction, but is never posted as "bought" or "sold".
+  const labels = await loadForm4Labels(sql, rows.filter((r) => r.filing_source === "sec_form4").map((r) => Number(r.filing_id)));
+  for (const r of rows) r.side = countedSide(r.filing_source, r.side, labels.get(Number(r.id)));
+
   const filings = new Set(rows.map((r) => r.filing_id));
   const people = new Set(rows.map((r) => r.person_id).filter((x) => x != null));
   const used = new Set<number>();
@@ -184,24 +192,16 @@ export async function selectNotables(sql: ReturnType<typeof getDb>, sinceIso: st
   for (const r of firsts.slice(0, 2)) {
     take(r, "first_time", `${who(r)} — first appearance in our records: ${verb(r)} ${money(r.value)}${r.ticker ? ` of $${r.ticker}` : ""} on ${fmtDate(r.txn_date)}.`, personUrl(r));
   }
-  // cluster buys (≥3 distinct insiders, same ticker, 30 days, one in window)
-  // Not buyers: 10b5-1 plan purchases, and purchases a company plan made (shared/planpurchase.ts),
-  // the rule the site's own cluster lists use (web/src/lib/notable.ts).
-  const buys = await sql<{ ticker: string; person_id: number | null; filing_id: number; filed_at: string; value: number | null; notes: unknown }[]>`
-    select s.ticker::text as ticker, t.person_id, t.filing_id, f.filed_at::text as filed_at, (t.shares * t.price)::float8 as value, f.payload->'footnotes' as notes
+  // cluster buys (≥3 distinct insiders, same ticker, 30 days, one in window). Only real buys make a
+  // buyer (shared/tradeclass.ts), the rule the site's own cluster lists use.
+  const buys = await sql<BuyRow[]>`
+    select t.id::float8 as id, s.ticker::text as ticker, t.person_id, t.filing_id, f.filed_at::text as filed_at, (t.shares * t.price)::float8 as value
       from transactions t join site_filings f on f.id = t.filing_id join securities s on s.id = t.security_id
-     where f.is_published and f.source = 'sec_form4' and t.txn_code = 'P' and not coalesce(t.is_derivative, false) and not coalesce(t.is_10b5_1, false)
+     where f.is_published and f.source = 'sec_form4' and t.txn_code = 'P' and not coalesce(t.is_derivative, false)
        and t.review in ('auto_approved','approved') and f.filed_at >= now() - interval '30 days'
      order by f.filed_at desc, t.id desc
   `;
-  const byTicker = new Map<string, { people: Set<number | null>; total: number; latest: string; filing: number }>();
-  for (const b of buys) {
-    if (isPlanPurchase(Array.isArray(b.notes) ? b.notes.filter((n): n is string => typeof n === "string") : [])) continue;
-    const e = byTicker.get(b.ticker) ?? { people: new Set(), total: 0, latest: b.filed_at, filing: b.filing_id };
-    e.people.add(b.person_id); e.total += b.value ?? 0; byTicker.set(b.ticker, e);
-  }
-  const clusters = [...byTicker.entries()].map(([ticker, e]) => ({ ticker, buyers: e.people.size, total: e.total, latest: e.latest, latest_filing_id: e.filing }))
-    .filter((c) => c.buyers >= 3 && Date.parse(c.latest) >= Date.parse(sinceIso)).sort((x, y) => y.buyers - x.buyers || y.total - x.total).slice(0, 2);
+  const clusters = clusterBuys(buys, await loadForm4Labels(sql, buys.map((b) => Number(b.filing_id))), sinceIso);
   for (const c of clusters) {
     // A cluster is a ticker-level fact; it may overlap a filing already featured above.
     items.push({ kind: "cluster_buy", filingId: c.latest_filing_id, text: `${c.buyers} insiders at $${c.ticker} bought ${money(c.total)} of stock on the open market in the last 30 days.`, url: tickerUrl(c.ticker) });

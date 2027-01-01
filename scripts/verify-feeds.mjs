@@ -60,8 +60,9 @@ const countBy = (xs) => { const m = new Map(); for (const x of xs) m.set(x, (m.g
 const csv = async (name) => { const r = await get(`/downloads/${name}`); return r.status === 200 ? parseCsv(r.text) : []; };
 const usable = (r) => r.under_review === "false" && /^\d{4}-\d{2}-\d{2}/.test(r.disclosed_date) && r.disclosed_date.slice(0, 10) <= today && r.page_url;
 const congressRows = (await csv("congress-trades.csv")).filter(usable);
+// The file says which rows are counted (option exercises, plan purchases and plan trades are not).
 const insiderRows = (await csv("insider-trades-latest.csv")).filter(usable).filter((r) => r.derivative === "false" && r.also_in_another_filing === "false"
-  && ((r.side === "buy" && r.transaction_code === "P") || (r.side === "sell" && r.transaction_code === "S")));
+  && ((r.side === "buy" && r.counted_as === "real_buy") || (r.side === "sell" && r.counted_as === "sale")));
 const groupsOf = (rows) => { const m = new Map(); for (const r of rows) { const k = `${r.filing_id}|${r.side}`; const g = m.get(k) ?? { date: r.disclosed_date.slice(0, 10), side: r.side, rows: 0 }; g.rows++; m.set(k, g); } return [...m.values()]; };
 const expected = {
   "congress-trades": congressRows.map((r) => ({ date: r.disclosed_date.slice(0, 10), side: r.side, rows: 1 })),

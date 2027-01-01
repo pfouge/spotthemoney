@@ -21,6 +21,9 @@ const row = (o: Partial<Txn>): Txn => ({
   id: ++id, filingId: 100, personId: 1, securityId: 1, side: "buy", code: "P", isDerivative: false, txnDate: "2026-11-02", disclosedAt: "2026-11-04",
   amountLow: null, amountHigh: null, shares: 100, price: 10, lagDays: 2, is10b51: false, ownerType: "self", assetType: "stock",
   source: "sec_form4", sourceUrl: "https://www.sec.gov/x/", filedAt: "2026-11-04", isPublished: true, value: 1000, ...o,
+  // The label the classifier would give: code P and S rows only, 10b5-1 trades excluded.
+  cls: o.cls !== undefined ? o.cls : (o.source ?? "sec_form4") === "sec_form4" && (o.code === undefined || o.code === "P" || o.code === "S") && !o.isDerivative
+    ? { kind: o.code === "S" ? "sale" : "buy", excl: o.is10b51 ? "plan_10b5_1" : null } : null,
 });
 const ptr = (o: Partial<Txn>): Txn => row({ source: "house_ptr", code: null, shares: null, price: null, value: 15000, amountLow: 1001, amountHigh: 15000, sourceUrl: "https://clerk.example/1.pdf", ...o });
 const today = "2026-11-10";
@@ -47,10 +50,12 @@ test("congress: under-review, undated, future-dated and pathless rows stay out; 
 });
 
 test("insiders: only open-market purchases and sales; one item per filing and direction", () => {
-  const f1 = [row({ filingId: 1, txnDate: "2026-11-02" }), row({ filingId: 1, txnDate: "2026-11-03", value: 500 }), row({ filingId: 1, side: "sell", code: "S", is10b51: true })];
+  const f1 = [row({ filingId: 1, txnDate: "2026-11-02" }), row({ filingId: 1, txnDate: "2026-11-03", value: 500 }), row({ filingId: 1, side: "sell", code: "S" })];
   const out = [
     row({ filingId: 2, code: "A", side: "buy" }), row({ filingId: 2, code: "F", side: "sell" }), row({ filingId: 2, code: "M", side: "option", isDerivative: true }),
-    row({ filingId: 2, code: "S", side: "other" }), row({ filingId: 2, isPublished: false }), row({ filingId: 2, disclosedAt: "2026-12-01" }), ptr({ filingId: 2 }),
+    row({ filingId: 2, code: "S", side: "other" }), row({ filingId: 2, is10b51: true }), row({ filingId: 2, code: "S", side: "sell", is10b51: true }),
+    row({ filingId: 2, side: "other", cls: { kind: "buy", excl: "option_exercise" } }), row({ filingId: 2, side: "other", cls: { kind: "sale", excl: "exercise_sale" } }),
+    row({ filingId: 2, cls: { kind: "buy", excl: "duplicate" } }), row({ filingId: 2, isPublished: false }), row({ filingId: 2, disclosedAt: "2026-12-01" }), ptr({ filingId: 2 }),
   ];
   const items = insiderItems([...f1, ...out], look, today, 10);
   assert.deepEqual(items.map((i) => [i.guid, i.rows]), [["stm-form4-1-buy", 2], ["stm-form4-1-sell", 1]]);
@@ -58,7 +63,6 @@ test("insiders: only open-market purchases and sales; one item per filing and di
   assert.equal(items[0].link, `/insiders/p1/#t${f1[0].id}`);
   assert.match(items[0].description, /Director at Example Corp\. Original filing \(SEC Form 4\): https:\/\/www\.sec\.gov\/x\/$/);
   assert.match(items[1].title, /^Jane Doe sold \$1000 of NVDA on Nov 2, 2026; disclosed Nov 4, 2026, 2 days later\.$/);
-  assert.match(items[1].description, /Made under a Rule 10b5-1 trading plan, as stated on the form\./);
   assert.deepEqual(items[1].categories, ["Insiders", "Sale", "NVDA"]);
   assert.deepEqual(insiderItems([...f1, ...out], look, today, 10, true).map((i) => i.guid), ["stm-form4-1-buy"]);
 });
@@ -68,8 +72,10 @@ test("insiders: order is disclosure day, then filing, purchases first; a row wit
   assert.deepEqual(insiderItems(rows, look, today, 10).map((i) => i.guid), ["stm-form4-7-buy", "stm-form4-7-sell", "stm-form4-6-buy", "stm-form4-5-buy"]);
   const s = filingSentence([row({ side: "sell", code: "S", shares: 1500, price: 0, value: null }), row({ side: "sell", code: "S", shares: 500 })], look);
   assert.equal(s, "Jane Doe sold 2,000 shares of NVDA in 2 open-market sales on Nov 2, 2026; disclosed Nov 4, 2026.");
-  const part = insiderItems([row({ filingId: 8, side: "sell", code: "S", is10b51: true }), row({ filingId: 8, side: "sell", code: "S" })], look, today, 5)[0];
-  assert.match(part.description, /1 of the 2 transactions were made under a Rule 10b5-1 trading plan/);
+  // A plan row in a filing with a counted sale is not part of the item.
+  const part = insiderItems([row({ filingId: 8, side: "sell", code: "S", is10b51: true, value: 7000 }), row({ filingId: 8, side: "sell", code: "S" })], look, today, 5)[0];
+  assert.equal(part.rows, 1);
+  assert.match(part.title, /sold \$1000 of NVDA/);
 });
 
 test("rss: well-formed, escaped, absolute links, no advice wording", () => {

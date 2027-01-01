@@ -1,18 +1,18 @@
 ---
-// Home = the heatmap (decided 2026-09-28): the two flagship features — congressional trades and
-// corporate insider trades — open the site on a live, fully filterable treemap. Rates and the
-// rest of the catalog sit in a compact strip below and in the nav.
-import { chamberDates } from "../lib/senate-freshness";
+// Home: search, then Setups, then the trade map, then everything else about trades (2026-12). The
+// datasets that are not about trades (lobbying, donations, contracts, votes, rates) have no box here;
+// they are in the header's menus and the footer.
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Heatmap from "../components/Heatmap.astro";
 import AdSlot from "../components/AdSlot.astro";
 import JsonLd from "../components/JsonLd.astro";
-import { getLatestIBondRate, getYieldCurve } from "../lib/db";
 import { getFlagship, withinDays, num, plural, senateShown } from "../lib/flagship";
 import { homeFeed } from "../lib/notable-build";
-import { DEFAULT_STATE, CLUSTER_MIN_INSIDERS, CLUSTER_DAYS, selectFeed, longDate } from "../lib/notable";
+import { DEFAULT_STATE, CLUSTER_MIN_INSIDERS, CLUSTER_DAYS, STRONG_NOTE, selectFeed, longDate } from "../lib/notable";
+import Setups from "../components/Setups.astro";
+import { homeSetups, chamberLineFor } from "../lib/setups-build";
+import { SETUP_HOME_N, SETUP_WINDOW_DAYS } from "../lib/setups";
 import NotableFeed from "../components/NotableFeed.astro";
-import { formatPercent } from "../lib/format";
 import { homeJsonLd } from "../lib/home-catalog";
 import { weekCounts } from "../lib/washhub-build";
 import { weekLog, WEEK_DAYS } from "../lib/washhub";
@@ -21,12 +21,15 @@ import HomeTop from "../components/HomeTop.astro";
 import HomePaneSwitch from "../components/HomePaneSwitch.astro";
 import HomeLeaderboards from "../components/HomeLeaderboards.astro";
 import { homeRoutes, recentlyActive } from "../lib/hometop-build";
-import { routesLog } from "../lib/hometop";
+import { routesLog, homeOnly, HOME_HIDDEN_WEEK } from "../lib/hometop";
 
 const model = await getFlagship();
 const hasSenate = senateShown(model);
-const weekRow = weekCounts(model);
-console.log(weekLog(model.builtAt, weekRow));
+const weekAll = weekCounts(model);
+console.log(weekLog(model.builtAt, weekAll));
+const weekRow = homeOnly(weekAll, HOME_HIDDEN_WEEK);
+const setups = homeSetups(model);
+const dates = chamberLineFor(model);
 const pub = model.txns.filter((t) => t.isPublished);
 const { data: feed, top } = homeFeed(model);
 const lastDisclosed = pub.map((t) => t.disclosedAt).filter(Boolean).sort().at(-1) ?? null;
@@ -39,57 +42,30 @@ const clusterWords = `${plural(nCbuy, "cluster buy")} and ${plural(nCsell, "clus
 const answer = nNotable > 0
   ? `In the 7 days to ${longDate(feed.newest)}, ${clusterWords} ${nCbuy + nCsell === 1 ? "was" : "were"} filed: ${CLUSTER_MIN_INSIDERS} or more insiders of one company trading the same way within ${CLUSTER_DAYS} days. The feed also lists ${plural(nNotable - nCbuy - nCsell, "other notable trade")} (insider buys, stake changes, large sales and congressional trades), each linked to its filing.`
   : "No trades matching the notable rules were filed in the latest 7 days of data, or the filings are still being read.";
-const houseThrough = chamberDates(model.filings.values())[0]?.date ?? null;
-const coverage = `Insider filings cover every company whose insiders have filed Form 4 with the SEC since October 2025 (about ${num(feed.companies)} companies), loaded daily. Congress: House reports loaded daily${houseThrough ? `, newest ${longDate(houseThrough)}` : ""}; ${feed.senateThrough ? `Senate reports through ${longDate(feed.senateThrough)}` : "Senate reports are not included yet"}.`;
+const coverage = `Insider filings cover every company whose insiders have filed Form 4 with the SEC since October 2025 (about ${num(feed.companies)} companies), loaded daily. Congress: House reports are loaded daily. ${dates}${feed.senateThrough ? "" : " Senate reports are not included yet."}`;
 // The trade map still runs on the tracked set (large companies and every stock a member of Congress has traded).
 const mapCompanies = new Set(model.txns.filter((t) => t.isPublished && t.source === "sec_form4" && t.securityId != null).map((t) => model.securities.get(t.securityId!)?.companyId ?? `t${t.securityId}`)).size;
 
-const ibond = await getLatestIBondRate();
-const ibondRate = ibond?.compositeRate != null ? formatPercent(ibond.compositeRate) : "—";
-const curve = await getYieldCurve();
-const tenY = curve?.tenors.find((t) => t.label === "10Y")?.latest ?? null;
-const tenYRate = tenY != null ? formatPercent(tenY) : "—";
 const weekMax = Math.max(0, ...weekRow.map((w) => w.count));
-const routes = homeRoutes(model, feed.companies, tenY != null && ibond?.compositeRate != null ? { tenYear: tenYRate, ibond: ibondRate } : null);
+const routes = homeRoutes(model, feed.companies);
 console.log(routesLog(routes));
 const active = recentlyActive(model);
-const washingtonLive = (model.counts.lobbying ?? 0) + (model.counts.contracts ?? 0) + (model.counts.committees ?? 0) > 0;
 
 const homeLd = homeJsonLd();
 ---
 <BaseLayout title="Notable Insider & Congress Stock Trades | Spot the Money" description="Notable stock trades by corporate insiders and members of Congress as filed: cluster buys, large sales, big stake changes. Free, with links to each filing." section="Heatmap">
-  <HomeTop routes={routes} active={active} />
+  <HomeTop />
 
-  <section class="answer home-answer" data-answer>
-    <div class="ha-main">
-      <p class="answer-text">{answer}</p>
-      <p class="answer-meta"><span>Last updated {lastDisclosed ? new Date(lastDisclosed + "T00:00:00Z").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }) : "no filings yet"}</span><span> · Sources: House Clerk PTRs; Senate eFD reports; SEC EDGAR Form 4</span></p>
-    </div>
-    <details class="home-cov">
-      <summary>What is covered</summary>
-      <p class="note nf-coverage">{coverage} <a href="/methodology/#coverage">What is covered</a>.</p>
-    </details>
+  <section class="panel setups-home" data-panel data-setups aria-labelledby="setupsH">
+    <header class="pn-head">
+      <h2 id="setupsH">Setups</h2>
+      <div class="pn-acts"><a href="/setups/">See all{setups.list.length > 0 ? ` ${setups.list.length.toLocaleString("en-US")}` : ""} &rarr;</a></div>
+    </header>
+    <p class="pn-note">Stocks with a cluster of insider buys, a large insider buy, or buys by both insiders and Congress, filed in the last {SETUP_WINDOW_DAYS} days. {dates}</p>
+    <p class="soft small">{STRONG_NOTE} <a href="/methodology/#setups">What makes a setup</a> · <a href="/methodology/#cluster-order">How the order works</a></p>
+    {setups.list.length > 0 ? <Setups list={setups.list.slice(0, SETUP_HOME_N)} /> : <p class="empty-reason">No setups in the latest {SETUP_WINDOW_DAYS} days of filings.</p>}
+    <p class="disclaimer"><strong>Not investment advice.</strong> Public filings shown as filed.</p>
   </section>
-
-  <div class="panels home-panels">
-    <div class="panel hp-main" data-panel>
-      <NotableFeed data={feed} />
-    </div>
-    <div class="panel hp-rail" data-panel>
-      {weekRow.length > 0 && (
-        <section class="rail-card wk" data-week data-built={model.builtAt.slice(0, 10)} aria-labelledby="weekH">
-          <h2 id="weekH" class="rail-h">This week in filings</h2>
-          <p class="rail-cap">Reports filed or held in the {WEEK_DAYS} days up to {longDate(model.builtAt.slice(0, 10))}, counted by each dataset's own date. Counts only; open a dataset for the records.</p>
-          <ul class="wk-list">
-            {weekRow.map((w) => (
-              <li><a class="wk-row wk-tile" data-wk={w.key} data-n={w.count} href={w.path} style={`--wk:${weekMax > 0 ? Math.max(w.count > 0 ? 2 : 0, Math.round((w.count / weekMax) * 100)) : 0}%`}><span class="wk-l">{w.label}</span> <span class="wk-n">{w.count.toLocaleString("en-US")}</span> <span class="wk-noun">{w.noun}</span><span class="wk-bar" aria-hidden="true"></span></a></li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <HomeLeaderboards />
-    </div>
-  </div>
 
   <section class="panel hp-map" data-span="12" aria-labelledby="heatmap" data-panel>
     <header class="pn-head">
@@ -115,14 +91,44 @@ const homeLd = homeJsonLd();
     <div class="hm-pane" data-pane="insiders" hidden><Heatmap kind="insiders" id="hm-insiders-home"><HomePaneSwitch slot="lead" current="insiders" /></Heatmap></div>
   </section>
 
+  <HomeTop routes={routes} active={active} />
+
+  <section class="answer home-answer" data-answer>
+    <div class="ha-main">
+      <p class="answer-text">{answer}</p>
+      <p class="answer-meta"><span>Last updated {lastDisclosed ? new Date(lastDisclosed + "T00:00:00Z").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }) : "no filings yet"}</span><span> · Sources: House Clerk PTRs; Senate eFD reports; SEC EDGAR Form 4</span></p>
+    </div>
+    <details class="home-cov">
+      <summary>What is covered</summary>
+      <p class="note nf-coverage">{coverage} <a href="/methodology/#coverage">What is covered</a>.</p>
+    </details>
+  </section>
+
+  <div class="panels home-panels">
+    <div class="panel hp-main" data-panel>
+      <NotableFeed data={feed} dates={dates} />
+    </div>
+    <div class="panel hp-rail" data-panel>
+      {weekRow.length > 0 && (
+        <section class="rail-card wk" data-week data-built={model.builtAt.slice(0, 10)} aria-labelledby="weekH">
+          <h2 id="weekH" class="rail-h">This week in filings</h2>
+          <p class="rail-cap">Reports filed or held in the {WEEK_DAYS} days up to {longDate(model.builtAt.slice(0, 10))}, counted by each dataset's own date. Counts only; open a dataset for the records.</p>
+          <ul class="wk-list">
+            {weekRow.map((w) => (
+              <li><a class="wk-row wk-tile" data-wk={w.key} data-n={w.count} href={w.path} style={`--wk:${weekMax > 0 ? Math.max(w.count > 0 ? 2 : 0, Math.round((w.count / weekMax) * 100)) : 0}%`}><span class="wk-l">{w.label}</span> <span class="wk-n">{w.count.toLocaleString("en-US")}</span> <span class="wk-noun">{w.noun}</span><span class="wk-bar" aria-hidden="true"></span></a></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <HomeLeaderboards />
+    </div>
+  </div>
+
   <VizHome />
 
   <AdSlot label="Advertisement" />
 
   <div class="datastrip strip-compact home-rates">
-    <div class="cell"><div class="k">I-Bond composite</div><div class="v pos">{ibondRate}</div><div class="delta"><a href="/rates/i-bonds/">Next reset and calculator &rarr;</a></div></div>
-    <div class="cell"><div class="k">10-year Treasury</div><div class="v pos">{tenYRate}</div><div class="delta"><a href="/rates/treasury-yields/">Yield curve and TIPS &rarr;</a></div></div>
-    <div class="cell"><div class="k">Washington</div><div class="v">{washingtonLive ? `${num(model.counts.lobbying ?? 0)} + ${num(model.counts.contracts ?? 0)}` : "ingesting"}</div><div class="delta"><a href="/washington/">Lobbying filings + contract actions &rarr;</a></div></div>
     <div class="cell"><div class="k">Newest</div><div class="v">{num(pub.filter((t) => withinDays(t.disclosedAt, 7)).length)}</div><div class="delta"><a href="/disclosures/">Disclosures in the last 7 days &rarr;</a></div></div>
   </div>
 

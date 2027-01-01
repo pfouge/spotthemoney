@@ -1,7 +1,7 @@
 // Home first screen rules (web/src/lib/hometop.ts): windows, weekly sparks, tile order, no future dates.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countIn, weeklyCounts, buildRoutes, topActive, type HomeInputs } from "../web/src/lib/hometop";
+import { countIn, weeklyCounts, buildRoutes, topActive, homeOnly, HOME_HIDDEN_ROUTES, HOME_HIDDEN_WEEK, type HomeInputs } from "../web/src/lib/hometop";
 
 const B = "2026-11-23";
 test("countIn: 30 days, both edges inclusive, no future date", () => {
@@ -30,6 +30,12 @@ test("buildRoutes: absent datasets give no tile; order is fixed", () => {
   assert.equal(r[4]!.caption, "I-bond composite 5.5%");
   for (const t of r) assert.ok(!/—/.test(JSON.stringify(t)));
 });
+test("the home page keeps no box for lobbying, donations, contracts, votes or rates", () => {
+  const all = buildRoutes({ ...base, congress: { dates: ["2026-11-22"], members: 1 }, lobbying: { dates: [] }, contracts: { dates: [] }, votes: { dates: [] }, donations: { receipts: 1, committees: 1, windowDays: 90 }, rates: { tenYear: "4%", ibond: "5%" }, events: { dates: [] } });
+  assert.deepEqual(homeOnly(all, HOME_HIDDEN_ROUTES).map((t) => t.key), ["congress", "events"]);
+  assert.deepEqual(homeOnly(["events", "votes", "outside", "holders", "planned", "lobbycontrib", "grants"].map((key) => ({ key })), HOME_HIDDEN_WEEK).map((t) => t.key), ["events", "holders", "planned"]);
+});
+
 test("topActive: most rows in the window, ties by name, counts only", () => {
   const rows = [
     { key: "a", text: "AAA", href: "/a/", date: "2026-11-20" }, { key: "a", text: "AAA", href: "/a/", date: "2026-11-21" },

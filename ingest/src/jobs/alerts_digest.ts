@@ -43,7 +43,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getDb } from "../lib/db.js";
 import { buildItems, composeDigest, isDue, type DigestKind, type DigestRow } from "../lib/digest.js";
-import type { IngestRunResult } from "@stm/shared";
+import { loadForm4Labels } from "../lib/form4class.js";
+import { NO_LABEL, type IngestRunResult } from "@stm/shared";
 
 const SOURCE = "alerts_digest";
 const SITE = (process.env.PUBLIC_SITE_URL ?? "https://spotthemoney.com").replace(/\/$/, "");
@@ -178,6 +179,9 @@ export async function runAlertsDigest(): Promise<IngestRunResult> {
       let rows = await rowsFor(sql, p.account_id, last, end);
       if (rows.length > MAX_ROWS) { rows = rows.slice(0, MAX_ROWS); truncated++; }
       rowsSeen += rows.length;
+      // Classified on every row of the filings, not only the matched ones (shared/tradeclass.ts).
+      const labels = await loadForm4Labels(sql, rows.filter((r) => r.source === "sec_form4").map((r) => r.filingId));
+      for (const r of rows) if (r.source === "sec_form4") r.cls = labels.get(r.txnId) ?? NO_LABEL;
       const items = buildItems(rows, SITE);
       const digest = items.length > 0
         ? composeDigest({ kind: p.digest, items, periodEnd: end, site: SITE, unsubToken: p.unsub_token, postalAddress: postal })

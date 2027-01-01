@@ -38,7 +38,7 @@ test("the header menus hold the agreed pages in order", () => {
   const menus = Object.fromEntries(HEADER.map((g) => [g.key, g.columns.map((c) => c.items.map((i) => i.href))]));
   assert.deepEqual(HEADER.map((g) => [g.label, g.href]), [["Congress", "/congress/"], ["Insiders", "/insiders/"], ["Stocks", "/stocks/"], ["More", null]]);
   assert.deepEqual(menus.congress, [["/congress/", "/congress-trades/", "/congress-members/", "/congress-committees/", "/congress-votes/"]]);
-  assert.deepEqual(menus.insiders, [["/insiders/", "/disclosures/", "/planned-sales/", "/large-holders/", "/institutional-holders/"]]);
+  assert.deepEqual(menus.insiders, [["/insiders/", "/setups/", "/disclosures/", "/planned-sales/", "/large-holders/", "/institutional-holders/"]]);
   assert.deepEqual(menus.stocks, [["/stocks/", "/industries/", "/company-financials/", "/company-events/", "/executive-pay/"]]);
   assert.deepEqual(HEADER[3]!.columns.map((c) => c.label), ["Washington", "Rates and markets", "Learn"]);
   assert.deepEqual(menus.more, [
@@ -57,7 +57,7 @@ test("every page the footer groups name is in the header, once, with a short pla
 test("headerKeyFor on real paths", () => {
   const cases: [string, string | null][] = [
     ["/congress/", "congress"], ["/congress/nancy-pelosi/", "congress"], ["/congress-trades/", "congress"], ["/congress-committees/house-financial-services/", "congress"],
-    ["/insiders/", "insiders"], ["/insiders/huang-jen-hsun/", "insiders"], ["/disclosures/", "insiders"],
+    ["/insiders/", "insiders"], ["/insiders/huang-jen-hsun/", "insiders"], ["/disclosures/", "insiders"], ["/setups/", "insiders"],
     ["/stocks/", "stocks"], ["/stocks/nvda/", "stocks"], ["/companies/nvidia-corp/", "stocks"], ["/industries/manufacturing/", "stocks"], ["/company-financials/", "stocks"],
     ["/washington/", "more"], ["/lobbying/", "more"], ["/lobbying-issues/tax/", "more"], ["/outside-spending/", "more"], ["/rates/i-bonds/", "more"], ["/markets/largest-stock-exchanges/", "more"],
     ["/guides/what-is-form-4/", "more"], ["/faq/", "more"], ["/methodology/", "more"], ["/about/", null], ["/", null], ["/watchlist/", null],

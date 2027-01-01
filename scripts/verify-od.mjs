@@ -182,6 +182,18 @@ for (const [kind, dir, key] of targets) {
   await page.setViewportSize({ width: 1100, height: 900 });
   const viol = await axeRun(page);
   ok(viol.length === 0, `${tag}: axe clean`, viol.join(", "));
+  // Follow: the static pages' button, beside the h1; the script shows it, and signed out it opens the explanation.
+  const followKey = key.toLowerCase();
+  const follow = await page.$(`.entity-id [data-follow][data-kind="${kind}"][data-key="${followKey}"]`);
+  if (ok(!!follow, `${tag}: Follow button beside the h1`)) {
+    await page.setViewportSize({ width: 375, height: 800 });
+    ok(await follow.isVisible(), `${tag}: Follow button visible at 375px`);
+    ok((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, `${tag}: no sideways scroll at 375px`);
+    await follow.click(); await page.waitForTimeout(150);
+    ok(await page.evaluate(() => !!document.querySelector("dialog.follow-dlg")?.open), `${tag}: signed out, Follow opens the sign-in explanation`);
+    await page.evaluate(() => document.querySelector("dialog.follow-dlg")?.close());
+    await page.setViewportSize({ width: 1100, height: 900 });
+  }
   const btn = await page.$("[data-share='page']");
   if (ok(!!btn, `${tag}: share button present`)) { await btn.click(); await page.waitForTimeout(150); ok(await page.evaluate(() => !!document.querySelector("#shareDlg")?.open), `${tag}: share dialog opens`); }
   await page.close();

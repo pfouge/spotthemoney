@@ -5,12 +5,13 @@
 // which is also what scripts/indexnow-ping.mjs uses to decide which URLs to ping.
 
 import { pageTxns } from "./onepage";
+import { homeSetups } from "./setups-build";
 import { screenerTxns } from "./screener";
 import { getFlagship, personPath, companyPath, securityPath } from "./flagship";
 import { SITE_URL } from "./seo";
 import { getGuides, guidePath } from "./guides";
 import { buildCommittees, COMMITTEES_PATH } from "./committees";
-import { buildIssues, ISSUES_PATH } from "./lobbyissues";
+import { buildIssues, lobbyingYear, ISSUES_PATH } from "./lobbyissues";
 import { siteIndustries } from "./industries-build";
 import { siteFinScreen } from "./finscreen-build";
 import { FIN_SCREENER_PATH } from "./finscreen";
@@ -48,7 +49,7 @@ export async function buildSitemaps(): Promise<ChildSitemap[]> {
   // Committee pages exist only for committees with a member on record (lib/committees.ts).
   const committees = buildCommittees(model, built, personPath);
   // Issue pages exist for every issue area a filing on record lists (lib/lobbyissues.ts).
-  const issues = buildIssues(model.lobbying, model.issueNames, new Date().getUTCFullYear());
+  const issues = buildIssues(model.lobbying, model.issueNames, lobbyingYear(model.lobbying));
   // Industry pages exist for every SIC division with a company on the site (lib/industries.ts).
   const industries = siteIndustries(model).divisions;
   const guides = await getGuides();
@@ -73,6 +74,8 @@ export async function buildSitemaps(): Promise<ChildSitemap[]> {
     { loc: MARKETS_PATH, lastmod: WFE.retrieved, changefreq: "monthly", priority: 0.7 },
     { loc: "/insiders/", lastmod: day(latestTxn, built), changefreq: "daily", priority: 0.9 },
     { loc: "/congress/", lastmod: day(latestTxn, built), changefreq: "daily", priority: 0.9 },
+    // Setups are indexable only when the window has any (pages/setups.astro).
+    ...(homeSetups(model).list.length ? [{ loc: "/setups/", lastmod: homeSetups(model).newest, changefreq: "daily" as const, priority: 0.8 }] : []),
     ...(congressMembers ? [{ loc: "/congress-members/", lastmod: day(latestTxn, built), changefreq: "daily" as const, priority: 0.7 }] : []),
     ...(congressTrades ? [{ loc: "/congress-trades/", lastmod: day(latestTxn, built), changefreq: "daily" as const, priority: 0.8 }] : []),
     ...(model.votes.shown ? [{ loc: VOTES_PATH, lastmod: day(model.votes.rolls[0]?.date ?? null, built), changefreq: "daily" as const, priority: 0.7 }] : []),

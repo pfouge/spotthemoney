@@ -9,7 +9,7 @@
 //   - keys are short on purpose: the insiders file is thousands of rows
 import type { Flagship, Txn, Person } from "./flagship";
 import { sizeByTicker } from "./capband";
-import { pack, type Packed } from "./heatmap-pack";
+import { pack } from "./heatmap-pack";
 
 export const HEATMAP_WINDOW_DAYS = 365;
 

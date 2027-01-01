@@ -22,6 +22,9 @@ export const EXTRA_CLOSURES = [
   // https://www.sec.gov/newsroom/whats-new/edgar-will-be-closed-december-24-2025-through-december-26-2025
   { date: "2025-12-24", why: "executive order, EDGAR closed" },
   { date: "2025-12-26", why: "executive order, EDGAR closed" },
+  // Executive Order 14444 of December 11, 2026; the SEC announced on December 15, 2026 that EDGAR would be
+  // closed on December 24 and 25 (reported by Faegre Drinker, "The SEC will be closed on December 24, 2026").
+  { date: "2026-12-24", why: "executive order, EDGAR closed" },
 ];
 
 const pad = (n) => String(n).padStart(2, "0");

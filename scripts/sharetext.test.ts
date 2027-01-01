@@ -29,3 +29,7 @@ test("chart ids are stable slugs", () => {
   assert.equal(chartId("Buy / sell pressure"), "chart-buy-sell-pressure");
   assert.equal(chartId("Congress & insiders: who leads?"), "chart-congress-and-insiders-who-leads");
 });
+
+test("a 10b5-1 plan trade says it was made under a plan", () => {
+  assert.equal(tradeSentence({ ...base, side: "buy", plan: true }), "Jane Doe bought $1M–$5M of NVDA on Sep 3, 2026; disclosed Sep 20, 2026, 17 days later. Made under a Rule 10b5-1 trading plan.");
+});

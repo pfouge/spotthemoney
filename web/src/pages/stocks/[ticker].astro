@@ -8,10 +8,11 @@ import { logoPicture } from "../../lib/logos";
 import LearnMore from "../../components/LearnMore.astro";
 import Glance from "../../components/Glance.astro";
 import GroupBar from "../../components/GroupBar.astro";
-import { monthlyCounts, monthlyDirection } from "../../lib/glancespark";
+import { monthlyCounts, monthlyDirection, directionRow } from "../../lib/glancespark";
 import PageGroup from "../../components/PageGroup.astro";
 import { shownYears, shownQuarters } from "../../lib/financials";
-import { insiderRows, memberRows, codeRows, relatedTickers, sizeOf, industryOf, insiderPeriods, isOpenSale, isOpenBuy, monthlyOpenMarket } from "../../lib/entity";
+import { insiderRows, memberRows, codeRows, relatedTickers, sizeOf, industryOf, insiderPeriods, NOT_COUNTED_LABEL, isOpenSale, isOpenBuy, monthlyOpenMarket } from "../../lib/entity";
+import { lobbyingYear } from "../../lib/lobbyissues";
 import EntityActions from "../../components/EntityActions.astro";
 import { monthBarsSvg, PHONE_W } from "../../lib/viz";
 import { industryHref } from "../../lib/industries";
@@ -83,8 +84,8 @@ const home = !!company && cpath === path;
 const contracts = home ? company!.contracts : [];
 const lobbying = home ? company!.lobbying : [];
 const contractsTotal = sum(contracts.map((r) => r.amount));
-const lobbyingYear = new Date().getUTCFullYear();
-const lobbyingYtd = lobbying.filter((r) => r.year === lobbyingYear);
+const lobbyYear = lobbyingYear(model.lobbying);
+const lobbyingYtd = lobbying.filter((r) => r.year === lobbyYear);
 // Schedule 13 statements the company filed about other companies on the site.
 const holdingsN = home ? holdingCompanies(holdingsOf(statementsFiledBy(model, company!.cik), model.builtAt)) : 0;
 // Form 144 notices about the company, last 12 months (empty until that load has reached today).
@@ -144,8 +145,8 @@ const assistRows = home ? (model.assistance.byCompany.get(company!.id) ?? []) : 
 const lcf = home ? model.lobbyContrib.companies.get(company!.id) : undefined;
 const lcfItems = lcf ? lcf.years.reduce((a, y) => a + y.items, 0) : 0;
 const glance = [
-  ...(insider.length ? [{ label: "Insider transactions", value: num(insider.length), bars: monthlyDirection(insider.map((t) => ({ date: t.disclosedAt, side: t.side })), model.builtAt), note: latestOf(insider) ? `Latest ${formatDate(latestOf(insider)!)}` : undefined, href: "#insider-transactions" }] : []),
-  ...(congress.length ? [{ label: "Congress trades", value: num(congress.length), bars: monthlyDirection(congress.map((t) => ({ date: t.disclosedAt, side: t.side })), model.builtAt), note: latestOf(congress) ? `Latest ${formatDate(latestOf(congress)!)}` : undefined, href: "#congress-trades" }] : []),
+  ...(insider.length ? [{ label: "Insider transactions", value: num(insider.length), bars: monthlyDirection(insider.map(directionRow), model.builtAt), note: latestOf(insider) ? `Latest ${formatDate(latestOf(insider)!)}` : undefined, href: "#insider-transactions" }] : []),
+  ...(congress.length ? [{ label: "Congress trades", value: num(congress.length), bars: monthlyDirection(congress.map(directionRow), model.builtAt), note: latestOf(congress) ? `Latest ${formatDate(latestOf(congress)!)}` : undefined, href: "#congress-trades" }] : []),
   ...(plannedN ? [{ label: "Planned sales", value: num(plannedN), note: "Form 144 notices, 12 months", href: "#planned-sales" }] : []),
   ...(holdersN ? [{ label: "Large holders", value: num(holdersN), note: "Schedules 13D and 13G", href: "#large-holders" }] : []),
   ...(holdingsN ? [{ label: "Large holdings reported", value: num(holdingsN), note: "Schedules 13D and 13G it filed", href: "#reported-holdings" }] : []),
@@ -162,7 +163,7 @@ const glance = [
 const hasData = txns.length > 0 || glance.length > 0 || (home && companyHasRecords(company!));
 const groupList = hasData ? [{ id: "trading", label: "Trading" }, ...(plannedN || holdersN || holdingsN || instN ? [{ id: "ownership", label: "Ownership" }] : []), ...(companyShown ? [{ id: "company", label: "Company" }] : []), ...(home ? [{ id: "washington", label: "Washington" }] : []), { id: "record", label: "About this record" }] : [];
 // Contracts and lobbying, one sentence, only on a company's own page.
-const washington = !home ? "" : ` ${contracts.length ? `USAspending shows ${plural(contracts.length, "federal contract award")} with a combined value of ${money(contractsTotal)} to a recipient named ${company!.name} that started in the last 180 days` : `No federal contract award that started in the last 180 days was found for a recipient named exactly ${company!.name}`}${lobbyingYtd.length ? `, and ${plural(lobbyingYtd.length, "lobbying filing")} naming it as client ${lobbyingYtd.length === 1 ? "reports" : "report"} ${money(sum(lobbyingYtd.map((r) => r.amount)))} in ${lobbyingYear}.` : "; no lobbying filing names it as client this year."}`;
+const washington = !home ? "" : ` ${contracts.length ? `USAspending shows ${plural(contracts.length, "federal contract award")} with a combined value of ${money(contractsTotal)} to a recipient named ${company!.name} that started in the last 180 days` : `No federal contract award that started in the last 180 days was found for a recipient named exactly ${company!.name}`}${lobbyingYtd.length ? `, and ${plural(lobbyingYtd.length, "lobbying filing")} naming it as client ${lobbyingYtd.length === 1 ? "reports" : "report"} ${money(sum(lobbyingYtd.map((r) => r.amount)))} in ${lobbyYear}.` : `; no lobbying filing names it as client in ${lobbyYear}.`}`;
 
 const answer = txns.length === 0
   ? `${s.ticker} (${name}) is in the tracked set but has no disclosed insider or congressional transactions that met the publishing bar yet. Rows appear here the day after they are filed.${washington}`
@@ -222,8 +223,8 @@ const orgLd = home ? organizationLd({ name: company!.name, path, tickerSymbol: s
   {periods.length > 0 && (
     <section class="panel" data-panel aria-labelledby="insider-summary" data-entity-periods>
       <h2 id="insider-summary">Insider buying and selling in {s.ticker}: 3 and 12 months</h2>
-      <p class="section-note">Open-market purchases (Form 4 code P) and open-market sales (code S) only. Awards, option exercises, gifts, shares withheld for tax and derivative rows are left out, and a trade reported in more than one filing is counted once. A row falls in a period by the date it was disclosed. Dollar figures are shares times the price on the filing, and net is bought minus sold.{classTickers.length > 0 && ` The figures cover every share class on this page (${pageTickers.join(", ")}); share counts add classes together, and one share of one class need not be worth one share of another.`}{anyUnpriced && " Rows with no price on the filing add shares but no dollars."} How this is counted: <a href="/methodology/#insider-summary">methodology</a>.</p>
-      {monthSvg && <figure class="pn-monthbars" data-month-bars><div set:html={monthSvg} /><figcaption>Open-market purchases above the line and sales below it, by month of disclosure, last 12 months.</figcaption></figure>}
+      <p class="section-note">Buys are real open-market purchases (Form 4 code P); sales are open-market sales (code S). Option exercises and the sales tied to them, employee plan, dividend reinvestment and company plan purchases, and 10b5-1 plan trades are not added in: plan sales have their own line, the others are counted on the "Not counted" line, and every such row stays in the tables below with its reason. Awards, gifts, shares withheld for tax and derivative rows are also left out, and a trade reported in more than one filing is counted once. A row falls in a period by the date it was disclosed. Dollar figures are shares times the price on the filing, and net is bought minus sold.{classTickers.length > 0 && ` The figures cover every share class on this page (${pageTickers.join(", ")}); share counts add classes together, and one share of one class need not be worth one share of another.`}{anyUnpriced && " Rows with no price on the filing add shares but no dollars."} How this is counted: <a href="/methodology/#insider-summary">methodology</a>.</p>
+      {monthSvg && <figure class="pn-monthbars" data-month-bars><div set:html={monthSvg} /><figcaption>Open-market purchases above the line and sales below it, by month of disclosure, last 12 months. Plan trades and option exercises are not included.</figcaption></figure>}
       <div class="tablewrap" data-nocap>
         <table class="data periods">
           <thead><tr><th>Open-market trades</th>{periods.map((p) => <th class="num" scope="col">{p.label}</th>)}</tr></thead>
@@ -237,6 +238,7 @@ const orgLd = home ? organizationLd({ name: company!.name, path, tickerSymbol: s
             <tr><th scope="row">Shares sold</th>{periods.map((p) => <td class="num" data-k={`shares-sold-${p.days}`}>{num(p.sharesSold)}</td>)}</tr>
             <tr><th scope="row">Dollars sold</th>{periods.map((p) => <td class="num" data-k={`sold-${p.days}`}>{p.sells ? money(p.sold) : "$0"}</td>)}</tr>
             <tr><th scope="row">Sales under a <a href="/guides/rule-10b5-1-trading-plans/">10b5-1 plan</a></th>{periods.map((p) => <td class="num" data-k={`plan-${p.days}`}>{num(p.planSells)}</td>)}</tr>
+            <tr><th scope="row">{NOT_COUNTED_LABEL}</th>{periods.map((p) => <td class="num" data-k={`not-counted-${p.days}`}>{num(p.notCounted)}</td>)}</tr>
             <tr><th scope="row">Net shares</th>{periods.map((p) => <td class={tone(p.netShares)} data-k={`net-shares-${p.days}`}>{signed(p.netShares, num)}</td>)}</tr>
             <tr><th scope="row">Net dollars</th>{periods.map((p) => <td class={tone(p.net)} data-k={`net-${p.days}`}>{signed(p.net, (x) => money(x))}</td>)}</tr>
           </tbody>
@@ -250,7 +252,7 @@ const orgLd = home ? organizationLd({ name: company!.name, path, tickerSymbol: s
   {insiderList.length > 0 && (
     <section class="panel" data-panel aria-labelledby="insiders" data-entity-insiders>
       <h2 id="insiders">Insiders trading {s.ticker}</h2>
-      <p class="section-note">Everyone who filed a Form 4 for this ticker, by number of rows on record. "Bought" and "sold" count open-market purchases (code P) and sales only; awards, option exercises and shares withheld for tax are in the row count but not in those two columns.{insiderList.length > WHO_ROWS && ` Showing ${WHO_ROWS} of ${num(insiderList.length)}.`}</p>
+      <p class="section-note">Everyone who filed a Form 4 for this ticker, by number of rows on record. "Bought" and "sold" count real open-market purchases (code P) and open-market sales (code S) outside 10b5-1 plans; awards, option exercises and their sales, plan purchases and shares withheld for tax are in the row count but not in those two columns.{insiderList.length > WHO_ROWS && ` Showing ${WHO_ROWS} of ${num(insiderList.length)}.`}</p>
       <div class="tablewrap">
         <table class="data">
           <thead><tr><th>Insider</th><th>Role</th><th class="num" data-col="more">Rows</th><th class="num">Bought</th><th class="num">Sold</th><th class="num">Value bought</th><th class="num" data-col="more">Value sold</th><th data-col="more">Latest</th></tr></thead>

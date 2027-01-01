@@ -42,6 +42,15 @@ const [stock] = await sql`select lower(s.ticker::text) as key from transactions 
   join securities s on s.id = t.security_id where t.disclosed_at >= current_date - 365 group by 1 order by count(*) desc limit 1`;
 if (!person || !stock) { console.error("no published trades in this database"); process.exit(2); }
 
+// The made-up market-only rows of section 7c.
+async function marketCleanup() {
+  await sql`delete from transactions where filing_id in (select id from filings where external_id in ('VAC-1', 'VAC-2'))`;
+  await sql`delete from filings where external_id in ('VAC-1', 'VAC-2')`;
+  await sql`delete from securities where ticker in ('VACMK', 'VACOLD')`;
+  await sql`delete from companies where slug = 'vac-market-co'`;
+  await sql`delete from people where slug = 'vac-market-filer'`;
+}
+
 await sql`delete from accounts where id in (${A}, ${B})`;
 try {
   // 1. anonymous visitors
@@ -144,11 +153,49 @@ try {
   ok(s.new_count === 0, "marking the feed seen clears the count");
   ok((await rpc(B, "watch_feed", { p_limit: 50 })).every((r) => true), "B's feed is B's own");
 
+  // 7c. outside the tracked set: a market-only company, its two tickers (inactive securities) and an
+  //     insider, with published market-scope filings (what the on-demand pages show); 0046.
+  await marketCleanup();
+  const [mp] = await sql`insert into people (full_name, slug, cik) values ('VAC MARKET FILER', 'vac-market-filer', '0009970001') returning id`;
+  const [mc] = await sql`insert into companies (name, cik, primary_ticker, slug, tracked) values ('VAC MARKET CO', '0009970002', 'VACMK', 'vac-market-co', false) returning id`;
+  const trade = async (ext, ticker) => {
+    const [sec] = await sql`insert into securities (ticker, name, type, company_id, is_active) values (${ticker}, 'VAC MARKET CO', 'equity', ${mc.id}, false)
+      on conflict (ticker, type) do update set company_id = excluded.company_id returning id`;
+    const [f] = await sql`insert into filings (source, external_id, filer_person_id, filer_company_id, filed_at, source_url, confidence, review, is_published, scope)
+      values ('sec_form4', ${ext}, ${mp.id}, ${mc.id}, now(), 'https://www.sec.gov/', 1, 'auto_approved', true, 'market') returning id`;
+    await sql`insert into transactions (filing_id, person_id, security_id, side, txn_date, disclosed_at, shares, price, confidence, review, txn_code, is_derivative)
+      values (${f.id}, ${mp.id}, ${sec.id}, 'buy', current_date - 3, current_date - 1, 100, 10, 1, 'auto_approved', 'P', false)`;
+    return f.id;
+  };
+  await sql`delete from accounts where id = ${A}`;
+  await rpc(A, "account_touch", { p_email: "a@example.com" });
+  await sql`update accounts set last_seen_feed_at = now() - interval '1 day' where id = ${A}`;
+  const mf = await trade("VAC-1", "VACMK");
+  await trade("VAC-2", "VACOLD");
+  s = await rpc(A, "follow", { p_kind: "stock", p_key: "vacmk", p_label: "VACMK" });
+  ok(s.lists[0].items.some((i) => i.kind === "stock" && i.key === "vacmk"), "a market-only ticker can be followed and is in my_state");
+  ok(s.new_count === 2, `its new trades count as new, those under the company's other ticker too (${s.new_count})`);
+  feed = await rpc(A, "watch_feed", { p_limit: 50 });
+  ok(feed.length === 2 && feed.every((r) => r.kind === "stock" && r.key === "vacmk" && r.is_new), "a newly loaded market filing is in the feed, marked new");
+  for (const [kind, key] of [["insider", "vac-market-filer"], ["company", "vac-market-co"]]) {
+    await rpc(A, "follow", { p_kind: "stock", p_key: "vacmk", p_on: false });
+    s = await rpc(A, "follow", { p_kind: kind, p_key: key, p_label: key });
+    ok(s.lists[0].items.some((i) => i.kind === kind && i.key === key) && s.new_count === 2, `a market-only ${kind} can be followed and counts its new trades (${s.new_count})`);
+    await rpc(A, "follow", { p_kind: kind, p_key: key, p_on: false });
+  }
+  s = await rpc(A, "follow", { p_kind: "stock", p_key: "vacmk", p_label: "VACMK" });
+  s = await rpc(A, "list_save", { p_id: s.lists[0].id, p_public: true });
+  const shared = await rpc(null, "public_watchlist", { p_slug: s.lists[0].share_slug });
+  ok(shared?.recent.length === 2, `a shared list shows a market-only stock's trades (${shared?.recent.length})`);
+  await sql`update filings set is_published = false where id = ${mf}`;
+  ok((await rpc(A, "watch_feed", { p_limit: 50 })).length === 1 && (await rpc(null, "public_watchlist", { p_slug: s.lists[0].share_slug })).recent.length === 1, "an unpublished market filing is in neither");
+
   // 8. delete the account
   await rpc(A, "account_delete");
   ok((await sql`select count(*)::int as n from watchlists where account_id = ${A}`)[0].n === 0, "deleting the account deletes its lists");
   ok((await sql`select count(*)::int as n from accounts where id = ${A}`)[0].n === 0, "deleting the account deletes the account row");
 } finally {
+  await marketCleanup();
   await sql`delete from accounts where id in (${A}, ${B})`;
   await sql.end();
 }

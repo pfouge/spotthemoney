@@ -1,7 +1,7 @@
 // npx tsx --test scripts/lobbyissues.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildIssues, issueCell, issueIndex, issueSlug, rowIssues, ISSUES_PATH, ISSUE_TOP_ROWS, ISSUE_FILING_ROWS } from "../web/src/lib/lobbyissues";
+import { buildIssues, issueCell, issueIndex, issueSlug, rowIssues, ISSUES_PATH, ISSUE_TOP_ROWS, ISSUE_FILING_ROWS, lobbyingYear, LOBBY_YEAR_MIN_SHARE } from "../web/src/lib/lobbyissues";
 import type { LobbyingRow } from "../web/src/lib/flagship";
 
 let id = 0;
@@ -71,4 +71,15 @@ test("issueCell prints the first few names and counts the rest", () => {
   assert.equal(c.more, 2);
   assert.deepEqual(issueCell({ issues: [], issueArea: null }, idx), { shown: [], more: 0 });
   assert.equal(issueCell({ issues: ["ZZZ"], issueArea: "ZZZ" }, idx).shown[0]!.path, null); // unknown code: plain text
+});
+
+test("lobbyingYear: the year before until the new year has enough filings", () => {
+  const now = new Date("2027-01-01T00:00:00Z");
+  const rows = (cur: number, prev: number) => [...Array.from({ length: cur }, () => ({ year: 2027 })), ...Array.from({ length: prev }, () => ({ year: 2026 }))];
+  assert.equal(LOBBY_YEAR_MIN_SHARE, 0.05);
+  assert.equal(lobbyingYear(rows(0, 100), now), 2026);   // nothing filed for the new year yet
+  assert.equal(lobbyingYear(rows(4, 100), now), 2026);   // under 5% of the year before
+  assert.equal(lobbyingYear(rows(5, 100), now), 2027);   // at 5%
+  assert.equal(lobbyingYear(rows(1, 0), now), 2027);     // no year before on file: keep the current year
+  assert.equal(lobbyingYear([], now), 2027);
 });

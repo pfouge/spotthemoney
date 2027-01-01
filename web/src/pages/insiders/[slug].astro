@@ -8,7 +8,7 @@ import EntityActions from "../../components/EntityActions.astro";
 import PageGroup from "../../components/PageGroup.astro";
 import LearnMore from "../../components/LearnMore.astro";
 import { medianOf } from "../../lib/flagship-core";
-import { codeRows, yearRows, colleagues } from "../../lib/entity";
+import { codeRows, yearRows, colleagues, isOpenBuy, isOpenSale } from "../../lib/entity";
 import DownloadCsv from "../../components/DownloadCsv.astro";
 import { getDownloads } from "../../lib/downloads";
 import BaseLayout from "../../layouts/BaseLayout.astro";
@@ -22,7 +22,7 @@ import { holdingCompanies, holdingsOf } from "../../lib/schedule13";
 import { statementsFiledBy } from "../../lib/schedule13-build";
 import AdSlot from "../../components/AdSlot.astro";
 import Crumbs from "../../components/Crumbs.astro";
-import { monthlyCounts, monthlyDirection } from "../../lib/glancespark";
+import { monthlyCounts, monthlyDirection, directionRow } from "../../lib/glancespark";
 import Follow from "../../components/Follow.astro";
 import Portrait from "../../components/Portrait.astro";
 import PortraitCredit from "../../components/PortraitCredit.astro";
@@ -53,10 +53,9 @@ const cpath = company ? companyPath(company) : null;
 // Form 8-K reports by the insider's company in the last 12 months (the count the company page prints).
 const eventCount = company?.cik && cpath ? eventsInYear(model, company.cik).length : 0;
 const txns = p.txns;
-const buys = txns.filter((t) => t.side === "buy");
-const sells = txns.filter((t) => t.side === "sell");
+const sells = txns.filter(isOpenSale); // counted sales: plan sales and option exercise sales are not in
 const medLag = medianOf(txns.map((t) => t.lagDays));
-const openMarketBuys = txns.filter((t) => t.code === "P");
+const openMarketBuys = txns.filter(isOpenBuy); // real buys only (shared/src/tradeclass.ts)
 const tickers = [...new Set(txns.map((t) => t.securityId).filter((x): x is number => x != null))].map((sid) => model.securities.get(sid)!).filter(Boolean);
 const primary = tickers[0];
 const latest = txns[0];
@@ -72,7 +71,7 @@ const filedN = noticesInWindow(noticesFiledBy(model, p.cik), model.builtAt).leng
 const holdingsN = holdingCompanies(holdingsOf(statementsFiledBy(model, p.cik), model.builtAt));
 const noData = txns.length === 0;
 const glance = noData ? [] : [
-  { label: "Transactions", value: num(txns.length), bars: monthlyDirection(txns.map((t) => ({ date: t.disclosedAt, side: t.side })), model.builtAt), note: lastTrade ? `Latest ${formatDate(lastTrade)}` : undefined, href: "#transactions" },
+  { label: "Transactions", value: num(txns.length), bars: monthlyDirection(txns.map(directionRow), model.builtAt), note: lastTrade ? `Latest ${formatDate(lastTrade)}` : undefined, href: "#transactions" },
   { label: "Open-market buys", value: num(openMarketBuys.length), href: "#by-type" },
   { label: "Open-market sales", value: num(sells.length), href: "#by-type" },
   ...(filedN ? [{ label: "Planned sales", value: num(filedN), note: "Form 144 notices, 12 months", href: "#filed-notices" }] : []),
@@ -152,7 +151,7 @@ const tickerFile = topTicker ? (await getDownloads()).stock.get(topTicker.toLowe
 
   <section class="panel" data-panel data-span="12" aria-labelledby="transactions">
   <h2 id="transactions">Transactions</h2>
-  <p class="pn-sentence">{num(txns.length)} transactions on record: {num(openMarketBuys.length)} open-market buys, {num(sells.length)} open-market sales.</p>
+  <p class="pn-sentence">{num(txns.length)} transactions on record: {num(openMarketBuys.length)} open-market buys, {num(sells.length)} open-market sales. Option exercises, plan purchases and 10b5-1 plan trades are not counted in either.</p>
   <DownloadCsv file={tickerFile} label={tickerFile ? `Download ${tickerFile.name.replace(".csv", "").toUpperCase()} trades (CSV)` : undefined} note="every filer in this ticker, this insider included" />
   <Preview rows={8}><TxnTable model={model} txns={txns} showSecurity emptyReason="No approved transactions yet. The filings below may be amendments, holdings-only reports, or rows still under review." /></Preview>
   </section>
@@ -160,7 +159,7 @@ const tickerFile = topTicker ? (await getDownloads()).stock.get(topTicker.toLowe
   {txns.length > 0 && (
     <section class="panel" data-panel data-span="12" aria-labelledby="by-type">
       <h2 id="by-type">What kind of transactions</h2>
-      <p class="section-note">Most Form 4 rows are pay arriving or tax being withheld, not a decision to buy or sell. Only code P is an open-market purchase and code S an open-market sale. What each code means: <a href="/guides/form-4-transaction-codes/">Form 4 transaction codes</a>.</p>
+      <p class="section-note">Most Form 4 rows are pay arriving or tax being withheld, not a decision to buy or sell. Only code P is an open-market purchase and code S an open-market sale. The table lists rows as filed; the buy and sale figures elsewhere on this page leave out option exercises, plan purchases and 10b5-1 plan trades. What each code means: <a href="/guides/form-4-transaction-codes/">Form 4 transaction codes</a>.</p>
       <div class="split">
         <div class="tablewrap" data-preview="6">
           <table class="data" data-entity-codes>
@@ -236,7 +235,7 @@ const tickerFile = topTicker ? (await getDownloads()).stock.get(topTicker.toLowe
   <SourcePanel model={model} txns={txns} filings={p.filings} edgarId={p.cik} />
   <p>
     Every row comes from the reporting owner's Form 4 as filed with the SEC (EDGAR ownership XML), read daily.
-    "Value" is shares × the reported price; code P is an open-market purchase, S a sale, M an option exercise, A a grant.
+    "Value" is shares × the reported price; code P is an open-market purchase, S a sale, M an option exercise, A a grant. A row that is not counted as a buy or sale shows why in its flags.
     The lag is the filing date minus the trade date; Form 4 is due within two business days. Amendments (4/A) are not merged.
     Details on <a href="/methodology/">the methodology page</a>; report an error on <a href="/corrections/">corrections</a>.
   </p>
