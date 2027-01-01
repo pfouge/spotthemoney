@@ -67,11 +67,44 @@ function parseRate(v: string | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * The feed is one CSV per calendar year, and a year's file does not exist until Treasury has
+ * published that year's first rate (1 January is a holiday, so the 2027 file answered 404 on
+ * 2027-01-01 and the job failed). Through 10 January the default is therefore last year AND
+ * this year: last year's final days are read again, and a 404 for the new year means "nothing
+ * published yet", not a failure.
+ */
+export const NEW_YEAR_GRACE_DAYS = 10;
+export function defaultTreasuryYears(now: Date = new Date()): number[] {
+  const y = now.getUTCFullYear();
+  return now.getUTCMonth() === 0 && now.getUTCDate() <= NEW_YEAR_GRACE_DAYS ? [y - 1, y] : [y];
+}
+/** True when `year`'s file may not exist yet: the current year, in its first days. */
+export function yearNotPublishedYet(year: number, now: Date = new Date()): boolean {
+  return year === now.getUTCFullYear() && now.getUTCMonth() === 0 && now.getUTCDate() <= NEW_YEAR_GRACE_DAYS;
+}
+export function isHttp404(e: unknown): boolean {
+  const o = e as { status?: unknown; message?: unknown } | null;
+  return o?.status === 404 || /\bHTTP 404\b/.test(String(o?.message ?? ""));
+}
+/** Fetch one year's CSV; null when the year has nothing published yet (see above). */
+export async function fetchYearCsv(url: string, year: number, warn: (m: string) => void, now: Date = new Date()): Promise<string | null> {
+  try {
+    return await fetchText(url);
+  } catch (e) {
+    if (isHttp404(e) && yearNotPublishedYet(year, now)) {
+      warn(`year ${year}: no file yet (HTTP 404 in the first days of the year)`);
+      return null;
+    }
+    throw e;
+  }
+}
+
 export async function ingestTreasuryYieldCurve(): Promise<IngestRunResult> {
   const sql = getDb();
   const ctx = createRunContext(SOURCE);
 
-  const years = (process.env.TREASURY_YC_YEARS ?? String(new Date().getFullYear()))
+  const years = (process.env.TREASURY_YC_YEARS ?? defaultTreasuryYears().join(","))
     .split(",")
     .map((y) => Number(y.trim()))
     .filter((y) => Number.isInteger(y) && y >= 1990 && y <= 2100);
@@ -85,7 +118,8 @@ export async function ingestTreasuryYieldCurve(): Promise<IngestRunResult> {
   const newSeries: string[] = [];
 
   for (const year of years) {
-    const raw = await fetchText(csvUrl(year));
+    const raw = await fetchYearCsv(csvUrl(year), year, (m) => ctx.warn(m));
+    if (raw == null) { ctx.extra[`csv_rows_${year}`] = 0; ctx.extra["year_not_published_yet"] = year; continue; }
     const rows = parseCsv(raw);
     ctx.extra[`csv_rows_${year}`] = rows.length;
     if (rows.length < 2) {
