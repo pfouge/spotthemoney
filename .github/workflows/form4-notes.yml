@@ -1,0 +1,73 @@
+# Footnote re-read of stored Form 4 filings (2027-01-01). The source sec_form4_notes fetches each
+# stored filing again and adds which footnote belongs to which row (payload.footnoteIds, noteIds,
+# exercise price, underlying shares), which the trade classification reads. It changes no figure.
+#
+# Start it once from the Actions tab (Run workflow). The source stops itself on a time budget and
+# prints "(partial)" while filings are left; the last job then starts the next run with `remaining`
+# counted down, so it cannot loop forever. This workflow never calls deploy: the next daily build
+# picks the labels up. A failed run is NOT restarted, so the cause gets looked at.
+#
+# The ingest code sends its own descriptive User-Agent and paces SEC requests at 4 a second.
+
+name: form4-notes
+
+on:
+  workflow_dispatch:
+    inputs:
+      remaining:
+        description: "How many more times this may restart itself"
+        required: false
+        default: "10"
+
+concurrency:
+  group: form4-notes
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    outputs:
+      more: ${{ steps.run.outputs.more }}
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: |
+          set -o pipefail
+          npm ci --no-audit --no-fund
+      - name: Apply migrations
+        run: node db/migrate.mjs
+
+      - name: Re-read stored Form 4 filings for footnote links
+        id: run
+        env:
+          SEC_NOTES_MAX_MINUTES: "40"
+        run: |
+          set -o pipefail
+          npm run ingest -- sec_form4_notes 2>&1 | tee run.log
+          if grep -q "sec_form4_notes: .*(partial)" run.log; then echo "more=true" >> "$GITHUB_OUTPUT"; fi
+
+  again:
+    needs: [load]
+    if: needs.load.result == 'success' && needs.load.outputs.more == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REMAINING: ${{ github.event.inputs.remaining }}
+    steps:
+      - name: Restart
+        run: |
+          left=$(( ${REMAINING:-0} - 1 ))
+          if [ "$left" -lt 0 ]; then echo "restart limit reached; filings are still left" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          echo "starting the next run (restarts left: $left)" >> "$GITHUB_STEP_SUMMARY"
+          gh workflow run form4-notes.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" -f remaining="$left"
