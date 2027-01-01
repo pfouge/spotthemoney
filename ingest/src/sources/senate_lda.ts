@@ -76,6 +76,17 @@ function parseAmount(income: unknown, expenses: unknown): number | null {
   return null;
 }
 
+/**
+ * The filing years the daily pass reads: last year, then this year. A report carries the year it
+ * is ABOUT, not the year it is posted: fourth-quarter reports for 2026 are due on 20 January 2027
+ * and amendments arrive at any time. (Until 2027-01-01 the pass asked for the current year only,
+ * which would have skipped every 2026 report posted in 2027.) A caught-up year costs one request.
+ */
+export function dailyFilingYears(now: Date = new Date()): number[] {
+  const y = now.getUTCFullYear();
+  return [y - 1, y];
+}
+
 function filingsUrl(filingYear: number, page: number): string {
   const u = new URL(`${baseUrl()}/filings/`);
   u.searchParams.set("filing_year", String(filingYear));
@@ -225,7 +236,9 @@ export async function ingestSenateLda(deps: DailyDeps = {}): Promise<IngestRunRe
   const budgetMin = Number(process.env.LDA_MAX_MINUTES ?? 15);
   const deadline = startedAt + (Number.isFinite(budgetMin) && budgetMin > 0 ? budgetMin : 15) * 60_000;
 
-  const filingYear = Number(process.env.LDA_FILING_YEAR ?? new Date().getFullYear());
+  // Reports for a year keep arriving after it ends (fourth-quarter reports are due on 20 January,
+  // amendments at any time), so the pass reads last year and this year. See dailyFilingYears.
+  const years = process.env.LDA_FILING_YEAR ? [Number(process.env.LDA_FILING_YEAR)] : dailyFilingYears(new Date(startedAt));
   // Optional hard cap on the newest-first pass; only when explicitly set.
   const capRaw = process.env.LDA_MAX_PAGES;
   const maxPages = capRaw != null && capRaw !== "" && Number(capRaw) > 0 ? Number(capRaw) : null;
@@ -245,11 +258,6 @@ export async function ingestSenateLda(deps: DailyDeps = {}): Promise<IngestRunRe
   `;
   const prevGap: GapRange | null =
     prev?.gap_possible === "true" && prev.gap_from && prev.gap_to ? { from: prev.gap_from, to: prev.gap_to } : null;
-  const [top] = await sql<{ lower_bound: string | null }[]>`
-    select to_char((max(posted_at) - interval '12 hours') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as lower_bound
-      from lobbying where period_year = ${filingYear} and posted_at is not null
-  `;
-  const storedFloor = top?.lower_bound ?? `${filingYear}-01-01T00:00:00`;
 
   async function fetchPage(url: string): Promise<FilingsPage> {
     try {
@@ -266,57 +274,73 @@ export async function ingestSenateLda(deps: DailyDeps = {}): Promise<IngestRunRe
     }
   }
 
-  // ── 1. newest-first pass ────────────────────────────────────────────────
+  // ── 1. newest-first pass, one filing year after the other ───────────────
   let pagesFetched = 0;
-  let caughtUp = false;
   let stopped: string | null = null;
   let oldestPosted: string | null = null;
   let newestPosted: string | null = null;
-  let page = 1;
+  let newGap: GapRange | null = null;
+  const perYear: Record<string, { pages: number; caught_up: boolean; caught_up_on_page?: number }> = {};
+  const gapCeiling = new Date(startedAt + 86_400_000).toISOString().slice(0, 19);
 
-  for (;;) {
-    if (now() >= deadline) { stopped = "time budget"; break; }
-    if (maxPages != null && pagesFetched >= maxPages) { stopped = "page cap"; break; }
-    let data: FilingsPage;
-    try {
-      data = await fetchPage(filingsUrl(filingYear, page));
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      // Policy: a 403 (WAF) is never worked around, and nothing-read-at-all is a real failure.
-      if (pagesFetched === 0 || msg.includes("403")) throw err;
-      stopped = `request failed: ${msg}`;
-      ctx.warn(stopped);
-      break;
+  for (const filingYear of years) {
+    const [top] = await sql<{ lower_bound: string | null }[]>`
+      select to_char((max(posted_at) - interval '12 hours') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as lower_bound
+        from lobbying where period_year = ${filingYear} and posted_at is not null
+    `;
+    const storedFloor = top?.lower_bound ?? `${filingYear}-01-01T00:00:00`;
+    let caughtUp = false;
+    let yearOldest: string | null = null;
+    let yearPages = 0;
+    let page = 1;
+
+    for (;;) {
+      if (now() >= deadline) { stopped = "time budget"; break; }
+      if (maxPages != null && yearPages >= maxPages) { stopped = "page cap"; break; }
+      let data: FilingsPage;
+      try {
+        data = await fetchPage(filingsUrl(filingYear, page));
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        // Policy: a 403 (WAF) is never worked around, and nothing-read-at-all is a real failure.
+        if (pagesFetched === 0 || msg.includes("403")) throw err;
+        stopped = `request failed: ${msg}`;
+        ctx.warn(stopped);
+        break;
+      }
+      pagesFetched++;
+      yearPages++;
+
+      // Newest-first paging: once a whole page is already stored we have caught up.
+      const pageUuids = (data.results ?? []).map((f) => f.filing_uuid).filter((u): u is string => !!u);
+      const knownRows = pageUuids.length
+        ? await sql<{ filing_uuid: string }[]>`select filing_uuid from lobbying where filing_uuid = any(${pageUuids}) and posted_at is not null`
+        : [];
+      const pageAllKnown = pageUuids.length > 0 && knownRows.length === pageUuids.length;
+
+      await storeFilings(sql, ctx, data.results ?? [], `y${filingYear}p${page}`, warned);
+      for (const f of data.results ?? []) {
+        yearOldest = minPosted(yearOldest, f.dt_posted);
+        oldestPosted = minPosted(oldestPosted, f.dt_posted);
+        if (f.dt_posted && (newestPosted == null || f.dt_posted.slice(0, 19) > newestPosted)) newestPosted = f.dt_posted.slice(0, 19);
+      }
+
+      const hasNext = data.next != null;
+      page++;
+      if (pageAllKnown) {
+        ctx.extra["caught_up_on_page"] = page - 1;
+        caughtUp = true;
+        break;
+      }
+      if (!hasNext) { caughtUp = true; break; } // reached the oldest filing of the year
+      if (keyless) await sleep(keylessSleepMs());
     }
-    pagesFetched++;
 
-    // Newest-first paging: once a whole page is already stored we have caught up.
-    const pageUuids = (data.results ?? []).map((f) => f.filing_uuid).filter((u): u is string => !!u);
-    const knownRows = pageUuids.length
-      ? await sql<{ filing_uuid: string }[]>`select filing_uuid from lobbying where filing_uuid = any(${pageUuids}) and posted_at is not null`
-      : [];
-    const pageAllKnown = pageUuids.length > 0 && knownRows.length === pageUuids.length;
-
-    await storeFilings(sql, ctx, data.results ?? [], `page${page}`, warned);
-    for (const f of data.results ?? []) {
-      oldestPosted = minPosted(oldestPosted, f.dt_posted);
-      if (f.dt_posted && (newestPosted == null || f.dt_posted.slice(0, 19) > newestPosted)) newestPosted = f.dt_posted.slice(0, 19);
-    }
-
-    const hasNext = data.next != null;
-    page++;
-    if (pageAllKnown) {
-      ctx.extra["caught_up_on_page"] = page - 1;
-      caughtUp = true;
-      break;
-    }
-    if (!hasNext) { caughtUp = true; break; } // reached the oldest filing of the year
-    if (keyless) await sleep(keylessSleepMs());
+    perYear[String(filingYear)] = { pages: yearPages, caught_up: caughtUp };
+    // A gap exists when the pass stopped before reaching known ground. Filings of a year can be
+    // posted after it ends, so an unread year's gap runs to now, not to 31 December.
+    if (!caughtUp) newGap = mergeGaps(newGap, { from: storedFloor, to: yearOldest ?? gapCeiling });
   }
-
-  // A gap exists when the pass stopped before reaching known ground.
-  const newGap: GapRange | null =
-    !caughtUp && oldestPosted ? { from: storedFloor, to: oldestPosted } : !caughtUp ? { from: storedFloor, to: `${filingYear}-12-31T23:59:59` } : null;
 
   // ── 2. close the previous run's gap (oldest-first walk) with the time left ──
   let remainingGap: GapRange | null = prevGap;
@@ -359,7 +383,9 @@ export async function ingestSenateLda(deps: DailyDeps = {}): Promise<IngestRunRe
 
   ctx.extra["pages_fetched"] = pagesFetched;
   ctx.extra["gap_pages_fetched"] = gapPages;
-  ctx.extra["filing_year"] = filingYear;
+  ctx.extra["filing_year"] = years[years.length - 1] ?? null;
+  ctx.extra["filing_years"] = years;
+  ctx.extra["per_year"] = perYear;
   ctx.extra["keyless"] = keyless;
   ctx.extra["used_no_key_fallback"] = usedNoKeyFallback;
   ctx.extra["oldest_posted_seen"] = oldestPosted;

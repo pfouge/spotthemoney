@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  countedFlags, sideTotals, addCents, mostCommon, amountOutOfRange, inTotals, OUTSIDE_AMOUNT_MAX, bySpender, byCandidate, largestSpenders, newestCounted, cycleOf, memberOutside, memberOutsideSentence, cleanOutsideText, fecCommitteeUrl, CSV_COLUMNS, OUTSIDE_CAVEAT, COUNT_RULE,
+  countedFlags, sideTotals, addCents, mostCommon, amountOutOfRange, inTotals, OUTSIDE_AMOUNT_MAX, bySpender, byCandidate, largestSpenders, newestCounted, cycleOf, chooseOutsideCycle, rowCycle, memberOutside, memberOutsideSentence, cleanOutsideText, fecCommitteeUrl, CSV_COLUMNS, OUTSIDE_CAVEAT, COUNT_RULE,
   type Expenditure,
 } from "../web/src/lib/outsidespending";
 
@@ -90,4 +90,22 @@ test("an amount over the limit is listed but in no total; totals add in cents; l
   const cands = byCandidate([0, 1, 2, 3, 4, 5].map((i) => ex("C1", "2026-06-01", false, { counted: true, candidateName: i < 2 ? "DOE, JANE" : "DOE, JANE M", state: i === 0 ? null : "TX" })), 5, 10);
   assert.equal(cands[0]!.name, "DOE, JANE M");
   assert.equal(cands[0]!.state, "TX");
+});
+
+test("the pages total one cycle: the newest with real money in it", () => {
+  const row = (cycle: number | null, spentAt: string, amount: number, counted = true) =>
+    ({ subId: `${cycle}-${spentAt}-${amount}`, committeeId: "C1", committeeName: "PAC", candidateId: "H1", candidateName: "A", office: "H" as const, state: "TX", district: "01", party: "DEM",
+       personId: null, side: "S" as const, amount, spentAt, disseminatedAt: null, description: null, isNotice: false, url: null, counted, cycle });
+  assert.equal(rowCycle(row(2026, "2024-09-04", 1)), 2026, "the stored cycle wins over the date");
+  assert.equal(rowCycle(row(null, "2027-01-02", 1)), 2028);
+  assert.equal(rowCycle(row(null, "2026-12-17", 1)), 2026);
+  // 2 January 2027: three small rows for the new cycle beside a finished 2026 cycle
+  const early = [row(2026, "2026-10-01", 5_000_000), row(2026, "2026-11-01", 3_000_000), row(2028, "2027-01-02", 20_000)];
+  assert.equal(chooseOutsideCycle(early), 2026);
+  // rows that are not counted, or over the limit, carry no weight
+  assert.equal(chooseOutsideCycle([row(2026, "2026-10-01", 5_000_000), row(2028, "2027-01-02", 9_000_000, false)]), 2026);
+  // once the new cycle holds 5% of the one before, it is shown
+  assert.equal(chooseOutsideCycle([...early, row(2028, "2027-06-01", 400_000)]), 2028);
+  assert.equal(chooseOutsideCycle([row(2026, "2026-10-01", 1)]), 2026);
+  assert.equal(chooseOutsideCycle([]), null);
 });

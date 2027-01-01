@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { payeeMap } from "../web/src/lib/campaign";
-import { honoreeName, buildMemberIndex, memberForItem, countedFilings, sentenceCase, periodLabel, periodRank, nameKey, shareText } from "../web/src/lib/lobbygifts";
+import { honoreeName, buildMemberIndex, memberForItem, countedFilings, sentenceCase, periodLabel, periodRank, nameKey, shareText, shownYear } from "../web/src/lib/lobbygifts";
 
 const idx = buildMemberIndex([
   { slug: "jordan-whitfield", fullName: "Jordan Whitfield", firstName: "Jordan", lastName: "Whitfield" },
@@ -99,4 +99,20 @@ test("labels keep the API's mixed case", () => {
 test("match share wording has no forbidden words", () => {
   const s = shareText({ items: 10, matched: 3 });
   assert.ok(!/bought|in exchange|influence|after receiving/i.test(s));
+});
+
+test("the shown year is the newest with a real share of the year before, not a stray report", () => {
+  const P = (year: number, items: number) => ({ year, items });
+  // 2027-01-01: one report for 2027 with no items; 2026 has two periods
+  assert.equal(shownYear([P(2027, 0), P(2026, 624), P(2026, 87629), P(2025, 65347), P(2025, 76411)]), 2026);
+  // a handful of early items for the new year do not switch the tables
+  assert.equal(shownYear([P(2027, 12), P(2026, 88253), P(2025, 141758)]), 2026);
+  // once the new year's reports arrive it is shown
+  assert.equal(shownYear([P(2027, 5000), P(2026, 88253)]), 2027);
+  // the first year on file has nothing before it
+  assert.equal(shownYear([P(2025, 3)]), 2025);
+  assert.equal(shownYear([P(2025, 0)]), 2025);
+  assert.equal(shownYear([]), null);
+  // a gap year: nothing on file for the year before
+  assert.equal(shownYear([P(2027, 1), P(2025, 9000)]), 2027);
 });

@@ -14,6 +14,19 @@ export function currentCycle(now: Date = new Date()): number {
   return y % 2 === 0 ? y : y + 1;
 }
 
+/**
+ * The cycle the daily jobs read. A cycle ends on 31 December of an even year, but its money is
+ * still being reported after that: year-end reports are due on 31 January and amendments follow.
+ * So in an odd year, through 31 March, the jobs keep reading the cycle that just ended; from
+ * 1 April they read the new one. (On 2027-01-01 every FEC job moved to the empty 2028 cycle,
+ * which stopped the 2026 figures being completed and blanked the employer gifts page.)
+ */
+export const CYCLE_CLOSE_MONTHS = 3;
+export function readingCycle(now: Date = new Date()): number {
+  const y = now.getUTCFullYear();
+  return y % 2 === 1 && now.getUTCMonth() < CYCLE_CLOSE_MONTHS ? y - 1 : currentCycle(now);
+}
+
 /** An FEC id such as C00123456 or H4PA00001: letters and digits only, upper case. Otherwise null. */
 export function cleanFecId(v: unknown): string | null {
   if (typeof v !== "string") return null;

@@ -318,6 +318,23 @@ export interface EmployerGifts {
   sharedCommittees: number;
   aliasesResolved: Matcher["resolved"]; aliasesDropped: Matcher["dropped"];
 }
+/**
+ * Which cycle the pages open on: the newest fully read cycle whose counted total is at least 5% of
+ * the fully read cycle before it. A new cycle starts on 1 January of an odd year with almost
+ * nothing in it (on 2027-01-01 the 2028 cycle had 62 of 1,091 committees read and the page went
+ * blank), so the cycle that just ended stays the one shown until the new one has real money in it.
+ * `passing` are the cycles whose gate is ok; `cents` their counted totals.
+ */
+export const CYCLE_MIN_SHARE = 0.05;
+export function chooseCycle(passing: readonly number[], cents: ReadonlyMap<number, number>): number | null {
+  const ps = [...passing].sort((a, b) => b - a);
+  for (let i = 0; i < ps.length; i++) {
+    const own = cents.get(ps[i]!) ?? 0, before = i + 1 < ps.length ? cents.get(ps[i + 1]!) ?? 0 : 0;
+    if (own > 0 && own >= before * CYCLE_MIN_SHARE) return ps[i]!;
+  }
+  return ps[0] ?? null;
+}
+
 export const emptyEmployerGifts = (): EmployerGifts => ({ shown: false, builtAt: "", cycles: [], cycle: null, gate: null, results: new Map(), sharedCommittees: 0, aliasesResolved: [], aliasesDropped: [] });
 /** The newest cycle's result, or null while the hub is not shown. */
 export const currentGifts = (e: EmployerGifts): CycleResult | null => (e.shown && e.cycle != null ? e.results.get(e.cycle) ?? null : null);

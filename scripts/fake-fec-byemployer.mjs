@@ -63,8 +63,8 @@ const participants = {
   C00900006: [{ joint_committee_id: "C00800001", joint_committee_name: "LEADERSHIP PAC ONE" }, { joint_committee_id: "C00000003", joint_committee_name: "FOR THREE" }],
 };
 
-function employerItem(committee, i) {
-  return { committee_id: committee, cycle: 2026, employer: i === 0 ? "GOOGLE" : `EMPLOYER ${String(i).padStart(5, "0")} \u0000 INC`, total: 100000 - i, count: 10 + (i % 7) };
+function employerItem(committee, i, cycle = 2026) {
+  return { committee_id: committee, cycle, employer: i === 0 ? "GOOGLE" : `EMPLOYER ${String(i).padStart(5, "0")} \u0000 INC`, total: 100000 - i, count: 10 + (i % 7) };
 }
 
 createServer(async (req, res) => {
@@ -115,7 +115,7 @@ createServer(async (req, res) => {
     const pages = Math.ceil(n / per);
     const from = (page - 1) * per;
     const items = [];
-    for (let i = from; i < Math.min(n, from + per); i++) items.push(employerItem(committee, i));
+    for (let i = from; i < Math.min(n, from + per); i++) items.push(employerItem(committee, i, Number(u.searchParams.get("cycle") ?? 2026)));
     const results = mode === "noshape" ? items.map((r) => ({ name: r.employer, amount: r.total })) : items;
     return send(200, { pagination: { page, pages, per_page: per, count: n }, results });
   }

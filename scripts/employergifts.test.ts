@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  employerKey, isNonEmployerKey, isCredited, creditedCommittees, creditWording, gateFor, buildMatcher, GiftAggregator, finishCycle, bucketOf, mostUsedSpelling,
+  chooseCycle, employerKey, isNonEmployerKey, isCredited, creditedCommittees, creditWording, gateFor, buildMatcher, GiftAggregator, finishCycle, bucketOf, mostUsedSpelling,
   CREDIT_ROLES, CREDIT_SINGLE_MEMBER_JFC, EMPLOYER_ALIASES, BLOCKED_KEYS, hubShown, emptyEmployerGifts, employerLog, type MemberInfo, type PageCompany, type EmployerGifts,
 } from "../web/src/lib/employergifts";
 import { isViewHash, parseHash, toHash, groupHref, chartRowsFor, packCycle, findGroup } from "../web/src/lib/employergifts-view";
@@ -185,4 +185,19 @@ test("the CSV holds the largest groups of all employers and every matched group 
   assert.equal(new Set(r.csv.map((g) => g.key)).size, r.csv.length, "one row set per group");
   for (let i = 1; i < r.csv.length; i++) assert.ok(r.csv[i - 1].cents >= r.csv[i].cents, "largest first");
   assert.equal(r.csv.filter((g) => g.company).reduce((a, g) => a + g.cents, 0), r.stats.site.cents, "the site pool can be recounted from the CSV");
+});
+
+test("the cycle shown is the newest fully read one with real money in it", () => {
+  const c = (o: Record<number, number>) => new Map(Object.entries(o).map(([k, v]) => [Number(k), v]));
+  // 1 January of an odd year: the new cycle is not fully read, so it is not among the passing ones
+  assert.equal(chooseCycle([2026], c({ 2026: 9_000_000_00 })), 2026);
+  // the new cycle has been read in full but holds almost nothing yet
+  assert.equal(chooseCycle([2028, 2026], c({ 2028: 1_000_00, 2026: 9_000_000_00 })), 2026);
+  assert.equal(chooseCycle([2026, 2028], c({ 2028: 0, 2026: 9_000_000_00 })), 2026);
+  // once it holds 5% of the cycle before, it is the one shown
+  assert.equal(chooseCycle([2028, 2026], c({ 2028: 450_000_00, 2026: 9_000_000_00 })), 2028);
+  // a first cycle with anything in it is shown; nothing passing shows nothing
+  assert.equal(chooseCycle([2026], c({ 2026: 1 })), 2026);
+  assert.equal(chooseCycle([2026], c({})), 2026);
+  assert.equal(chooseCycle([], c({})), null);
 });

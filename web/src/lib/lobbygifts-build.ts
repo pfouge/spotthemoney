@@ -16,8 +16,7 @@ import { SITE_URL } from "./seo";
 import { csvCell, BOM } from "./csv";
 import {
   CSV_COLUMNS, CSV_MAX_BYTES, COMPANY_ROWS, FILER_ROWS, MEMBER_ROWS, NEWEST_ROWS, RECIPIENT_ROWS, buildMemberIndex, cleanText, emptyLobbyContrib, memberForItem, periodLabel, periodRank, periodSlug,
-  type CompanyContrib, type CsvFile, type FilerRow, type ItemRow, type LobbyContribData, type MemberName, type PeriodStat, type RecipientRow, type Subject, type TypeRow, type YearStat,
-} from "./lobbygifts";
+  type CompanyContrib, type CsvFile, type FilerRow, type ItemRow, type LobbyContribData, type MemberName, type PeriodStat, type RecipientRow, type Subject, type TypeRow, type YearStat, shownYear } from "./lobbygifts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Sql = any;
@@ -74,7 +73,7 @@ export async function loadLobbyContrib(sql: Sql, people: Iterable<Person>, compa
      where f.filing_year is not null group by 1, 2`)) as { year: number; period: string | null; filings: number; with_items: number; items: number; amount: number }[];
   out.periods = periods.map((p): PeriodStat => ({ year: p.year, period: p.period ?? "", label: periodLabel(p.period), filings: p.filings, withContributions: p.with_items, items: p.items, amount: p.amount }))
     .sort((a, b) => b.year - a.year || periodRank(b.period) - periodRank(a.period));
-  out.newestYear = out.periods[0]?.year ?? null;
+  out.newestYear = shownYear(out.periods);
   const Y = out.newestYear;
 
   const members = memberNames(people);

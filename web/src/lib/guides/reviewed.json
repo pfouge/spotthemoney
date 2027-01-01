@@ -1,14 +1,14 @@
 {
   "campaign-donations-fec-data": {
-    "reviewed": "2026-12-14",
+    "reviewed": "2027-01-01",
     "covers": {
       "web/src/pages/donations/index.astro": "b815d9c87ba921ad",
-      "ingest/src/sources/fec_committees.ts": "8c61e370f5ab8cc3",
+      "ingest/src/sources/fec_committees.ts": "b6af40aef084c372",
       "web/src/lib/campaign.ts": "9318bf48159367b1",
       "web/src/components/CampaignCommittee.astro": "b2ca9af1a429e965",
-      "web/src/lib/outsidespending.ts": "750b472a9b375703",
+      "web/src/lib/outsidespending.ts": "802ffeda0fad3181",
       "web/src/components/OutsideSpending.astro": "4c38e557d0a2017e",
-      "web/src/lib/employergifts.ts": "9e4e2169b7b1d982",
+      "web/src/lib/employergifts.ts": "88438f7e342137d4",
       "web/src/components/EmployerGiftsCompany.astro": "5dcd5daf633daa94",
       "web/src/components/EmployerGiftsMember.astro": "7ea9042e641bc0f6",
       "web/src/pages/employer-gifts.astro": "58050cb21d08e4c4"
@@ -80,7 +80,7 @@
     "reviewed": "2027-01-01",
     "covers": {
       "ingest/py/senate_import.py": "07fb64601f9adcc9",
-      "ingest/py/congress_ptr_job.py": "931cbe58060d7c88",
+      "ingest/py/congress_ptr_job.py": "8e970f8b60754c03",
       "web/src/lib/coverage.ts": "010c4746512fc1e3"
     }
   },
@@ -218,12 +218,12 @@
   "lobbying-disclosure-reports": {
     "reviewed": "2027-01-01",
     "covers": {
-      "ingest/src/sources/senate_lda.ts": "4f288b42fab3bbdc",
+      "ingest/src/sources/senate_lda.ts": "823dcc44e997d4eb",
       "web/src/pages/lobbying/index.astro": "eb1f367c20178401",
       "web/src/lib/lobbyissues.ts": "1ec5ff9e6ff357a8",
       "web/src/pages/lobbying-issues/index.astro": "449c5630877f3236",
       "web/src/pages/lobbying-issues/[slug].astro": "5599e67d54c7f22c",
-      "web/src/lib/lobbygifts.ts": "983ac7713ea79864",
+      "web/src/lib/lobbygifts.ts": "c681ca4f3d571a22",
       "web/src/pages/lobbyist-contributions/index.astro": "cb483e5440050222"
     }
   },

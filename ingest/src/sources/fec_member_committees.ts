@@ -35,7 +35,7 @@ import { fetchJson } from "../lib/http.js";
 import { createRunContext } from "../lib/run.js";
 import { getDb, closeDb } from "../lib/db.js";
 import { fecToBioguide, personForCandidate, type Legislator } from "../lib/fecie.js";
-import { base, cleanFecId, currentCycle, historyRecord, jfcParticipants, jfcQueue, sponsorIds, type JfcParticipant } from "../lib/fecemployer.js";
+import { base, cleanFecId, readingCycle, historyRecord, jfcParticipants, jfcQueue, sponsorIds, type JfcParticipant } from "../lib/fecemployer.js";
 import type { IngestRunResult } from "@stm/shared";
 
 const SOURCE = "fec_member_committees";
@@ -61,7 +61,7 @@ export async function ingestFecMemberCommittees(): Promise<IngestRunResult> {
   const jfcDays = envNumber("FEC_MEMBER_JFC_DAYS", 30);
   const noKeyLimit = Math.max(1, envNumber("FEC_MEMBER_NOKEY_LIMIT", 20)); // env is for tests
   const leadPages = envNumber("FEC_MEMBER_LEADERSHIP_MAX_PAGES", 30);
-  const cycle = Number(process.env.FEC_EMPLOYER_CYCLE ?? currentCycle());
+  const cycle = Number(process.env.FEC_EMPLOYER_CYCLE ?? readingCycle());
   const overBudget = () => Date.now() - startedAt > maxMinutes * 60_000;
 
   let streak = 0;

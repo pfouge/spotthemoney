@@ -5286,10 +5286,19 @@ tester stay OFF until Peter has reviewed them; Claude does not pick a price or e
   every one with an accepted time, none quarantined, 5.2 minutes. The feed layout needed no change.
 - **History load (`form4-bulk.yml`, scope history).** 2025 Q3 trial: 32,096 filings, 74,240 rows, footnote ids on
   116,131 rows, 258 of 455 amendments matched, none quarantined. 2020 Q4: 38,351 filings. 2021 Q1 failed: 301 rows of
-  the SEC's set have an empty ISSUERNAME and tripped the 300-row limit. Fix: `fillIssuerNames` takes the name from
-  another filing of the quarter, the `companies` table or `sec_tickers` for the same SEC number; in history mode a
-  filing still without a name is counted (`filings_no_issuer_name`, with a sample) and left out, not quarantined.
-  **Resume the chain with from=2021q1, to=2025q2** and read those two stats on each run.
+  the SEC's set have an empty ISSUERNAME and tripped the 300-row limit; with that fixed, the same 386 filings failed on
+  an empty RPTOWNERNAME (checked in the SEC's 2021 Q1 file: 386 Form 4 filings have both names empty, and the filings
+  themselves state both). Fix (#148, #152): `fillMissingNames` takes a name only from a place that states it for the
+  same SEC number: another filing of the quarter, `companies` / `people`, `sec_tickers`, then the SEC's submissions
+  record of that filer (`SEC_BULK_NAME_LOOKUPS`, default 600 a run, history mode only). A filing still without a name
+  is counted (`filings_without_a_name`, with a sample) and left out, not quarantined.
+  **Resume the chain with from=<quarter>, to=2025q2** and read `issuer_names_filled`, `owner_names_filled`,
+  `name_lookups`, `name_lookups_failed` and `filings_without_a_name` on each run.
+- **Treasury rate jobs at the new year (#153).** home.treasury.gov answers 404 for a year's CSV until that year's first
+  rate is published, so `treasury_yield_curve` and `treasury_real_yield_curve` failed on 2027-01-01. Through 10 January
+  they read last year and this year (`defaultTreasuryYears`), and a 404 for the new year is "nothing published yet".
+- **Three "Data source stale" issues (#149 to #151) were opened at 17:25 UTC** by the freshness job of a manual run that
+  started before the scheduled run had used the 2026-12-24 closure fix. They close themselves at the next freshness check.
 - **`sec_form4_notes`:** run 1 read 8,920 filings (7,818 updated, 1,102 whose stored rows did not line up with the
   file and were left alone); about 54,800 remained. Re-dispatch `ingest.yml` with `source=sec_form4_notes` until
   `stats.remaining` is 0.
@@ -5297,3 +5306,36 @@ tester stay OFF until Peter has reviewed them; Claude does not pick a price or e
   (`deploy-web` concurrency): the newer deploy builds main, so nothing is lost.
 - Copy that said filings arrive "the day after" or are read "once a day" now says several times each trading day
   (home, `/insiders/`, methodology, feeds, developers, two guides).
+
+### New-year faults found on 2027-01-01 (same session)
+Each was a rule that took "the current year" or "the current cycle" from the clock. **When a year or a cycle turns,
+the new one is empty for weeks: never let the newest year or cycle on file decide what a page shows, and never let a
+job stop reading the one that just ended.**
+- **Lobbying daily pass** (`senate_lda.ts`): asked for `filing_year` = this year only. A report carries the year it is
+  about, and fourth-quarter reports are due on 20 January, so the 2026 Q4 reports would have been skipped. It now
+  reads last year, then this year (`dailyFilingYears`; stats `filing_years`, `per_year`). `LDA_FILING_YEAR` still
+  pins one year (tests).
+- **FEC cycle** (`ingest/src/lib/fecemployer.ts` `readingCycle`): in an odd year the jobs keep reading the cycle that
+  just ended through 31 March (year-end reports are due 31 January), then move to the new one. Used by
+  `fec_committees`, `fec_member_committees`, `fec_employer_totals`. `fec_independent_expenditures` takes turns in
+  those months (`ieCycle`: ended cycle on odd days of the month, new cycle on even days).
+- **Employer gifts.** The page had been hidden since 2026-12-31: two new principal committees had a first read that
+  stopped halfway, a stopped read went to the BACK of the queue, and on 1 January the job moved to the 2028 cycle, so
+  they would never have been read for 2026. Now: a never-read committee goes first, then a first read that stopped,
+  then a stopped re-read, then the weekly re-reads; when the main cycle is the new one, committees never read in full
+  for the cycle before are topped up first (only if that cycle was ever loaded; stats `top_up`). Web:
+  `chooseCycle` (`web/src/lib/employergifts.ts`) shows the newest FULLY READ cycle with at least 5% of the money of the
+  one before; the gate of that cycle decides, not the newest cycle on file. Build log line
+  `[web] employer gifts cycles: shown ...; fully read ...; still being read ...`.
+  `scripts/verify-employer-gifts.mjs` has scenario 9 (turn of a cycle).
+- **Lobbyist contributions.** One report filed for 2027 with no items made 2027 "the newest year" and emptied the three
+  tables. `shownYear` (`web/src/lib/lobbygifts.ts`): the newest year whose items are at least 5% of the year before;
+  `verify-lobbycontrib` has its own copy of the rule.
+- **Outside spending.** Rows had no cycle, every total summed the whole table and the label came from the newest
+  spending date. Migration **0051** adds `independent_expenditures.cycle` (rows loaded before 2027-01-01 are 2026);
+  the job stores the cycle it asked for; `chooseOutsideCycle` picks the newest cycle with at least 5% of the counted
+  dollars of the one before, and pages, member sections and CSV files hold that cycle's rows only (build log
+  `[web] outside spending cycles: shown ...; on file and not shown: ...`). Next free migration number: 0052.
+- **House PTR job:** a failed fetch of the new year's index in the first 15 days of January is recorded
+  (`index_missing_<year>`) and is not a failure (`new_year_index_may_be_missing`; `ingest/py/test_new_year_index.py`).
+- **Methodology:** the House coverage line uses last year until a report filed this year is on file.

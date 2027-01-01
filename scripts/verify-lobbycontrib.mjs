@@ -75,7 +75,9 @@ for (const [label, p] of periods) {
   else ok(!!cell, `${k} appears on the hub`);
 }
 // newest year: kinds, filers, recipients
-const newest = counted.reduce((a, r) => Math.max(a, Number(r.filing_year) || 0), 0); // no spread: 200,000 rows overflow the stack
+// This script's own copy of the page's rule: the newest year whose items are at least 5% of the year before.
+const perYear = new Map(); for (const r of counted) { const y = Number(r.filing_year) || 0; if (y) perYear.set(y, (perYear.get(y) ?? 0) + 1); }
+const newest = [...perYear.keys()].sort((x, y) => y - x).find((y) => perYear.get(y) >= (perYear.get(y - 1) ?? 0) * 0.05) ?? 0;
 const ny = counted.filter((r) => Number(r.filing_year) === newest);
 const types = new Map(); for (const r of ny) { const e = types.get(r.contribution_type) ?? types.set(r.contribution_type, { n: 0, a: 0 }).get(r.contribution_type); e.n++; e.a += Number(r.amount || 0); }
 const typeRows = [...hub.text.matchAll(/<tr data-type-row[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/data-v="([^"]*)"/g)].map((x) => x[1]));
