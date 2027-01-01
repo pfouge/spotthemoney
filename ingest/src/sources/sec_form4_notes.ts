@@ -8,7 +8,8 @@
 // touches no other column (is_published, review and scope stay as they are).
 //
 // QUEUE. Form 4 filings filed on or after FORM4_FLOOR with a non-derivative code P or S row and
-// neither `footnoteIds` nor `notesReadAt` in the payload. Filings with a purchase come first, then
+// neither `footnoteIds` nor `notesReadAt` in the payload (or marked a mismatch by an older matcher,
+// see ROW ORDER). Filings with a purchase come first, then
 // newest first. One request per filing: the stored ownership XML address when source_url is one,
 // else the full submission <accession>.txt (the same file sec_form4_index reads).
 //
@@ -17,6 +18,17 @@
 // "failed"; a 404 marks the filing notesReadAt + notesMissing so it is not asked again. A row list
 // that no longer agrees with the XML (count, code or shares) marks notesReadAt + notesMismatch and
 // changes nothing else. SEC_NOTES_RETRIES and SEC_EDGAR_BASE are for tests.
+//
+// ROW ORDER (matcher 2, 2027-01-01). Filings loaded from the SEC's quarterly data sets store
+// their rows in the data set's order, which is often not the XML's (a sale before the exercise it
+// followed). The first matcher compared rows by position and marked about one such filing in four
+// as a mismatch (11,205 on production). Matcher 2 pairs each stored row with the XML row that has
+// the same kind, code and share count, choosing by date, price, holding and ownership when several
+// do; the stored order is kept and only the footnote fields are copied across. When two XML rows
+// would fit a stored row equally well and their footnote fields differ, nothing is guessed: the
+// filing stays a mismatch. Every payload this matcher has read carries notesMatcher = 2, and the
+// queue takes back the filings an older matcher marked as a mismatch, and the ones it matched that
+// hold two rows of one kind, code and share count with different footnotes (1,320 on production).
 
 import { FORM4_FLOOR, type IngestRunResult } from "@stm/shared";
 import { fetchText } from "../lib/http.js";
@@ -40,31 +52,88 @@ export interface MergeResult {
   withNoteIds: boolean;
 }
 
+/** The matcher's version: a payload marked notesMismatch by an older one is asked for again. */
+export const NOTES_MATCHER = 2;
+
 const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
 const sameNum = (a: unknown, b: number | null) => (a == null || b == null ? a == null && b == null : Number(a) === b);
+const day = (v: unknown) => (typeof v === "string" && v.length >= 10 ? v.slice(0, 10) : null);
+const numOf = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+
+interface XmlRow {
+  isDerivative: boolean; transactionDate: string | null; transactionCode: string | null; transactionShares: number | null;
+  transactionPricePerShare: number | null; sharesOwnedAfter: number | null; ownership: string | null;
+  noteIds: string[]; exercisePrice: number | null; underlyingShares: number | null;
+}
+
+/** The further fields of a pair: how many both rows state and agree on, and how many they state and differ on. */
+function agreement(r: Json, t: XmlRow): { agree: number; differ: number; score: number } {
+  let agree = 0, differ = 0;
+  const cmp = (a: unknown, b: unknown) => { if (a != null && b != null) { if (a === b) agree++; else differ++; } };
+  cmp(day(r.date), day(t.transactionDate));
+  cmp(numOf(r.price), t.transactionPricePerShare);
+  cmp(numOf(r.sharesOwnedAfter), t.sharesOwnedAfter);
+  cmp(typeof r.ownership === "string" ? r.ownership.toUpperCase() : null, t.ownership ? t.ownership.toUpperCase() : null);
+  return { agree, differ, score: agree - differ };
+}
+const noteData = (t: XmlRow) => JSON.stringify([t.noteIds, t.exercisePrice, t.underlyingShares]);
+
+/**
+ * For each stored row, the index of the XML row it is; null when the two lists are not the same
+ * rows, or when a stored row fits two XML rows equally well and their footnote fields differ.
+ * Rows in the same order are paired by position. Matcher 1 did that on code and share count alone,
+ * which could swap the footnotes of two rows of the same size stored in another order; position is
+ * now trusted only when no pair states a date, price, holding or ownership that differs.
+ */
+export function pairRows(rows: Json[], xml: XmlRow[]): number[] | null {
+  if (rows.length !== xml.length) return null;
+  const fits = (r: Json, t: XmlRow) =>
+    same(r.code, t.transactionCode) && sameNum(r.shares, t.transactionShares) && (typeof r.isDerivative !== "boolean" || r.isDerivative === t.isDerivative);
+  if (rows.every((r, i) => fits(r, xml[i]!) && agreement(r, xml[i]!).differ === 0)) return rows.map((_, i) => i);
+  const taken = new Set<number>();
+  const out: number[] = [];
+  for (const r of rows) {
+    let best: number[] = [];
+    let bestScore = -Infinity;
+    xml.forEach((t, j) => {
+      if (taken.has(j) || !fits(r, t)) return;
+      const sc = agreement(r, t).score;
+      if (sc > bestScore) { bestScore = sc; best = [j]; } else if (sc === bestScore) best.push(j);
+    });
+    if (!best.length) return null;
+    // Equal candidates are interchangeable only when they would give the row the same footnote fields.
+    if (best.length > 1 && new Set(best.map((j) => noteData(xml[j]!))).size > 1) return null;
+    taken.add(best[0]!);
+    out.push(best[0]!);
+  }
+  return out;
+}
 
 /** The stored payload with the footnote fields of a fresh parse. Pure: the input is not changed. */
 export function mergeNotes(stored: Json, parsed: ParsedForm4, readAt: string = new Date().toISOString()): MergeResult {
   const clean = scrubDeep({ footnotes: parsed.footnotes, footnoteIds: parsed.footnoteIds, transactions: parsed.transactions });
-  const mismatch: MergeResult = { payload: { ...stored, notesReadAt: readAt, notesMismatch: true }, matched: false, withNoteIds: false };
+  const mismatch: MergeResult = { payload: { ...stored, notesReadAt: readAt, notesMismatch: true, notesMatcher: NOTES_MATCHER }, matched: false, withNoteIds: false };
   const rows = Array.isArray(stored.transactions) ? (stored.transactions as Json[]) : null;
-  if (!rows || rows.length !== clean.transactions.length) return mismatch;
-  if (!rows.every((r, i) => same(r.code, clean.transactions[i]!.transactionCode) && sameNum(r.shares, clean.transactions[i]!.transactionShares))) return mismatch;
+  if (!rows) return mismatch;
+  const pairs = pairRows(rows, clean.transactions as XmlRow[]);
+  if (!pairs) return mismatch;
 
   // footnoteIds are positions in `footnotes`: a stored list that is not the parsed one cannot take them.
   const kept = Array.isArray(stored.footnotes) ? (stored.footnotes as unknown[]) : [];
   if (kept.length && (kept.length !== clean.footnotes.length || kept.some((t, i) => t !== clean.footnotes[i]))) return mismatch;
 
+  const { notesMismatch: _was, ...rest } = stored;
   return {
     matched: true,
     withNoteIds: clean.transactions.some((t) => t.noteIds.length > 0),
     payload: {
-      ...stored,
+      ...rest,
       footnotes: kept.length ? kept : clean.footnotes,
       footnoteIds: clean.footnoteIds,
       notesReadAt: readAt,
+      notesMatcher: NOTES_MATCHER,
       transactions: rows.map((r, i) => {
-        const t = clean.transactions[i]!;
+        const t = clean.transactions[pairs[i]!]!;
         return { ...r, noteIds: t.noteIds, exercisePrice: t.exercisePrice, underlyingShares: t.underlyingShares };
       }),
     },
@@ -102,7 +171,18 @@ export async function ingestSecForm4Notes(): Promise<IngestRunResult> {
     ) r on r.has_buy is not null
     left join companies c on c.id = f.filer_company_id
     where f.source = 'sec_form4' and f.external_id is not null and f.filed_at >= ${FORM4_FLOOR}
-      and f.payload is not null and not (f.payload ? 'footnoteIds') and not (f.payload ? 'notesReadAt')
+      and f.payload is not null
+      and (
+        (not (f.payload ? 'footnoteIds') and not (f.payload ? 'notesReadAt'))
+        -- Read by an older matcher: the ones it marked a mismatch, and the ones it matched that hold
+        -- two rows of one kind, code and share count with different footnotes (it may have swapped them).
+        or (f.payload ? 'notesReadAt' and not (f.payload ? 'notesMissing')
+            and coalesce((f.payload->>'notesMatcher')::int, 1) < ${NOTES_MATCHER}
+            and (f.payload ? 'notesMismatch'
+                 or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(f.payload->'transactions') = 'array' then f.payload->'transactions' else '[]'::jsonb end) x
+                            group by x->>'code', x->>'shares', x->>'isDerivative'
+                            having count(*) > 1 and count(distinct x->'noteIds') > 1)))
+      )
     order by r.has_buy desc, f.filed_at desc, f.id desc
   `;
 
