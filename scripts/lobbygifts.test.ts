@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { payeeMap } from "../web/src/lib/campaign";
-import { honoreeName, buildMemberIndex, memberForItem, countedFilings, sentenceCase, periodLabel, periodRank, nameKey, shareText, shownYear } from "../web/src/lib/lobbygifts";
+import { honoreeName, buildMemberIndex, memberForItem, countedFilings, sentenceCase, periodLabel, periodRank, nameKey, shareText, shownYear, headlinePeriods } from "../web/src/lib/lobbygifts";
 
 const idx = buildMemberIndex([
   { slug: "jordan-whitfield", fullName: "Jordan Whitfield", firstName: "Jordan", lastName: "Whitfield" },
@@ -115,4 +115,16 @@ test("the shown year is the newest with a real share of the year before, not a s
   assert.equal(shownYear([]), null);
   // a gap year: nothing on file for the year before
   assert.equal(shownYear([P(2027, 1), P(2025, 9000)]), 2027);
+});
+
+test("headline periods: the newest with an item; a period that has just opened is passed over", () => {
+  const P = (year: number, period: string, items: number) => ({ year, period, items });
+  const all = [P(2027, "mid_year", 0), P(2026, "year_end", 624), P(2026, "mid_year", 87629), P(2025, "year_end", 65347)];
+  assert.deepEqual(headlinePeriods(all).map((p) => `${p.year}-${p.period}`), ["2026-year_end", "2026-mid_year"]);
+  assert.deepEqual(headlinePeriods(all, 1).map((p) => p.year), [2026]);
+  // once the new period has items it leads again
+  assert.deepEqual(headlinePeriods([P(2027, "mid_year", 3), ...all.slice(1)]).map((p) => `${p.year}-${p.period}`), ["2027-mid_year", "2026-year_end"]);
+  // nothing has an item: the newest as they are; and an empty list stays empty
+  assert.deepEqual(headlinePeriods([P(2027, "mid_year", 0), P(2026, "year_end", 0)]).map((p) => p.year), [2027, 2026]);
+  assert.deepEqual(headlinePeriods([]), []);
 });

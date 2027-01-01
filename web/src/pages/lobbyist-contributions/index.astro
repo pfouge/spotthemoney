@@ -13,7 +13,7 @@ import { getDownloads } from "../../lib/downloads";
 import { datasetLd, SOURCES, fitTitle, fitDescription } from "../../lib/seo";
 import { orgPath } from "../../lib/links";
 import { formatDate } from "../../lib/format";
-import { SENATE_NOTICE, FILER_ROWS, RECIPIENT_ROWS, NEWEST_ROWS, sentenceCase, periodLabel, shareText } from "../../lib/lobbygifts";
+import { SENATE_NOTICE, FILER_ROWS, RECIPIENT_ROWS, NEWEST_ROWS, sentenceCase, periodLabel, shareText, headlinePeriods } from "../../lib/lobbygifts";
 
 const model = await getFlagship();
 const d = model.lobbyContrib;
@@ -21,7 +21,8 @@ const files = (await getDownloads()).files.filter((f) => f.kind === "lobbycontri
 const usd = (n: number) => money(n, { compact: false });
 const dayNum = (s: string | null) => (s ? s.replaceAll("-", "") : "");
 const flat = (s: string | null) => (s ?? "").toLowerCase().replace(/[<>"]/g, "");
-const latestTwo = d.periods.slice(0, 2);
+// The two newest periods with an item (lib/lobbygifts.ts): a period that has just opened has none.
+const latestTwo = headlinePeriods(d.periods);
 const periodWord = (p: { year: number; label: string }) => `${p.label} ${p.year}`;
 
 const answer = !d.available || d.periods.length === 0

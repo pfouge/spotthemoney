@@ -182,6 +182,16 @@ export function shownYear(periods: readonly { year: number; items: number }[]): 
   return years[0] ?? null;
 }
 
+/**
+ * The periods the headline figures name: the newest `n` that have at least one item. A period that
+ * has only just opened (one report, no items, on 2027-01-01) would otherwise lead the page with
+ * "0 items worth $0". With no period that has an item, the newest `n` as they are. Order is kept.
+ */
+export function headlinePeriods<T extends { items: number }>(periods: readonly T[], n = 2): T[] {
+  const withItems = periods.filter((p) => p.items > 0);
+  return (withItems.length > 0 ? withItems : [...periods]).slice(0, n);
+}
+
 export function summarySentence(years: YearStat[], newestYear: number, fmt: (n: number) => string): string {
   const parts = years.filter((y) => y.items > 0).map((y) => `${y.items.toLocaleString("en-US")} ${y.items === 1 ? "item" : "items"} in ${y.year} from ${y.filers.toLocaleString("en-US")} ${y.filers === 1 ? "filer" : "filers"}, ${fmt(y.amount)} as reported`);
   return parts.length ? `Lobbyists' LD-203 reports name this member on ${parts.join("; ")}.` : `No LD-203 item names this member in ${newestYear}.`;

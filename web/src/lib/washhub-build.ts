@@ -14,7 +14,7 @@ import { siteCompanyByCik } from "./form144-build";
 import { unpackHub } from "./events8k";
 import { rollLabel } from "./votes";
 import { usdFull, SIDE_LABEL } from "./outsidespending";
-import { sentenceCase } from "./lobbygifts";
+import { sentenceCase, headlinePeriods } from "./lobbygifts";
 import { inWindow } from "./hubscreen";
 import { newestFirst, newestOf, orderTiles, countInWindow, weekTiles, WEEK_DAYS, TILE_ITEMS, type Tile, type WeekTile, type TileItem } from "./washhub";
 
@@ -47,7 +47,7 @@ export function washTiles(m: Flagship): Tile[] {
   // Lobbyist contributions: the same counted filings as /lobbyist-contributions/.
   const lc = m.lobbyContrib;
   if (lc.available && lc.periods.length > 0) {
-    const p = lc.periods[0]!;
+    const p = headlinePeriods(lc.periods, 1)[0]!; // the newest period with an item
     const items: TileItem[] = lc.newest.slice(0, TILE_ITEMS).map((i) => ({
       text: `${sentenceCase(i.type)}${i.payee || i.honoree ? ` to ${i.payee ?? i.honoree}` : ""}${i.amount != null ? `: ${usd(i.amount)}` : ""}, by ${i.registrant ?? i.contributor ?? "(not stated)"}`,
       href: "/lobbyist-contributions/", date: day(i.posted ?? i.date),
