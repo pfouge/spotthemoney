@@ -5357,7 +5357,18 @@ job stop reading the one that just ended.**
   `f_scope <> 'history'`; `scope = 'market'` implies it; the view's WHERE clause does not, which is why
   `filings_site_idx` repeats that clause word for word. **If the view's WHERE clause changes, change the index in the
   same migration. A new build query on `filings` must state one of the two predicates, or it reads 1.4 GB.**
-  Next free migration number: 0053.
+- **Migration 0053** (same evening): `filings_person_source_scope_idx` on `(filer_person_id, source, scope)` replaces
+  `filings_filer_person_idx`, and `filings_site_person_idx` holds `filer_person_id` for the rows that are not a market
+  or history Form 4 (the second question of `od_person_visible`, in its own wording). Before it, the market insiders
+  sitemap query called `od_person_visible` for every joined row, each call fetching the person's filing rows, and hit
+  the 2-minute statement limit: **the 19:35 UTC deploy went out with no market sitemap files** (the pages worked).
+  `market.ts` now groups by person first (3.4 seconds on production), reads once per build, tries a failed read a
+  second time, and prints a GitHub Actions warning "market sitemaps left out" if both fail. **After a deploy, check
+  that the log has no such warning and that `/sitemap-index.xml` lists the `market-*` files.** Next free migration
+  number: 0054.
+- `headlinePeriods` (`web/src/lib/lobbygifts.ts`): the two figures at the top of `/lobbyist-contributions/` and the
+  Washington tile use the newest periods that have an item. On 2027-01-01 the page led with "Mid year 2027: 0 items
+  worth $0" (one empty report for the new period).
 - `coverage.ts` counts history filings from the `(source, scope)` index and history transactions as "rows whose
   filing is not in `filings_live_idx`", so the count never reads a history row.
 - `deploy.yml` has a 45-minute limit (was 25). After a bulk load, run `analyze` on `filings`, `transactions` and

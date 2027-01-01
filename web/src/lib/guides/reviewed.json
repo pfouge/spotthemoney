@@ -223,8 +223,8 @@
       "web/src/lib/lobbyissues.ts": "1ec5ff9e6ff357a8",
       "web/src/pages/lobbying-issues/index.astro": "449c5630877f3236",
       "web/src/pages/lobbying-issues/[slug].astro": "5599e67d54c7f22c",
-      "web/src/lib/lobbygifts.ts": "c681ca4f3d571a22",
-      "web/src/pages/lobbyist-contributions/index.astro": "cb483e5440050222"
+      "web/src/lib/lobbygifts.ts": "7d10c1141e8182ff",
+      "web/src/pages/lobbyist-contributions/index.astro": "c1606508cf4772e4"
     }
   },
   "rule-10b5-1-trading-plans": {
@@ -281,7 +281,7 @@
       "web/src/components/TxnTable.astro": "5d6d410af0c232b5",
       "web/src/lib/server/od.ts": "d105a61bd0d1633a",
       "web/src/components/OdPageView.astro": "b34d65338c5ea322",
-      "web/src/lib/market.ts": "1c1fe024c48cfb64",
+      "web/src/lib/market.ts": "f6e02280c3222833",
       "web/src/pages/stocks/[ticker].astro": "833b3edb7e36ee67",
       "web/src/lib/prices.ts": "2a5f10c7185a56ab",
       "web/src/lib/pricechart.ts": "443abab4ab2e2eff",
