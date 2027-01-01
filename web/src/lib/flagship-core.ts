@@ -309,3 +309,31 @@ export function entityPath(kind: EntityKind, e: { slug?: string | null; ticker?:
   if (!e.slug) return null;
   return `/${kind === "congress" ? "congress" : kind === "insider" ? "insiders" : "companies"}/${e.slug}/`;
 }
+
+/**
+ * Puts a person's congressional roles in the order the pages read them: the seat held today first.
+ * Every page takes the FIRST congress role (`roles.find((r) => r.kind === "congress")`), so a member
+ * who moved from the House to the Senate must have the Senate role first, or the page shows the
+ * House seat and "Left office". Order: a role still open on `today` (no end date, or one not yet
+ * passed) before an ended one; then the later end date; then the later start date. Other roles
+ * keep their places.
+ */
+export function orderRoles(roles: Role[], today: string): Role[] {
+  const idx: number[] = [];
+  roles.forEach((r, i) => { if (r.kind === "congress") idx.push(i); });
+  if (idx.length < 2) return roles;
+  const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : "");
+  const open = (r: Role) => !r.validTo || day(r.validTo) >= today;
+  const sorted = idx.map((i) => roles[i]!).map((r, n) => ({ r, n })).sort((a, b) => {
+    const ao = open(a.r), bo = open(b.r);
+    if (ao !== bo) return ao ? -1 : 1;
+    const ae = day(a.r.validTo), be = day(b.r.validTo);
+    if (ae !== be) return ae > be ? -1 : 1;
+    const as = day(a.r.validFrom), bs = day(b.r.validFrom);
+    if (as !== bs) return as > bs ? -1 : 1;
+    return a.n - b.n;
+  }).map((x) => x.r);
+  const out = roles.slice();
+  idx.forEach((i, n) => { out[i] = sorted[n]!; });
+  return out;
+}

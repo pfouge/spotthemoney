@@ -89,6 +89,12 @@ const chamberName = role.chamber === "senate" ? "Senate" : "House of Representat
 // Senate reports, says how current they are.
 const senateLine = role.chamber === "senate" || p.filings.some((f) => f.source === "senate_ptr") ? senateAsOfLine(newestSenateDisclosure(model.filings.values())) : null;
 const state = stateName(role.state), seat = seatName(role.chamber, role.district), party = partyName(role.party);
+// A member who moved between the chambers: the seat held today is `role` (orderRoles puts it first);
+// the ended seat in the other chamber is stated as a fact, because the reports filed from it are on this page.
+const earlier = p.roles.find((r) => r !== role && r.kind === "congress" && r.chamber && r.chamber !== role.chamber && !!r.validTo && r.validTo.slice(0, 10) < today);
+const earlierText = earlier
+  ? [earlier.chamber === "senate" ? "Senate" : "House of Representatives", stateName(earlier.state), seatName(earlier.chamber, earlier.district)].filter(Boolean).join(", ") + `, until ${formatDate(earlier.validTo!)}`
+  : null;
 const range = `between ${money(prof.low)} and ${money(prof.high)}`;
 const stateMates = sameState(model, p);
 const stockMates = prof.trades ? sameStocks(model, p) : [];
@@ -172,6 +178,7 @@ const groupList = [
     {former
       ? <div><dt>Left office</dt><dd>{formatDate(role.validTo!)}</dd></div>
       : role.validFrom && <div><dt>Current term began</dt><dd>{formatDate(role.validFrom)}</dd></div>}
+    {earlierText && <div data-earlier-seat><dt>Earlier seat</dt><dd>{earlierText}</dd></div>}
     {groups.length > 0 && <div><dt>Committees</dt><dd><a href="#committees">{plural(groups.length, "committee")}</a></dd></div>}
     {prof.lastTrade && <div><dt>Latest trade on record</dt><dd>{formatDate(prof.lastTrade)}</dd></div>}
   </dl>

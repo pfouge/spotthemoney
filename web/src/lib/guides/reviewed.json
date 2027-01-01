@@ -141,7 +141,7 @@
       "web/src/components/TxnTable.astro": "5d6d410af0c232b5",
       "ingest/py/senate_import.py": "07fb64601f9adcc9",
       "web/src/lib/profile.ts": "2e33ba6709d6bb08",
-      "web/src/pages/congress/[slug].astro": "0428124726a68b88",
+      "web/src/pages/congress/[slug].astro": "da5f9c09a8028ed7",
       "web/src/lib/portraits.ts": "d1f8f357d5ddfca6",
       "web/src/lib/directory.ts": "0466a663969706ab",
       "web/src/pages/congress-members.astro": "62363bd2f9cbb571",

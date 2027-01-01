@@ -109,6 +109,10 @@ insert into people (full_name, first_name, last_name, slug) values
   ('Priya Lindqvist', 'Priya', 'Lindqvist', 'priya-lindqvist'),
   ('Walter Abara Jr.', 'Walter', 'Abara', 'walter-abara-jr'),
   ('Marcus Delacroix', 'Marcus', 'Delacroix', 'marcus-delacroix');
+-- Priya Lindqvist sat in the House before the Senate: the ended House role is stored FIRST, and the
+-- pages must still show the Senate seat (orderRoles in web/src/lib/flagship-core.ts).
+insert into person_roles (person_id, role_kind, chamber, state, district, party, valid_from, valid_to) values
+  ((select id from people where slug='priya-lindqvist'), 'congress', 'house', 'TX', '35', 'I', '2019-01-03', '2023-01-02');
 insert into person_roles (person_id, role_kind, chamber, state, district, party, valid_from, valid_to) values
   ((select id from people where slug='priya-lindqvist'), 'congress', 'senate', 'TX', null, 'I', '2023-01-03', null),
   ((select id from people where slug='walter-abara-jr'), 'congress', 'senate', 'OH', null, 'R', '2025-01-03', null),
@@ -132,7 +136,9 @@ insert into congress_committee_members (committee_code, person_id, side, rank, t
   ('SSBK', (select id from people where slug='priya-lindqvist'), 'minority', 5, null),
   ('SSBK', (select id from people where slug='walter-abara-jr'), 'majority', 1, 'Chair'),
   -- a seat left behind by a member who has left office: the build must not list it (flagship.ts)
-  ('HSBA', (select id from people where slug='marcus-delacroix'), 'minority', 9, null);
+  ('HSBA', (select id from people where slug='marcus-delacroix'), 'minority', 9, null),
+  -- a House seat left behind by a member who is now a senator: not listed either
+  ('HSAG', (select id from people where slug='priya-lindqvist'), 'minority', 8, null);
 
 -- ── Form 4 filings + transactions (a spread of dates, codes, a cluster buy on PLTR, a late one) ─
 create temp table seed_f4 (accession text, person_cik text, ticker text, filed date, txn date, code text, shares numeric, price numeric, published boolean, aff boolean, after_shares numeric);
