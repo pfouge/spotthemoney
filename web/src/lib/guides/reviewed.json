@@ -21,9 +21,9 @@
     }
   },
   "congress-trade-amount-ranges": {
-    "reviewed": "2026-12-27",
+    "reviewed": "2027-01-01",
     "covers": {
-      "web/src/lib/heatmap.ts": "f5f460ad45fd2ca5",
+      "web/src/lib/heatmap.ts": "c129a22995631a24",
       "web/src/lib/flagship-core.ts#amountLabel": "33126aede04608c8"
     }
   },
@@ -58,12 +58,14 @@
     }
   },
   "form-4-transaction-codes": {
-    "reviewed": "2026-12-27",
+    "reviewed": "2027-01-01",
     "covers": {
       "ingest/src/sources/sec_form4.ts#codeToSide": "fafd70cd6d81dfe4",
-      "web/src/lib/vizdata.ts#isSignal": "50ba69c372f2ab45",
-      "web/src/lib/flagship-core.ts#sideLabel": "4008381396dded1b",
-      "web/src/lib/exercise.ts": "5868473b774080cb"
+      "web/src/lib/vizdata.ts#isSignal": "316287fb8543aef5",
+      "web/src/lib/flagship-core.ts#sideLabel": "24f5b75503647467",
+      "web/src/lib/exercise.ts": "558893587e68c291",
+      "shared/src/tradeclass.ts": "6645b8a1894f4e94",
+      "web/src/lib/mapnote.ts": "22e575dd64e587d5"
     }
   },
   "form-8-k-company-events": {
@@ -90,13 +92,13 @@
     }
   },
   "how-to-cite-and-reuse": {
-    "reviewed": "2026-12-27",
+    "reviewed": "2027-01-01",
     "covers": {
       "web/src/lib/cite.ts": "27f70b9f4d8a4f57",
       "web/src/scripts/share.ts": "6319f437e92b46fc",
       "web/src/components/SourcePanel.astro": "bd43a9bfb0d8c7e2",
       "web/src/pages/terms.astro": "717bde0d44213bfc",
-      "web/src/lib/downloads.ts": "717861983f5bba85",
+      "web/src/lib/downloads.ts": "f91bf09627d42c09",
       "web/src/lib/csv.ts": "9e96e24e5bc8a7c8",
       "web/src/pages/downloads/index.astro": "2e570208030991a1",
       "web/src/components/DownloadCsv.astro": "73f952882951a423",
@@ -105,32 +107,33 @@
     }
   },
   "how-to-follow-members-insiders-and-stocks": {
-    "reviewed": "2026-12-27",
+    "reviewed": "2027-01-01",
     "covers": {
       "db/migrations/0017_accounts_watchlists.sql": "4a5e6b6c524d3c41",
       "db/migrations/0026_watch_feed_new_age.sql": "bcb89a59da716eba",
-      "web/src/lib/account.ts": "58484468474cf414",
+      "web/src/lib/account.ts": "ede40d65ad134430",
       "web/src/scripts/account.ts": "9b8e677bc953fbfb",
-      "web/src/scripts/watchlist.ts": "a8add69c1e8415ff",
-      "web/src/components/Follow.astro": "08c98b2cdae7c3b9",
-      "web/src/lib/watchcards.ts": "b6298374e7234d2d",
-      "web/src/lib/watchcards-build.ts": "646d3aeb7f64b6d2",
+      "web/src/scripts/watchlist.ts": "f407115be019ece8",
+      "web/src/components/Follow.astro": "cedac9d1a4347f5a",
+      "web/src/lib/watchcards.ts": "36920e135de1d2f4",
+      "web/src/lib/watchcards-build.ts": "ad11160fb9aa49f0",
       "web/src/scripts/watchcards.ts": "73e5abc9c1535b1c",
-      "web/src/lib/feeds.ts": "ee8aabc55d188199",
-      "web/src/pages/feeds/index.astro": "6f5f95c255c11551",
+      "web/src/lib/feeds.ts": "1b65135ca38e08fe",
+      "web/src/pages/feeds/index.astro": "dfe3a50fb3bacbf6",
       "db/migrations/0025_email_alerts_stage1.sql": "20f18614f837af9a",
-      "ingest/src/lib/digest.ts": "0d80de65efc76bf5",
-      "ingest/src/jobs/alerts_digest.ts": "290ac0a3893c1e11",
-      "web/src/lib/unsubscribe.ts": "a4ec40f7b310d7fb"
+      "ingest/src/lib/digest.ts": "08374ef60ef17e4c",
+      "ingest/src/jobs/alerts_digest.ts": "82d70e8030d26647",
+      "web/src/lib/unsubscribe.ts": "a4ec40f7b310d7fb",
+      "shared/src/tradeclass.ts": "6645b8a1894f4e94"
     }
   },
   "how-to-read-a-congressional-trade-report": {
-    "reviewed": "2026-12-27",
+    "reviewed": "2027-01-01",
     "covers": {
-      "web/src/components/TxnTable.astro": "2daad62d4fdebfdf",
+      "web/src/components/TxnTable.astro": "5d6d410af0c232b5",
       "ingest/py/senate_import.py": "07fb64601f9adcc9",
       "web/src/lib/profile.ts": "2e33ba6709d6bb08",
-      "web/src/pages/congress/[slug].astro": "6ae499a27aac7c7c",
+      "web/src/pages/congress/[slug].astro": "0428124726a68b88",
       "web/src/lib/portraits.ts": "d1f8f357d5ddfca6",
       "web/src/lib/directory.ts": "0466a663969706ab",
       "web/src/pages/congress-members.astro": "62363bd2f9cbb571",
@@ -153,39 +156,44 @@
     }
   },
   "how-to-use-the-trade-map": {
-    "reviewed": "2026-12-27",
+    "reviewed": "2027-01-01",
     "covers": {
-      "web/src/lib/notable.ts": "79dbeb699a325ce0",
-      "web/src/components/NotableFeed.astro": "66a64ab62efdc2a4",
-      "web/src/components/Heatmap.astro": "a8079d3fe379b694",
-      "web/src/scripts/heatmap.ts": "2dcadd0d6ae8ba3e",
+      "web/src/lib/notable.ts": "915f48b0d2571fb4",
+      "web/src/components/NotableFeed.astro": "eaa57b011f0444f5",
+      "web/src/components/Heatmap.astro": "cae482527a64c0cb",
+      "web/src/scripts/heatmap.ts": "8cd9f2fac32ecae9",
       "web/src/scripts/scatter.ts": "d447fcedcdd69b9e",
-      "web/src/lib/trade-cross.ts": "2e3a98e9c7089ffb",
+      "web/src/lib/trade-cross.ts": "44cd3947dcf1afa2",
       "web/src/components/MiniCharts.astro": "041c14fd101dcd84",
       "web/src/components/MiniHeatmap.astro": "c6c11a50c9af0e2f",
       "web/src/components/VizHome.astro": "fb49113b52bf4185",
-      "web/src/lib/heatmap.ts": "f5f460ad45fd2ca5",
+      "web/src/lib/heatmap.ts": "c129a22995631a24",
       "web/src/lib/capband.ts": "34f03ea8cd70b9f9",
-      "web/src/scripts/share.ts": "6319f437e92b46fc"
+      "web/src/scripts/share.ts": "6319f437e92b46fc",
+      "shared/src/tradeclass.ts": "6645b8a1894f4e94",
+      "web/src/lib/setups.ts": "af8119f99aa8c1d0",
+      "web/src/lib/mapnote.ts": "22e575dd64e587d5"
     }
   },
   "insider-buying-vs-insider-selling": {
-    "reviewed": "2026-12-27",
+    "reviewed": "2027-01-01",
     "covers": {
-      "web/src/lib/vizdata.ts#isSignal": "50ba69c372f2ab45",
+      "web/src/lib/vizdata.ts#isSignal": "316287fb8543aef5",
       "web/src/lib/vizdata.ts#gaugeData": "10662d275b54fe19",
       "web/src/components/VizFlow.astro": "17b0fe32290f1d7a",
-      "web/src/pages/insiders/index.astro": "06ff3e7702dac4c7",
-      "web/src/lib/exercise.ts": "5868473b774080cb"
+      "web/src/pages/insiders/index.astro": "d1a01e9932b36235",
+      "web/src/lib/exercise.ts": "558893587e68c291",
+      "shared/src/tradeclass.ts": "6645b8a1894f4e94"
     }
   },
   "insider-options-and-derivatives": {
-    "reviewed": "2026-12-27",
+    "reviewed": "2027-01-01",
     "covers": {
       "shared/src/tradevalue.ts": "a9fc088c52372a45",
-      "web/src/lib/heatmap.ts#insiderRows": "2613f6c3c3c337dd",
-      "web/src/lib/flagship-core.ts#sideLabel": "4008381396dded1b",
-      "web/src/lib/exercise.ts": "5868473b774080cb"
+      "web/src/lib/heatmap.ts#insiderRows": "0552f47ebb7cd8b1",
+      "web/src/lib/flagship-core.ts#sideLabel": "24f5b75503647467",
+      "web/src/lib/exercise.ts": "558893587e68c291",
+      "shared/src/tradeclass.ts": "6645b8a1894f4e94"
     }
   },
   "late-congressional-trade-disclosures": {
@@ -197,29 +205,30 @@
     }
   },
   "lobbying-disclosure-reports": {
-    "reviewed": "2026-11-27",
+    "reviewed": "2027-01-01",
     "covers": {
       "ingest/src/sources/senate_lda.ts": "4f288b42fab3bbdc",
-      "web/src/pages/lobbying/index.astro": "07316fca4522d4eb",
-      "web/src/lib/lobbyissues.ts": "11ac72690bf98390",
-      "web/src/pages/lobbying-issues/index.astro": "1964da964f00a214",
-      "web/src/pages/lobbying-issues/[slug].astro": "af8ca15117d91a51",
+      "web/src/pages/lobbying/index.astro": "eb1f367c20178401",
+      "web/src/lib/lobbyissues.ts": "1ec5ff9e6ff357a8",
+      "web/src/pages/lobbying-issues/index.astro": "449c5630877f3236",
+      "web/src/pages/lobbying-issues/[slug].astro": "5599e67d54c7f22c",
       "web/src/lib/lobbygifts.ts": "983ac7713ea79864",
       "web/src/pages/lobbyist-contributions/index.astro": "cb483e5440050222"
     }
   },
   "rule-10b5-1-trading-plans": {
-    "reviewed": "2026-12-26",
+    "reviewed": "2027-01-01",
     "covers": {
-      "web/src/lib/vizdata.ts#isSignal": "50ba69c372f2ab45",
-      "web/src/components/TxnTable.astro": "2daad62d4fdebfdf"
+      "web/src/lib/vizdata.ts#isSignal": "316287fb8543aef5",
+      "web/src/components/TxnTable.astro": "5d6d410af0c232b5",
+      "shared/src/tradeclass.ts": "6645b8a1894f4e94"
     }
   },
   "ten-percent-owners-and-joint-filings": {
-    "reviewed": "2026-12-26",
+    "reviewed": "2027-01-01",
     "covers": {
       "web/src/lib/joint.ts": "1781ca3686529507",
-      "web/src/components/TxnTable.astro": "2daad62d4fdebfdf",
+      "web/src/components/TxnTable.astro": "5d6d410af0c232b5",
       "web/src/lib/schedule13.ts": "ed8e42bf82909193",
       "web/src/lib/largeholders.ts": "002df0ef59a1f404",
       "web/src/components/LargeHolders.astro": "f4372177fcf69601",
@@ -248,23 +257,24 @@
     }
   },
   "what-is-form-4": {
-    "reviewed": "2026-12-27",
+    "reviewed": "2027-01-01",
     "covers": {
       "web/src/lib/flagship-core.ts#FORM4_DEADLINE_DAYS": "381eeb9c5d6bd607",
       "web/src/lib/flagship-core.ts#isLate": "cab0d94228039fa5",
-      "web/src/lib/entity.ts": "c3d81c3ec2fe66e5",
+      "web/src/lib/entity.ts": "4ca6acadb13570b0",
+      "shared/src/tradeclass.ts": "6645b8a1894f4e94",
       "web/src/lib/issuer.ts": "66a484d7fbf02590",
-      "web/src/lib/industries.ts": "1780d87d2ac3a61a",
-      "web/src/lib/links.ts": "66c5bbd9ec7effba",
+      "web/src/lib/industries.ts": "e5849cd6049d9952",
+      "web/src/lib/links.ts": "8f1d3195890ed04b",
       "web/src/lib/footnotes.ts": "b97e4487728d6b9e",
-      "web/src/components/TxnTable.astro": "2daad62d4fdebfdf",
-      "web/src/lib/server/od.ts": "d7cbfbec76070565",
-      "web/src/components/OdPageView.astro": "056d769a407e377b",
+      "web/src/components/TxnTable.astro": "5d6d410af0c232b5",
+      "web/src/lib/server/od.ts": "d105a61bd0d1633a",
+      "web/src/components/OdPageView.astro": "f83b123265e2a3ae",
       "web/src/lib/market.ts": "1c1fe024c48cfb64",
-      "web/src/pages/stocks/[ticker].astro": "33687368d7cdecfb",
-      "web/src/pages/insiders/[slug].astro": "502fa28184b845d5",
+      "web/src/pages/stocks/[ticker].astro": "6fe90115bbbbdb9b",
+      "web/src/pages/insiders/[slug].astro": "861374edf1693168",
       "web/src/lib/portraits.ts": "d1f8f357d5ddfca6",
-      "web/src/pages/companies/[slug].astro": "c13170a6ccb6bcb6",
+      "web/src/pages/companies/[slug].astro": "47fcab94e7550367",
       "web/src/lib/form144.ts": "5792da219a57b938",
       "web/src/lib/plannedsales.ts": "60e8951a617b18bc",
       "web/src/lib/inst13f.ts": "156ecec5730acd97",

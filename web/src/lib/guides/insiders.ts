@@ -3,7 +3,6 @@ import type { Guide } from "./types";
 import type { GuideCtx } from "./ctx";
 import { ext, table } from "./html";
 
-const U = "2026-10-08";
 const FORM4 = "https://www.sec.gov/files/form4data.pdf";
 
 export const insiderGuides: ((c: GuideCtx) => Guide)[] = [

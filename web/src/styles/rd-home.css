@@ -67,9 +67,12 @@ html.js .home-answer .answer-text:not([data-open]) { display: -webkit-box; -webk
 .su-more { margin: var(--s-1) 0 0; font-size: var(--t-sm); }
 .su-rules { padding-left: 1.2em; }
 .setups-home .pn-note { margin: 0 0 var(--s-2); }
+/* The one-line description of Setups is short: never clamp it. */
+html.js .setups-home .pn-note:not([data-open]) { display: block; overflow: visible; }
 @media (max-width: 640px) {
-  .su-buyers li, .su-members li { grid-template-columns: minmax(0, 1fr) auto; }
-  .su-buyers li { padding: var(--s-1) 0; }
+  /* Phone: the name and the dollars on one line, the role and the stake under them. */
+  .su-buyers li, .su-members li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who amt" "role stake"; padding: var(--s-1) 0; }
+  .su-who { grid-area: who; } .su-role { grid-area: role; } .su-amt { grid-area: amt; } .su-stake { grid-area: stake; }
 }
 .nf-order, .nf-dates { margin: var(--s-2) 0 0; }
 .nf-smallrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin: var(--s-2) 0 0; }

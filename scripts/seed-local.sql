@@ -847,9 +847,9 @@ select c.chamber, 119, c.session, row_number() over (partition by c.chamber, c.s
        case when c.chamber = 'senate' and c.i = 3 then null
             when c.chamber = 'house' then 'https://clerk.house.gov/Votes/seed' || c.i else 'https://www.senate.gov/legislative/seed' || c.i end
   from (
-    select 'house' as chamber, i, (current_date - (i * 15)) as d, case when extract(year from current_date - (i * 15)) = extract(year from current_date) then 2 else 1 end as session from generate_series(1, 30) i
+    select 'house' as chamber, i, (current_date - (i * 15)) as d, case when i <= 12 then 2 else 1 end as session from generate_series(1, 30) i
     union all
-    select 'senate', i, (current_date - (i * 31) - 4), case when extract(year from current_date - (i * 31) - 4) = extract(year from current_date) then 2 else 1 end from generate_series(1, 14) i
+    select 'senate', i, (current_date - (i * 31) - 4), case when i <= 6 then 2 else 1 end from generate_series(1, 14) i
   ) c;
 
 insert into congress_vote_positions (vote_id, member_key, person_id, name, party, state, position)
