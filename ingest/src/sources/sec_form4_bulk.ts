@@ -471,6 +471,37 @@ export function invalidReason(f: BulkFiling): string | null {
   return null;
 }
 
+/**
+ * Some rows of the older data sets have an empty ISSUERNAME (about 0.4% of 2020 Q4, more in
+ * 2021 Q1: the first history chain failed on them). A name is filled in only from a place that
+ * states it for the same SEC number: another filing in the same quarter, the companies table,
+ * then the SEC's ticker list. Nothing is made up: a filing still without a name is left out.
+ */
+export async function fillIssuerNames(sql: Sql, filings: BulkFiling[]): Promise<number> {
+  const missing = filings.filter((f) => f.issuerCik && !f.issuerName);
+  if (missing.length === 0) return 0;
+  const names = new Map<string, string>();
+  for (const f of filings) if (f.issuerCik && f.issuerName && !names.has(f.issuerCik)) names.set(f.issuerCik, f.issuerName);
+  const need = [...new Set(missing.map((f) => f.issuerCik).filter((c) => !names.has(c)))];
+  if (need.length > 0) {
+    const rows = await sql`select cik, name from companies where cik = any(${need}::text[]) and coalesce(name, '') <> ''`;
+    for (const r of rows) names.set(String(r.cik), String(r.name));
+    const left = need.filter((c) => !names.has(c));
+    if (left.length > 0) {
+      try {
+        const t = await sql`select distinct on (cik) cik, title from sec_tickers where cik = any(${left}::text[]) and coalesce(title, '') <> '' order by cik, rank nulls last`;
+        for (const r of t) names.set(String(r.cik), String(r.title));
+      } catch { /* no ticker list on this database: leave the names empty */ }
+    }
+  }
+  let filled = 0;
+  for (const f of missing) {
+    const n = names.get(f.issuerCik);
+    if (n) { f.issuerName = n; filled++; }
+  }
+  return filled;
+}
+
 /** One transaction (several hundred filings) in a single database transaction. */
 async function writeBatch(sql: Sql, filings: BulkFiling[], counts: WriteCounts, history: boolean): Promise<void> {
   await sql.begin(async (tx) => {
@@ -717,6 +748,9 @@ export async function ingestSecForm4Bulk(): Promise<IngestRunResult> {
   let quarters = 0;
   let stoppedOnBudget = false;
   let filingsQuarantined = 0;
+  let issuerNamesFilled = 0;
+  let noIssuerName = 0;
+  const noIssuerNameSample: string[] = [];
 
   const dirs = quarterDirs(root).filter((d) => {
     if (!range) return true;
@@ -743,11 +777,20 @@ export async function ingestSecForm4Bulk(): Promise<IngestRunResult> {
     stats.missingOptional.forEach((m) => missingOptional.add(m));
     console.log(`${SOURCE}: ${path.basename(dir)}: ${stats.filingsKept} new Form 4 filings to load (${stats.skippedExisting} already stored, ${stats.preFloorDropped} before the floor, ${stats.nonForm4Dropped} other forms)`);
 
+    issuerNamesFilled += await fillIssuerNames(sql, filings);
     const ok: BulkFiling[] = [];
     for (const f of filings) {
       ctx.rowsSeen++;
       const bad = invalidReason(f);
-      if (bad) { filingsQuarantined++; ctx.quarantine(f.accession, bad); } else ok.push(f);
+      if (!bad) { ok.push(f); continue; }
+      // History: a filing with no issuer name anywhere is a known gap in the SEC's older sets.
+      // It is counted and reported, and does not count toward the "something is wrong" limit.
+      if (range != null && bad === "no issuer name") {
+        noIssuerName++;
+        if (noIssuerNameSample.length < 20) noIssuerNameSample.push(f.accession);
+        continue;
+      }
+      filingsQuarantined++; ctx.quarantine(f.accession, bad);
     }
     for (let i = 0; i < ok.length; i += BATCH) {
       if (overBudget()) { stoppedOnBudget = true; break; }
@@ -794,6 +837,9 @@ export async function ingestSecForm4Bulk(): Promise<IngestRunResult> {
   ctx.extra["filings_tracked"] = counts.filingsTracked;
   ctx.extra["filings_market"] = counts.filingsMarket;
   ctx.extra["filings_quarantined"] = filingsQuarantined;
+  ctx.extra["issuer_names_filled"] = issuerNamesFilled;
+  ctx.extra["filings_no_issuer_name"] = noIssuerName;
+  ctx.extra["filings_no_issuer_name_sample"] = noIssuerNameSample;
   ctx.extra["transactions_written"] = counts.transactions;
   ctx.extra["companies_created"] = counts.companiesCreated;
   ctx.extra["people_created"] = counts.peopleCreated;

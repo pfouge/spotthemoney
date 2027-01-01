@@ -136,3 +136,33 @@ test("quarter folders are found under a root; a filing with no owner is invalid"
   assert.equal(invalidReason(filings[0]!), null);
   assert.equal(filingIndexUrl(filings.find((x) => x.accession === "0001900001-26-000011")!), "https://www.sec.gov/Archives/edgar/data/1900001/000190000126000011/0001900001-26-000011-index.htm");
 });
+
+test("a missing issuer name is filled only from a place that states it for the same SEC number", async () => {
+  const { fillIssuerNames } = await import("./sec_form4_bulk.js");
+  const mk = (accession: string, issuerCik: string, issuerName: string) => ({ accession, filingDate: "2021-02-01", issuerCik, issuerName, issuerSymbol: null, aff10b5One: null, owner: null, txns: [] }) as never as Parameters<typeof fillIssuerNames>[1][number];
+  const filings = [
+    mk("a-1", "0000000001", "ALPHA CORP"),
+    mk("a-2", "0000000001", ""),           // same quarter, same number
+    mk("b-1", "0000000002", ""),           // companies table
+    mk("c-1", "0000000003", ""),           // SEC ticker list
+    mk("d-1", "0000000004", ""),           // nowhere: stays empty
+  ];
+  const asked: string[] = [];
+  const sql = ((strings: TemplateStringsArray, ...vals: unknown[]) => {
+    const q = strings.join("?");
+    asked.push(q);
+    const ciks = vals[0] as string[];
+    if (q.includes("from companies")) return Promise.resolve(ciks.includes("0000000002") ? [{ cik: "0000000002", name: "BETA INC" }] : []);
+    if (q.includes("from sec_tickers")) return Promise.resolve(ciks.includes("0000000003") ? [{ cik: "0000000003", title: "Gamma Ltd" }] : []);
+    return Promise.resolve([]);
+  }) as never as Parameters<typeof fillIssuerNames>[0];
+  const filled = await fillIssuerNames(sql, filings);
+  assert.equal(filled, 3);
+  assert.deepEqual(filings.map((f) => f.issuerName), ["ALPHA CORP", "ALPHA CORP", "BETA INC", "Gamma Ltd", ""]);
+  assert.match(invalidReason(filings[4]!) ?? "", /no issuer name|no reporting owner/);
+  assert.equal(asked.length, 2);
+  // nothing missing: no query at all
+  asked.length = 0;
+  assert.equal(await fillIssuerNames(sql, [mk("e-1", "0000000009", "NAMED")]), 0);
+  assert.equal(asked.length, 0);
+});

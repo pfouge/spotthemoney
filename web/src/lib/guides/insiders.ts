@@ -29,6 +29,7 @@ export const insiderGuides: ((c: GuideCtx) => Guide)[] = [
 <p>Until this year, insiders of foreign companies listed in the United States were exempt. A law passed in December 2025 ended that: since ${c.facts.foreignInsiders.since}, their officers and directors file the same forms (${ext(c.facts.foreignInsiders.source, "SEC rule")}).</p>` },
       { id: "when", h: "How quickly must it be filed?", html: `
 <p>Before the end of the second business day after the trade. That makes Form 4 far faster than congressional disclosure, where the limit is ${c.congressDeadlineDays} days.</p>
+<p>This site reads the SEC's list of newest filings several times each trading day and checks it against the SEC's full daily list each night. The home page and the Insiders page state when filings were last loaded.</p>
 <p>This site flags a Form 4 as late when it was filed more than ${c.form4LateAfterDays} calendar days after the trade, a deliberately cautious reading of "two business days" that allows for weekends and holidays.</p>` },
       { id: "read", h: "How do I read one?", html: `
 <p>A Form 4 has two tables. Table I lists ordinary shares bought, sold or otherwise changed. Table II lists derivatives: stock options, warrants and similar instruments. Each row has:</p>
