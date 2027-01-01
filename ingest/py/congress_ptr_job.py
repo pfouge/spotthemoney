@@ -504,13 +504,32 @@ def finish_run(conn, Json, run_id: int, status: str, ctx: RunContext, error: Opt
 # ──────────────────────────────────────────────────────────────────────────
 # The House loop
 # ──────────────────────────────────────────────────────────────────────────
+NEW_YEAR_INDEX_GRACE_DAYS = 15
+
+
+def new_year_index_may_be_missing(year: int, today: dt.date, years: list) -> bool:
+    """True only for the current year's index, in the first days of January. (`years` is what
+    the run reads; last year's index is read as well while the window reaches back into it.)"""
+    return year == today.year and today.month == 1 and today.day <= NEW_YEAR_INDEX_GRACE_DAYS
+
+
 def house_filings_in_window(house, window_days: int, ctx: RunContext) -> list:
     today = dt.date.today()
     cutoff = today - dt.timedelta(days=window_days)
     years = sorted({today.year, cutoff.year})
     out = []
     for year in years:
-        xml = house.download_index(year)
+        try:
+            xml = house.download_index(year)
+        except Exception as exc:  # noqa: BLE001
+            # The Clerk publishes a year's index once that year's first report is filed. In the
+            # first half of January the new year's file may not exist yet: read last year's and
+            # say so, and do not fail the run (first met on 2027-01-01).
+            if new_year_index_may_be_missing(year, today, years):
+                ctx.set_extra(f"index_missing_{year}", f"{type(exc).__name__}: {exc}"[:200])
+                print(f"⚠ House index for {year} is not available yet ({type(exc).__name__}); it is read once the Clerk publishes it")
+                continue
+            raise
         filings = house.parse_index_xml(xml, filing_type="P")
         ctx.set_extra(f"index_ptrs_{year}", len(filings))
         for f in filings:

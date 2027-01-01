@@ -165,6 +165,23 @@ export function memberForItem(item: { honoree: string | null; payee?: string | n
 }
 
 // ── wording ──────────────────────────────────────────────────────────────────────────────
+/**
+ * The filing year the page's "by type", "largest filers" and "recipients" tables show: the newest
+ * year on file whose items are at least 5% of the year before. One stray report for the coming
+ * year (a filer picked the wrong year on 2027-01-01, with no items) must not empty the tables.
+ */
+export const SHOWN_YEAR_MIN_SHARE = 0.05;
+export function shownYear(periods: readonly { year: number; items: number }[]): number | null {
+  const by = new Map<number, number>();
+  for (const p of periods) by.set(p.year, (by.get(p.year) ?? 0) + p.items);
+  const years = [...by.keys()].sort((x, y) => y - x);
+  for (const y of years) {
+    const n = by.get(y)!;
+    if (n > 0 && n >= (by.get(y - 1) ?? 0) * SHOWN_YEAR_MIN_SHARE) return y;
+  }
+  return years[0] ?? null;
+}
+
 export function summarySentence(years: YearStat[], newestYear: number, fmt: (n: number) => string): string {
   const parts = years.filter((y) => y.items > 0).map((y) => `${y.items.toLocaleString("en-US")} ${y.items === 1 ? "item" : "items"} in ${y.year} from ${y.filers.toLocaleString("en-US")} ${y.filers === 1 ? "filer" : "filers"}, ${fmt(y.amount)} as reported`);
   return parts.length ? `Lobbyists' LD-203 reports name this member on ${parts.join("; ")}.` : `No LD-203 item names this member in ${newestYear}.`;

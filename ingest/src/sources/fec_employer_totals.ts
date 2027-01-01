@@ -40,7 +40,7 @@ import { fetchJson } from "../lib/http.js";
 import { scrubDeep } from "../lib/sanitize.js";
 import { createRunContext } from "../lib/run.js";
 import { getDb, closeDb } from "../lib/db.js";
-import { currentCycle, employerUrl, hasEmployerShape, parseEmployerItem, type EmployerRow } from "../lib/fecemployer.js";
+import { readingCycle, employerUrl, hasEmployerShape, parseEmployerItem, type EmployerRow } from "../lib/fecemployer.js";
 import type { IngestRunResult } from "@stm/shared";
 
 const SOURCE = "fec_employer_totals";
@@ -56,9 +56,43 @@ function envNumber(name: string, fallback: number): number {
 
 interface ByEmployerPage { pagination?: { pages?: number; count?: number; per_page?: number; page?: number }; results?: unknown }
 
+/**
+ * Which cycles one run reads (FEC_EMPLOYER_CYCLE set: that one alone).
+ *   main:   readingCycle(), every committee, weekly re-reads.
+ *   before: the cycle before it, ONLY when this site has loaded that cycle and a committee has
+ *           never been read in full for it (a member's new committee, found after the jobs moved
+ *           on). Without this the earlier cycle's page would stay hidden for good.
+ */
 export async function ingestFecEmployerTotals(): Promise<IngestRunResult> {
-  const ctx = createRunContext(SOURCE);
   const startedAt = Date.now();
+  if (process.env.FEC_EMPLOYER_CYCLE) return employerPass({ cycle: Number(process.env.FEC_EMPLOYER_CYCLE), onlyMissing: false, startedAt });
+  const main = readingCycle();
+  const before = main - 2;
+  let topUp: IngestRunResult | null = null;
+  if (process.env.FEC_API_KEY_EMPLOYER || process.env.FEC_API_KEY) {
+    const sql = getDb();
+    const [t] = await sql<{ loaded: boolean; missing: number }[]>`
+      select exists (select 1 from employer_gift_checked where cycle = ${before}) as loaded,
+             (select count(*)::int from (select distinct committee_fec_id from member_committees) m
+               where not exists (select 1 from employer_gift_checked g
+                                  where g.committee_fec_id = m.committee_fec_id and g.cycle = ${before}
+                                    and (g.status in ('complete', 'capped', 'empty') or g.last_full_at is not null))) as missing`;
+    if (t?.loaded && (t.missing ?? 0) > 0) topUp = await employerPass({ cycle: before, onlyMissing: true, startedAt });
+  }
+  if (topUp?.status === "failed") return topUp;
+  const r = await employerPass({ cycle: main, onlyMissing: false, startedAt });
+  if (topUp) {
+    const ts = (topUp.stats ?? {}) as Record<string, unknown>;
+    r.stats = { ...(r.stats ?? {}), top_up: { cycle: before, status: topUp.status, checked: ts["committees_checked"] ?? null, queued: ts["committees_queued"] ?? null, rows: ts["rows"] ?? null, remaining: ts["remaining"] ?? null } };
+    r.rowsSeen += topUp.rowsSeen; r.rowsChanged += topUp.rowsChanged;
+    if (topUp.status === "partial" && r.status === "success") r.status = "partial";
+  }
+  return r;
+}
+
+async function employerPass(pass: { cycle: number; onlyMissing: boolean; startedAt: number }): Promise<IngestRunResult> {
+  const ctx = createRunContext(SOURCE);
+  const startedAt = pass.startedAt;
   const key = process.env.FEC_API_KEY_EMPLOYER || process.env.FEC_API_KEY;
   if (!key) {
     ctx.extra["skipped"] = "FEC_API_KEY_EMPLOYER and FEC_API_KEY not set";
@@ -72,15 +106,20 @@ export async function ingestFecEmployerTotals(): Promise<IngestRunResult> {
   // Both limits are the spec's (5 and 20); the env names let tests use a handful of committees.
   const FAILURES_IN_A_ROW = Math.max(1, envNumber("FEC_EMPLOYER_FAILURES", DEFAULT_FAILURES_IN_A_ROW));
   const BAD_SHAPE_LIMIT = Math.max(1, envNumber("FEC_EMPLOYER_BAD_SHAPE_LIMIT", DEFAULT_BAD_SHAPE_LIMIT));
-  const cycle = Number(process.env.FEC_EMPLOYER_CYCLE ?? currentCycle());
+  const cycle = pass.cycle;
   const overBudget = () => Date.now() - startedAt > maxMinutes * 60_000;
 
   const queue = await sql<{ committee_fec_id: string }[]>`
     select m.committee_fec_id
       from (select distinct committee_fec_id from member_committees) m
       left join employer_gift_checked g on g.committee_fec_id = m.committee_fec_id and g.cycle = ${cycle}
-     where g.checked_at is null or g.status = 'partial' or g.checked_at < now() - make_interval(days => ${recheckDays})
-     order by g.checked_at asc nulls first, m.committee_fec_id
+     where g.checked_at is null or (g.status = 'partial' and (not ${pass.onlyMissing} or g.last_full_at is null))
+        or (not ${pass.onlyMissing} and g.checked_at < now() - make_interval(days => ${recheckDays}))
+     -- Never read comes first, then a first read that stopped halfway, then a stopped re-read, then
+     -- the weekly re-reads. (Until 2027-01-01 a stopped first read went to the back of the queue,
+     -- behind a day's re-reads, and the page waited on it.)
+     order by case when g.checked_at is null then 0 when g.status = 'partial' and g.last_full_at is null then 1 when g.status = 'partial' then 2 else 3 end,
+              g.checked_at asc nulls first, m.committee_fec_id
   `;
   const [tc] = await sql<{ total_committees: number }[]>`select count(distinct committee_fec_id)::int as total_committees from member_committees`;
   const total_committees = tc?.total_committees ?? 0;
@@ -209,6 +248,7 @@ export async function ingestFecEmployerTotals(): Promise<IngestRunResult> {
 
   const remaining = Math.max(0, queue.length - checked);
   ctx.extra["cycle"] = cycle;
+  ctx.extra["only_missing"] = pass.onlyMissing;
   ctx.extra["committees_total"] = total_committees;
   ctx.extra["committees_queued"] = queue.length;
   ctx.extra["committees_checked"] = checked;

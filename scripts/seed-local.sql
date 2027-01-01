@@ -899,6 +899,12 @@ select 'SEED-IE-' || lpad(n::text, 3, '0'), c.id, c.name, k.id, k.name, k.office
   join (values ('A', 'C00000001', 'ALPHA VICTORY PAC'), ('B', 'C00000002', 'BETA NOTICE FUND'), ('C', 'C00000003', 'GAMMA "EARLY" NOTICES'), ('D', 'C00000004', 'DELTA PRIORITIES <PAC>')) c(key, id, name) on c.key = s.cm
   join (values ('M', 'H0CA00001', 'MARSH, ELENA', 'H', 'CA', '09', 'DEM', 'Elena Marsh'), ('W', 'H0TX00002', 'WHITFIELD, JORDAN', 'H', 'TX', '14', 'REP', 'Jordan Whitfield'),
                ('Z', 'H0NY00003', 'ZETA, CANDIDATE', 'H', 'NY', '03', 'IND', null), ('P', 'P00000001', 'PRESIDENT, PERSON', 'P', 'US', null, 'NPA', null)) k(key, id, name, office, state, district, party, person) on k.key = s.cand;
+-- Cycles (migration 0051). Most rows carry the cycle they were loaded for; rows 41 and up are left
+-- without one, as rows loaded before the column existed, and take it from their spending date.
+-- One row belongs to the next cycle: it is on file and not shown while 2026 is the cycle with money in it.
+update independent_expenditures set cycle = 2026 where sub_id ~ '^SEED-IE-0[0-3][0-9]$' or sub_id = 'SEED-IE-040';
+insert into independent_expenditures (sub_id, committee_fec_id, committee_name, candidate_fec_id, candidate_name, candidate_office, candidate_state, candidate_district, candidate_party, person_id, support_oppose, amount, spent_at, disseminated_at, description, payee_name, is_notice, source_url, cycle)
+values ('SEED-IE-NEXT', 'C00000009', 'IOTA NEXT CYCLE FUND', 'H0CA00001', 'MARSH, ELENA', 'H', 'CA', '09', 'DEM', (select id from people where full_name = 'Elena Marsh'), 'S', 5000, date '2026-12-20', date '2026-12-20', 'Digital advertising', 'Seed payee next', false, 'https://docquery.fec.gov/pdf/seed/next.pdf', 2028);
 -- ── federal assistance (migration 0037; web/src/lib/assistance.ts) ─────────────────────────
 -- 40 awards over 200 days: grants, loans (one with a negative subsidy cost), direct payments, two
 -- masked recipients, exact-name awards to NVIDIA (1) and Lockheed (2), a name nothing else shares,
@@ -1044,6 +1050,10 @@ insert into employer_gift_checked (committee_fec_id, cycle, status, pages_read, 
 select c, y, 'complete', 1, 1, (select count(*) from employer_gift_totals t where t.committee_fec_id = c and t.cycle = y)
   from unnest(array['C00SEED001','C00SEED002','C00SEED004','C00SEED005','C00LEAD001','C00LEAD002','C00LEAD003','C00LEAD004','C00JFC0001','C00JFC0002','C00OTHER001']) as c,
        unnest(array[2026, 2024]) as y;
+-- The turn of a cycle (as on 2027-01-01): the next cycle has been read for two committees only.
+-- The newest cycle on file is then not fully read, and the pages must stay on 2026.
+insert into employer_gift_checked (committee_fec_id, cycle, status, pages_read, pages_total, rows, last_full_at)
+values ('C00SEED001', 2028, 'empty', 1, 1, 0, now()), ('C00SEED002', 2028, 'empty', 1, 1, 0, now());
 
 -- Publish the way production does: migration 0009's gates (house_ptr, sec_form4) are approved, and
 -- every ingest run ends with publish_approved_filings(), which publishes auto_approved filings of

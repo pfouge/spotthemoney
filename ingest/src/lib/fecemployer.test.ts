@@ -2,7 +2,7 @@
 //   npx tsx --test ingest/src/lib/fecemployer.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanFecId, currentCycle, employerUrl, hasEmployerShape, historyRecord, jfcParticipants, jfcQueue, parseEmployerItem, sponsorIds } from "./fecemployer.js";
+import { cleanFecId, currentCycle, readingCycle, employerUrl, hasEmployerShape, historyRecord, jfcParticipants, jfcQueue, parseEmployerItem, sponsorIds } from "./fecemployer.js";
 
 test("cycle is the even year at or after today", () => {
   assert.equal(currentCycle(new Date("2026-12-13T00:00:00Z")), 2026);
@@ -88,4 +88,14 @@ test("jfc queue: never checked first, then stale oldest first, fresh ones left o
   const checked = new Map([["C00000002", now - 40 * day], ["C00000003", now - 5 * day], ["C00000004", now - 90 * day]]);
   assert.deepEqual(jfcQueue(["C00000001", "C00000002", "C00000003", "C00000004", "C00000005"], checked, now, 30), ["C00000001", "C00000005", "C00000004", "C00000002"]);
   assert.deepEqual(jfcQueue([], checked, now, 30), []);
+});
+
+test("the jobs keep reading the cycle that just ended through March of an odd year", () => {
+  const d = (x: string) => new Date(x + "T12:00:00Z");
+  assert.equal(readingCycle(d("2026-12-31")), 2026);
+  assert.equal(readingCycle(d("2027-01-01")), 2026);
+  assert.equal(readingCycle(d("2027-03-31")), 2026);
+  assert.equal(readingCycle(d("2027-04-01")), 2028);
+  assert.equal(readingCycle(d("2028-01-15")), 2028);
+  assert.equal(readingCycle(d("2029-02-01")), 2028);
 });

@@ -23,6 +23,8 @@
 //   7 jfcbudget a time budget that ends before any JFC is read -> partial, yet the links are still derived
 //               from stored participants; and history answers with no jfc_committee key -> failed, nothing written
 //   8 pull      fec_employer_totals reads every committee in member_committees, JFCs of one or of several members included
+//   9 turn      no cycle set: the job reads readingCycle(), a first read that stopped halfway goes first, and the
+//               cycle before is topped up only for committees never read in full (and only if it was ever loaded)
 import { spawn, execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import postgres from "postgres";
@@ -289,9 +291,47 @@ try {
     check(s.stats.committees_checked === got.length && got.length === 9, `every committee in member_committees is read once: 4 principal + 2 leadership + 3 JFC = 9 (${got.length})`);
     await stop();
   }
+
+  // 9 turn of a cycle: no cycle set, so the job reads readingCycle() and tops up the cycle before it
+  {
+    console.log("\n# 9 turn of a cycle");
+    const now = new Date(), y = now.getUTCFullYear();
+    const main = y % 2 === 1 && now.getUTCMonth() < 3 ? y - 1 : (y % 2 === 0 ? y : y + 1);
+    const before = main - 2;
+    const db = cloneDb("stm_eg_turn"); const sql = open(db); await seed(sql);
+    await sql`insert into member_committees (committee_fec_id, person_id, role, source) select fec_id, person_id, 'principal', 'committees' from committees on conflict do nothing`;
+    const all = (await sql`select distinct committee_fec_id from member_committees order by 1`).map((x) => x.committee_fec_id);
+    // the cycle before: read in full for all but the last committee, whose first read stopped halfway
+    for (const c of all.slice(0, -1)) await sql`insert into employer_gift_checked (committee_fec_id, cycle, status, pages_read, pages_total, rows, last_full_at) values (${c}, ${before}, 'complete', 1, 1, 0, now())`;
+    const late = all[all.length - 1];
+    await sql`insert into employer_gift_checked (committee_fec_id, cycle, status, pages_read, pages_total, rows, checked_at) values (${late}, ${before}, 'partial', 1, 3, 100, now())`;
+    // the main cycle: one committee's first read stopped halfway just now; it must not wait behind the others
+    await sql`insert into employer_gift_checked (committee_fec_id, cycle, status, pages_read, pages_total, rows, checked_at) values (${all[0]}, ${main}, 'partial', 1, 3, 100, now())`;
+    const stop = await fake("ok");
+    const r = await run(db, "fec_employer_totals", { FEC_EMPLOYER_CYCLE: "" });
+    const s = await lastStats(sql, "fec_employer_totals");
+    check(r.code === 0 && s.stats.cycle === main && s.stats.only_missing === false, `with no cycle set the main pass reads the ${main} cycle (${s.stats.cycle})`);
+    check(s.stats.top_up?.cycle === before && s.stats.top_up?.checked === 1 && s.stats.top_up?.queued === 1, `the cycle before (${before}) is topped up for the one committee never read in full (${JSON.stringify(s.stats.top_up)})`);
+    const lateRow = (await sql`select status, (last_full_at is not null) as full from employer_gift_checked where committee_fec_id = ${late} and cycle = ${before}`)[0];
+    check(["complete", "capped", "empty"].includes(lateRow?.status) && lateRow.full, `that committee is now read in full for ${before} (${lateRow?.status})`);
+    const mainRows = await sql`select committee_fec_id, status from employer_gift_checked where cycle = ${main}`;
+    check(mainRows.length === all.length && mainRows.every((x) => x.status !== "partial"), `every committee is read for ${main}, the stopped one included (${mainRows.length} of ${all.length})`);
+    const untouched = (await sql`select count(*)::int as n from employer_gift_checked where cycle = ${before} and status = 'complete' and rows = 0`)[0].n;
+    check(untouched === all.length - 1, `committees already read in full for ${before} are not read again (${untouched})`);
+    // a second run has nothing to top up
+    const r2 = await run(db, "fec_employer_totals", { FEC_EMPLOYER_CYCLE: "" });
+    const s2 = await lastStats(sql, "fec_employer_totals");
+    check(r2.code === 0 && s2.stats.top_up == null && s2.stats.committees_checked === 0, `a second run tops up nothing and re-reads nothing (${s2.stats.committees_checked})`);
+    // a cycle this site never loaded is not started by the top-up
+    await sql`delete from employer_gift_checked where cycle = ${before}`;
+    const r3 = await run(db, "fec_employer_totals", { FEC_EMPLOYER_CYCLE: "" });
+    const s3 = await lastStats(sql, "fec_employer_totals");
+    check(r3.code === 0 && s3.stats.top_up == null && (await sql`select count(*)::int as n from employer_gift_checked where cycle = ${before}`)[0].n === 0, "a cycle that was never loaded is not started by the top-up");
+    await stop();
+  }
 } finally {
   for (const s of sqls) await s.end({ timeout: 2 }).catch(() => {});
-  for (const n of ["members", "totals", "budget", "noshape", "down", "limited", "jfcbudget", "nokey", "pull"]) { try { execFileSync("dropdb", ["--if-exists", `stm_eg_${n}`], { env: pgEnv }); } catch { /* ignore */ } }
+  for (const n of ["members", "totals", "budget", "noshape", "down", "limited", "jfcbudget", "nokey", "pull", "turn"]) { try { execFileSync("dropdb", ["--if-exists", `stm_eg_${n}`], { env: pgEnv }); } catch { /* ignore */ } }
 }
 console.log(`\n${checks - failures} of ${checks} checks pass`);
 process.exit(failures ? 1 : 0);

@@ -41,6 +41,8 @@ export interface Expenditure {
   personId: number | null; side: Side | null; amount: number | null;
   spentAt: string | null; disseminatedAt: string | null; description: string | null;
   isNotice: boolean; url: string | null; counted: boolean;
+  /** The election cycle the row was loaded for (migration 0051). Absent on rows built by hand in tests. */
+  cycle?: number | null;
 }
 
 /** Control and direction characters out, white space collapsed, cut at a word with an ellipsis. */
@@ -150,6 +152,34 @@ export function largestSpenders(rows: readonly Expenditure[], limit = SPENDER_RO
 }
 
 /** The FEC cycle (an even year) that holds the newest spending date. */
+/** The cycle a row belongs to: the one it was loaded for, else the even year its spending date falls in or before. */
+export function rowCycle(r: { cycle?: number | null; spentAt: string | null }): number | null {
+  if (r.cycle != null && Number.isFinite(r.cycle)) return r.cycle;
+  if (!r.spentAt) return null;
+  const y = Number(r.spentAt.slice(0, 4));
+  return Number.isFinite(y) ? (y % 2 === 0 ? y : y + 1) : null;
+}
+/**
+ * The one cycle the pages total: the newest whose counted dollars are at least 5% of the cycle
+ * before it. A new cycle opens on 1 January of an odd year with a few rows; until it has real
+ * money in it the cycle that just ended stays on the pages. Cycles are never added together.
+ */
+export const OUTSIDE_CYCLE_MIN_SHARE = 0.05;
+export function chooseOutsideCycle(rows: readonly Expenditure[]): number | null {
+  const by = new Map<number, number>();
+  for (const r of rows) {
+    const c = rowCycle(r);
+    if (c == null) continue;
+    by.set(c, (by.get(c) ?? 0) + (r.counted && inTotals(r) ? Math.max(0, r.amount ?? 0) : 0));
+  }
+  const cs = [...by.keys()].sort((a, b) => b - a);
+  for (let i = 0; i < cs.length; i++) {
+    const own = by.get(cs[i]!)!, before = i + 1 < cs.length ? by.get(cs[i + 1]!)! : 0;
+    if (own > 0 && own >= before * OUTSIDE_CYCLE_MIN_SHARE) return cs[i]!;
+  }
+  return cs[0] ?? null;
+}
+
 export function cycleOf(rows: readonly Expenditure[]): number | null {
   let max: string | null = null;
   for (const r of rows) if (r.spentAt && (!max || r.spentAt > max)) max = r.spentAt;

@@ -6,6 +6,7 @@
 //       npx tsx --test ingest/src/sources/senate_lda.test.ts
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { dailyFilingYears as lda_years } from "./senate_lda.js";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { mergeGaps, minPosted, cursorBefore } from "./senate_lda.js";
@@ -166,4 +167,30 @@ e2e("an explicit LDA_MAX_PAGES still caps the newest-first pass, and the gap is 
   const healed = await run("60");
   assert.equal(healed.status, "success");
   assert.equal(await stored(), total);
+});
+
+test("the daily pass reads last year and this year", () => {
+  assert.deepEqual(lda_years(new Date("2027-01-01T12:00:00Z")), [2026, 2027]);
+  assert.deepEqual(lda_years(new Date("2027-12-31T23:00:00Z")), [2026, 2027]);
+});
+
+e2e("with no year set, a report about last year that is posted this year is stored", async () => {
+  const keep = process.env.LDA_FILING_YEAR;
+  delete process.env.LDA_FILING_YEAR;
+  try {
+    const sql = sqlMod.getDb();
+    const before = await stored();
+    total += 30; // the fake's filings are all filing_year 2026; the clock says a later year
+    const r = await run("60");
+    assert.equal(r.status, "success");
+    const years = r.stats!["filing_years"] as number[];
+    assert.equal(years.length, 2);
+    assert.equal(years[1]! - years[0]!, 1);
+    const per = r.stats!["per_year"] as Record<string, { pages: number; caught_up: boolean }>;
+    assert.ok(Object.values(per).every((p) => p.caught_up));
+    assert.equal(await stored(), before + 30);
+    void sql;
+  } finally {
+    if (keep != null) process.env.LDA_FILING_YEAR = keep;
+  }
 });

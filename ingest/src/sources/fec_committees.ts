@@ -22,6 +22,7 @@
 // call volume; FEC_TOP_PACS (default 200) and the ingest matrix in ingest.yml keep it inside
 // the job budget. Set FEC_CYCLE to override the cycle (default: current even year).
 
+import { readingCycle } from "../lib/fecemployer.js";
 import { fetchJson } from "../lib/http.js";
 import { scrubDeep } from "../lib/sanitize.js";
 import { createRunContext } from "../lib/run.js";
@@ -45,10 +46,6 @@ interface CandidatesPage { pagination?: { pages?: number; page?: number }; resul
 interface PacTotal { committee_id: string; committee_name?: string | null; receipts?: number | null; committee_type?: string | null; party?: string | null }
 interface TotalsPage { pagination?: { pages?: number; page?: number }; results?: PacTotal[] }
 
-function currentCycle(): number {
-  const y = new Date().getUTCFullYear();
-  return y % 2 === 0 ? y : y + 1;
-}
 
 export async function ingestFecCommittees(): Promise<IngestRunResult> {
   const sql = getDb();
@@ -64,7 +61,7 @@ export async function ingestFecCommittees(): Promise<IngestRunResult> {
     return { source: SOURCE, rowsSeen: 0, rowsChanged: 0, status: "success", stats: ctx.stats() };
   }
   const key = apiKey;
-  const cycle = Number(process.env.FEC_CYCLE ?? currentCycle());
+  const cycle = Number(process.env.FEC_CYCLE ?? readingCycle());
   const topPacs = Number(process.env.FEC_TOP_PACS ?? 200);
   ctx.extra["cycle"] = cycle;
 

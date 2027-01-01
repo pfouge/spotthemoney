@@ -36,6 +36,7 @@
 // FEC_IE_MIN_GAP_MS (3700: about 970 requests an hour at most, under the key's 1,000),
 // FEC_IE_RETRIES (1).
 
+import { currentCycle, readingCycle } from "../lib/fecemployer.js";
 import { fetchJson } from "../lib/http.js";
 import { scrubDeep } from "../lib/sanitize.js";
 import { createRunContext } from "../lib/run.js";
@@ -51,16 +52,24 @@ const API = (process.env.FEC_API_BASE ?? "https://api.open.fec.gov/v1").replace(
 const ROSTER_URL = process.env.CONGRESS_ROSTER_URL ?? "https://unitedstates.github.io/congress-legislators/legislators-current.json";
 const BATCH = 200;
 
-function currentCycle(): number {
-  const y = new Date().getUTCFullYear();
-  return y % 2 === 0 ? y : y + 1;
-}
 
 function envNumber(name: string, fallback: number): number {
   const raw = process.env[name];
   if (raw == null || raw === "") return fallback;
   const n = Number(raw);
   return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * Which cycle this run reads. Outside groups spend in the new cycle from its first day (special
+ * elections), while reports for the cycle that just ended are still arriving, so in the months
+ * readingCycle() stays on the ended cycle this job takes turns: the ended cycle on odd days of
+ * the month, the new one on even days. Each cycle keeps its own catch-up state and its rows carry
+ * their cycle (migration 0051), so the two never mix.
+ */
+export function ieCycle(now: Date = new Date()): number {
+  const ended = readingCycle(now), next = currentCycle(now);
+  return ended === next || now.getUTCDate() % 2 === 1 ? ended : next;
 }
 
 interface PrevState { cycle: number | null; complete: boolean; cursor: Record<string, string> | null }
@@ -85,7 +94,7 @@ export async function ingestFecIndependentExpenditures(): Promise<IngestRunResul
   }
   const key = apiKey;
   const startedAt = Date.now();
-  const cycle = Number(process.env.FEC_CYCLE ?? currentCycle());
+  const cycle = Number(process.env.FEC_CYCLE ?? ieCycle());
   const maxRequests = Math.max(1, Math.floor(envNumber("FEC_IE_MAX_REQUESTS", 140)));
   const budgetMin = envNumber("FEC_IE_MAX_MINUTES", 12);
   const budgetMs = budgetMin > 0 ? budgetMin * 60_000 : null;
@@ -170,7 +179,7 @@ export async function ingestFecIndependentExpenditures(): Promise<IngestRunResul
   const write = async (rows: IeRow[]): Promise<void> => {
     const items = rows.map((r) => {
       const clean = scrubDeep(r);
-      return { ...clean, person_id: personFor(clean.candidate_fec_id) };
+      return { ...clean, person_id: personFor(clean.candidate_fec_id), cycle };
     });
     for (let i = 0; i < items.length; i += BATCH) {
       const chunk = items.slice(i, i + BATCH);
@@ -179,7 +188,7 @@ export async function ingestFecIndependentExpenditures(): Promise<IngestRunResul
           insert into independent_expenditures ${sql(chunk,
             "sub_id", "committee_fec_id", "committee_name", "candidate_fec_id", "candidate_name", "candidate_office",
             "candidate_state", "candidate_district", "candidate_party", "person_id", "support_oppose", "amount",
-            "spent_at", "disseminated_at", "description", "payee_name", "is_notice", "source_url")}
+            "spent_at", "disseminated_at", "description", "payee_name", "is_notice", "source_url", "cycle")}
           on conflict (sub_id) do update set
             committee_fec_id = excluded.committee_fec_id, committee_name = excluded.committee_name,
             candidate_fec_id = excluded.candidate_fec_id, candidate_name = excluded.candidate_name,
@@ -188,7 +197,8 @@ export async function ingestFecIndependentExpenditures(): Promise<IngestRunResul
             person_id = coalesce(excluded.person_id, independent_expenditures.person_id),
             support_oppose = excluded.support_oppose, amount = excluded.amount, spent_at = excluded.spent_at,
             disseminated_at = excluded.disseminated_at, description = excluded.description,
-            payee_name = excluded.payee_name, is_notice = excluded.is_notice, source_url = excluded.source_url
+            payee_name = excluded.payee_name, is_notice = excluded.is_notice, source_url = excluded.source_url,
+            cycle = excluded.cycle
           where (independent_expenditures.committee_fec_id, independent_expenditures.committee_name,
                  independent_expenditures.candidate_fec_id, independent_expenditures.candidate_name,
                  independent_expenditures.candidate_office, independent_expenditures.candidate_state,
@@ -197,13 +207,13 @@ export async function ingestFecIndependentExpenditures(): Promise<IngestRunResul
                  independent_expenditures.amount, independent_expenditures.spent_at,
                  independent_expenditures.disseminated_at, independent_expenditures.description,
                  independent_expenditures.payee_name, independent_expenditures.is_notice,
-                 independent_expenditures.source_url)
+                 independent_expenditures.source_url, independent_expenditures.cycle)
             is distinct from
                 (excluded.committee_fec_id, excluded.committee_name, excluded.candidate_fec_id, excluded.candidate_name,
                  excluded.candidate_office, excluded.candidate_state, excluded.candidate_district, excluded.candidate_party,
                  coalesce(excluded.person_id, independent_expenditures.person_id), excluded.support_oppose,
                  excluded.amount, excluded.spent_at, excluded.disseminated_at, excluded.description,
-                 excluded.payee_name, excluded.is_notice, excluded.source_url)
+                 excluded.payee_name, excluded.is_notice, excluded.source_url, excluded.cycle)
           returning (xmax = 0) as inserted`) as unknown as { inserted: boolean }[];
         for (const r of res) { if (r.inserted) c.rows_new!++; else c.rows_updated!++; }
         ctx.rowsChanged += res.length;

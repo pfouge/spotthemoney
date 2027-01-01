@@ -9,8 +9,7 @@ import { companyPath, mainTicker, personPath } from "./flagship-core";
 import { pageSecurities } from "./onepage";
 import {
   EMPLOYER_ALIASES, BLOCKED_KEYS, GiftAggregator, buildMatcher, creditedCommittees, finishCycle, gateFor, emptyEmployerGifts,
-  type Checked, type EmployerGifts, type MemberCommittee, type MemberInfo, type PageCompany,
-} from "./employergifts";
+  type Checked, type EmployerGifts, type MemberCommittee, type MemberInfo, type PageCompany, chooseCycle } from "./employergifts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Sql = any;
@@ -52,8 +51,11 @@ export async function loadEmployerGifts(sql: Sql, m: Flagship, builtAt: string):
   const chk: Checked[] = checked.map((c) => ({ committeeId: c.committee_fec_id, cycle: Number(c.cycle), status: c.status, fullRead: !!c.full_read }));
   const allCycles = [...new Set(chk.map((c) => c.cycle))].sort((a, b) => b - a);
   if (!allCycles.length) { out.gate = gateFor(ids, chk, new Date(builtAt).getUTCFullYear()); return out; }
-  out.gate = gateFor(ids, chk, allCycles[0]);
+  // A cycle is shown once every credited committee has been read for it. The newest cycle on file
+  // need not be that one: at the turn of a cycle the new one is being read for the first time
+  // while the one that just ended is complete, and that one stays on the pages.
   const passing = allCycles.filter((c) => gateFor(ids, chk, c).ok);
+  out.gate = gateFor(ids, chk, passing[0] ?? allCycles[0]!);
   if (!out.gate.ok) return out;
 
   // The company a ticker's page belongs to, through the same helpers every other page uses.
@@ -74,8 +76,12 @@ export async function loadEmployerGifts(sql: Sql, m: Flagship, builtAt: string):
     }
     out.results.set(cycle, finishCycle(agg, cycle, people, matcher));
   }
+  const chosen = chooseCycle(passing, new Map(passing.map((c) => [c, out.results.get(c)?.stats.all.cents ?? 0])));
   out.cycles = passing;
-  out.cycle = allCycles[0];
-  out.shown = out.results.has(allCycles[0]);
+  out.cycle = chosen;
+  out.gate = chosen != null ? gateFor(ids, chk, chosen) : out.gate;
+  out.shown = chosen != null && out.results.has(chosen);
+  const reading = allCycles.filter((c) => !passing.includes(c)).map((c) => { const g = gateFor(ids, chk, c); return `${c} (${g.read} of ${g.committees} read)`; });
+  if (reading.length || (chosen != null && chosen !== passing[0])) console.log(`[web] employer gifts cycles: shown ${chosen}; fully read ${passing.join(", ") || "none"}; still being read ${reading.join(", ") || "none"}`);
   return out;
 }
