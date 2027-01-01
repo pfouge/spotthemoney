@@ -13,8 +13,19 @@ export interface MarketIndexable { insiders: MarketEntry[]; stocks: MarketEntry[
 
 export const SITEMAP_URL_LIMIT = 10000;
 
-/** Empty when there is no database, or migration 0020 is not applied yet. Never throws. */
-export async function getMarketIndexable(): Promise<MarketIndexable> {
+let marketOnce: Promise<MarketIndexable> | null = null;
+
+/**
+ * Empty when there is no database, or migration 0020 is not applied yet. Never throws.
+ * Read once per build: three sitemap files ask for it, and each read is three joins over every
+ * insider row (they go through filings_live_idx, migration 0052; without it each one read the
+ * whole filings table).
+ */
+export function getMarketIndexable(): Promise<MarketIndexable> {
+  return (marketOnce ??= readMarketIndexable());
+}
+
+async function readMarketIndexable(): Promise<MarketIndexable> {
   const sql = flagshipSql();
   const none: MarketIndexable = { insiders: [], stocks: [], companies: [] };
   if (!sql) return none;

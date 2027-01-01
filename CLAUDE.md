@@ -5339,3 +5339,29 @@ job stop reading the one that just ended.**
 - **House PTR job:** a failed fetch of the new year's index in the first 15 days of January is recorded
   (`index_missing_<year>`) and is not a failure (`new_year_index_may_be_missing`; `ingest/py/test_new_year_index.py`).
 - **Methodology:** the House coverage line uses last year until a report filed this year is on file.
+
+### Older filings are loaded; the build reads filings through two partial indexes (2027-01-01, evening)
+
+- **History load finished** (`form4-bulk.yml`, scope history, 2020 Q4 to 2025 Q3): about 930,000 filings and 2.1
+  million rows, `filings.scope = 'history'`, never published. Every run after the name fix: no filing left without a
+  name. Gaps: amendments whose original is not on file (`stats.amendments_unmatched`, about 2,300); filings about a
+  company with no ticker here have no security (about 167,000 filings), so the tester cannot price them until a
+  price provider gives a symbol history. Database size went from 2.9 GB to about 4.6 GB (8 GB is included in the plan).
+- **The build slowed down**, from 14 minutes to over 20 while loaders were writing. Cause: `filings` grew from 0.3 GB
+  to 1.4 GB (the stored payload is about 1 KB a row) and the database has 1 GB of memory. No page reads a history
+  row, but every build query through `od_vis()` or the `site_filings` view had no index to use and read the whole
+  table (about 25 queries a build).
+- **Migration 0052**: `filings_live_idx` (rows with `scope <> 'history'`) and `filings_site_idx` (the rows of the
+  `site_filings` view), each on `(id)` with the columns the build's joins and filters read. **A partial index is used
+  only when the planner can prove the query implies its predicate.** `od_vis` is inlined and states
+  `f_scope <> 'history'`; `scope = 'market'` implies it; the view's WHERE clause does not, which is why
+  `filings_site_idx` repeats that clause word for word. **If the view's WHERE clause changes, change the index in the
+  same migration. A new build query on `filings` must state one of the two predicates, or it reads 1.4 GB.**
+  Next free migration number: 0053.
+- `coverage.ts` counts history filings from the `(source, scope)` index and history transactions as "rows whose
+  filing is not in `filings_live_idx`", so the count never reads a history row.
+- `deploy.yml` has a 45-minute limit (was 25). After a bulk load, run `analyze` on `filings`, `transactions` and
+  `people` (the planner's row counts were stale for hours).
+- Still slow and not new: three `inst_holdings` queries (about 70 seconds a build together) and the market stock
+  sitemap query with `od_stock_page` (about 25 seconds).
+- `form4-notes.yml` re-reads stored Form 4 filings for the footnote ids (about 8,700 a run; it restarts itself).

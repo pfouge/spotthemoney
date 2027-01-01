@@ -134,9 +134,13 @@ async function load(): Promise<Coverage> {
              (select count(*) from transactions t join filings f on f.id = t.filing_id where f.source::text = 'sec_form4' and f.scope = 'market')::int as transactions`;
     c.marketScope = { filings: m.filings, transactions: m.transactions };
     // History filings are shown nowhere and counted in no other figure here: their own line.
+    // Two counts that never read a history row itself (the table is over a gigabyte of them): the
+    // filings from the (source, scope) index, the transactions as "every row whose filing is not in
+    // the index of filings a page can show" (filings_live_idx, migration 0052).
     const [h] = await sql<{ filings: number; transactions: number }[]>`
-      select count(distinct f.id)::int as filings, count(t.id)::int as transactions
-        from filings f left join transactions t on t.filing_id = f.id where f.source::text = 'sec_form4' and f.scope = 'history'`;
+      select (select count(*) from filings where source = 'sec_form4' and scope = 'history')::int as filings,
+             (select count(*) from transactions t
+               where not exists (select 1 from filings f where f.id = t.filing_id and f.scope <> 'history'))::int as transactions`;
     if (h.filings > 0) Object.assign(c.marketScope, { historyFilings: h.filings, historyTransactions: h.transactions });
   });
   // Form 144 notices and Schedules 13D/13G: stored by their own daily jobs. Each table is read
