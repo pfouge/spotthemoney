@@ -16,4 +16,12 @@
 create index if not exists filings_person_source_scope_idx on filings (filer_person_id, source, scope);
 drop index if exists filings_filer_person_idx;
 
+-- The second question ("any filing that is not a market or history Form 4?") gets an index that
+-- holds only such filings, under the test's own wording (as filings_site_idx repeats the view's,
+-- migration 0052). For a person with none the index has no entry, so the answer costs one lookup
+-- however many older filings the person has, whether or not the table was vacuumed lately.
+create index if not exists filings_site_person_idx
+    on filings (filer_person_id)
+    where not (source = 'sec_form4' and scope in ('market', 'history'));
+
 analyze filings;
