@@ -303,7 +303,7 @@ export function groupPositions(file: MonthFile, rollId: number): { position: Pos
 // ── CSV ───────────────────────────────────────────────────────────────────────────────────
 export const CSV_COLUMNS: Column<Roll>[] = [
   { key: "chamber", about: "house or senate.", get: (r) => r.chamber },
-  { key: "congress", about: "Number of the Congress (119 for 2025 and 2026).", get: (r) => r.congress },
+  { key: "congress", about: "Number of the Congress (119 for 2025 and 2026, 120 for 2027 and 2028).", get: (r) => r.congress },
   { key: "session", about: "Session of that Congress (1 or 2). Roll call numbers restart every session.", get: (r) => r.session },
   { key: "roll_number", about: "Roll call number within the chamber, congress and session.", get: (r) => r.roll },
   { key: "date", about: "The day of the vote (YYYY-MM-DD).", get: (r) => r.date },

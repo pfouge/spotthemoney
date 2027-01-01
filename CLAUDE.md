@@ -5376,3 +5376,34 @@ job stop reading the one that just ended.**
 - Still slow and not new: three `inst_holdings` queries (about 70 seconds a build together) and the market stock
   sitemap query with `od_stock_page` (about 25 seconds).
 - `form4-notes.yml` re-reads stored Form 4 filings for the footnote ids (about 8,700 a run; it restarts itself).
+
+### Ready for the 120th Congress, which begins 2027-01-03 (2027-01-01, night)
+
+Found while reading why `congress_votes` had ended `partial` every day since late December.
+
+- **House roll calls would have stopped loading.** The House Clerk now answers a roll call that does not exist with
+  HTTP 500 (checked in a browser on 2027-01-01: `/evs/2025/roll363.xml`, `/evs/2026/roll384.xml` and
+  `/evs/2027/roll001.xml` answer 500 while `roll383` is served). It used to answer 404, then a web page. The job
+  probes past the newest roll of every year from 2025 on, so the 500s after the last roll of 2025 counted as five
+  failures in a row and ended the House pass before it reached 2026 or 2027. Now, once the Clerk has served a roll in
+  the run, a 500 for a roll past the newest one is "no such roll" (`stats.house_probe_500`). A Clerk that serves
+  nothing still ends the run `failed`.
+- **The Senate menu of a session that has not begun is another session's menu.** `vote_menu_120_1.xml` answered
+  with the 340 votes of 119-2. The job now reads `<congress>` and `<session>` in the menu (`senateMenuSession`,
+  `ingest/src/lib/votes.ts`) and skips a menu that is not the one it asked for (`stats.senate_menu_other_session`).
+- **Members who leave were never marked as having left.** `congress_roster` visits the members in the current
+  file only, so a member who dropped out of it kept an open role: five people on 2027-01-01, and it would have been
+  everyone who left with the 119th Congress. `closeEndedRoles` now closes the role at the end of the member's last
+  term in that chamber (from the historical file, by Bioguide ID), and closes the old chamber's role of a member
+  who moved to the other chamber. Guards: fewer than `ROSTER_MIN_MEMBERS` (500) in the current file, or more than
+  `DEPARTED_MAX` (200) departures in one run, closes nobody. Stats `departed_found`, `departed_closed`,
+  `departed_unresolved` (not in the historical file yet: tried again next run), `moved_chamber_closed`.
+- **Committee seats of a departed member are left out of the build** (`flagship.ts`, the seats query): the stored
+  seats are replaced only when the source's file has at least 500 seats, and at the start of a Congress it is empty
+  for weeks.
+- Fakes: `scripts/fake-congress-votes.mjs` has `FAKE_HOUSE_MISSING=500`, `FAKE_HOUSE_2027`, `FAKE_SENATE_STALE`,
+  `FAKE_SENATE_120`. The roster pass was run against the real roster files (reachable from the cloud sandbox at
+  `raw.githubusercontent.com/unitedstates/congress-legislators/gh-pages/`) and a changed copy of them.
+- **To watch in January 2027:** the first House and Senate roll calls of the 120th Congress on `/congress-votes/`
+  (the page hides itself if the newest roll call is over 60 days old); `departed_closed` on the first roster run
+  after the dataset's maintainers move the departed members to the historical file; the committee file coming back.

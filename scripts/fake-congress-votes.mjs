@@ -16,6 +16,12 @@
 // mode "down":    every request answers 503.
 // mode "noshape": every request answers 200 with a body that has none of the vote layouts.
 // env FAKE_SLOW_MS: wait this long before each answer (to hit a time budget).
+// env FAKE_HOUSE_MISSING=500: a House roll that does not exist answers HTTP 500 text/plain, as the
+//   Clerk has done since late 2026 (default: 404).
+// env FAKE_HOUSE_2027=N: the House has rolls 1-N for 2027 (120th Congress, 1st session).
+// env FAKE_SENATE_STALE=1: as senate.gov does, the menu address of a session that has not begun
+//   answers with the newest menu (119-2), and a vote file that does not exist answers an HTML page.
+// env FAKE_SENATE_120=N: the Senate has votes 1-N for (120, 1).
 // GET /__hits answers a JSON map of request path -> count.
 import { createServer } from "node:http";
 
@@ -24,7 +30,8 @@ const mode = process.argv[3] ?? "ok";
 const slow = Number(process.env.FAKE_SLOW_MS ?? 0);
 const hits = {};
 
-const HOUSE = { 2025: 5, 2026: 4 };
+const HOUSE = { 2025: 5, 2026: 4, ...(Number(process.env.FAKE_HOUSE_2027) > 0 ? { 2027: Number(process.env.FAKE_HOUSE_2027) } : {}) };
+const SENATE_120 = Number(process.env.FAKE_SENATE_120 ?? 0);
 const SENATE = { "1": [1, 2, 3, 4], "2": [1, 2, 3, 9] };
 const SENATE_FILES = { "1": [1, 2, 3, 4], "2": [1, 2, 3] };
 
@@ -33,8 +40,8 @@ const LONG = ["January", "February", "March", "April", "May", "June", "July", "A
 const pad = (n, w) => String(n).padStart(w, "0");
 
 function houseXml(year, roll) {
-  const congress = 119;
-  const session = year === 2025 ? 1 : 2;
+  const congress = year >= 2027 ? 120 : 119;
+  const session = year % 2 === 1 ? 1 : 2;
   const aye = year === 2025 && roll === 3;
   const y = aye ? "Aye" : "Yea";
   const n = aye ? "No" : "Nay";
@@ -54,8 +61,8 @@ function houseXml(year, roll) {
 <rollcall-vote><vote-metadata><majority>R</majority><congress>${congress}</congress><session>${session === 1 ? "1st" : "2nd"}</session><chamber>U.S. House of Representatives</chamber><rollcall-num>${roll}</rollcall-num><legis-num>${aye ? "H R 1" : "QUORUM"}</legis-num><vote-question>On Passage</vote-question><vote-type>YEA-AND-NAY</vote-type><vote-result>Passed</vote-result><action-date>${day}-${MONTH[(roll + 1) % 12]}-${year}</action-date><action-time time-etz="13:00">1:00 PM</action-time><vote-desc>Test &amp; description ${year}-${roll}</vote-desc><vote-totals><totals-by-vote><yea-total>${count(y)}</yea-total><nay-total>${count(n)}</nay-total><present-total>${count("Present")}</present-total><not-voting-total>${count("Not Voting")}</not-voting-total></totals-by-vote></vote-totals></vote-metadata><vote-data>${rows}</vote-data></rollcall-vote>`;
 }
 
-function senateXml(session, roll) {
-  const year = session === "1" ? 2025 : 2026;
+function senateXml(session, roll, congress = 119) {
+  const year = congress === 120 ? 2027 : session === "1" ? 2025 : 2026;
   const members = [
     ["Alsobrooks (D-MD)", "Yea", "S428"],
     ["Barrasso (R-WY)", "Nay", "S300"],
@@ -64,14 +71,15 @@ function senateXml(session, roll) {
   const rows = members.map(([full, cast, lis]) => `<member><member_full>${full}</member_full><vote_cast>${cast}</vote_cast><lis_member_id>${lis}</lis_member_id></member>`).join("");
   const mm = LONG[(roll + 1) % 12];
   return `<?xml version="1.0" encoding="UTF-8"?>
-<roll_call_vote><congress>119</congress><session>${session}</session><congress_year>${year}</congress_year><vote_number>${pad(roll, 5)}</vote_number><vote_date>${mm} ${3 + roll}, ${year}, 02:54 PM</vote_date><vote_question_text>On the Motion</vote_question_text><question>On the Motion</question><vote_document_text>Senate test description ${year}-${roll}</vote_document_text><vote_result>Agreed to</vote_result><majority_requirement>1/2</majority_requirement><document><document_congress>119</document_congress><document_type>S.</document_type><document_number>${roll}</document_number><document_name>S. ${roll}</document_name></document><count><yeas>1</yeas><nays>1</nays><present></present><absent>1</absent></count><members>${rows}</members></roll_call_vote>`;
+<roll_call_vote><congress>${congress}</congress><session>${session}</session><congress_year>${year}</congress_year><vote_number>${pad(roll, 5)}</vote_number><vote_date>${mm} ${3 + roll}, ${year}, 02:54 PM</vote_date><vote_question_text>On the Motion</vote_question_text><question>On the Motion</question><vote_document_text>Senate test description ${year}-${roll}</vote_document_text><vote_result>Agreed to</vote_result><majority_requirement>1/2</majority_requirement><document><document_congress>119</document_congress><document_type>S.</document_type><document_number>${roll}</document_number><document_name>S. ${roll}</document_name></document><count><yeas>1</yeas><nays>1</nays><present></present><absent>1</absent></count><members>${rows}</members></roll_call_vote>`;
 }
 
-function menuXml(session) {
-  const year = session === "1" ? 2025 : 2026;
-  const rows = [...SENATE[session]].reverse().map((n) => `<vote><vote_number>${pad(n, 5)}</vote_number><vote_date>18-Dec</vote_date><issue>S. ${n}</issue><question>On the Motion</question><result>Agreed to</result><vote_tally><yeas>1</yeas><nays>1</nays></vote_tally><title>Test</title></vote>`).join("");
+function menuXml(session, congress = 119) {
+  const year = congress === 120 ? 2027 : session === "1" ? 2025 : 2026;
+  const list = congress === 120 ? Array.from({ length: SENATE_120 }, (_, i) => i + 1) : SENATE[session];
+  const rows = [...list].reverse().map((n) => `<vote><vote_number>${pad(n, 5)}</vote_number><vote_date>18-Dec</vote_date><issue>S. ${n}</issue><question>On the Motion</question><result>Agreed to</result><vote_tally><yeas>1</yeas><nays>1</nays></vote_tally><title>Test</title></vote>`).join("");
   return `<?xml version="1.0" encoding="UTF-8"?>
-<vote_summary><congress>119</congress><session>${session}</session><congress_year>${year}</congress_year><votes>${rows}</votes></vote_summary>`;
+<vote_summary><congress>${congress}</congress><session>${session}</session><congress_year>${year}</congress_year><votes>${rows}</votes></vote_summary>`;
 }
 
 const legislators = JSON.stringify([
@@ -97,15 +105,23 @@ const server = createServer((req, res) => {
   if (m) {
     const year = Number(m[1]);
     const roll = Number(m[2]);
-    return HOUSE[year] && roll >= 1 && roll <= HOUSE[year] ? send(200, houseXml(year, roll)) : (process.env.FAKE_HOUSE_SOFT404 ? send(200, "<html><body>Page not found</body></html>", "text/html") : send(404, "not found", "text/plain"));
+    if (HOUSE[year] && roll >= 1 && roll <= HOUSE[year]) return send(200, houseXml(year, roll));
+    if (process.env.FAKE_HOUSE_MISSING === "500") return send(500, "An error occurred while processing your request.", "text/plain");
+    return process.env.FAKE_HOUSE_SOFT404 ? send(200, "<html><body>Page not found</body></html>", "text/html") : send(404, "not found", "text/plain");
   }
   m = /^\/legislative\/LIS\/roll_call_lists\/vote_menu_119_([12])\.xml$/.exec(path);
   if (m) return send(200, menuXml(m[1]));
+  if (path === "/legislative/LIS/roll_call_lists/vote_menu_120_1.xml" && SENATE_120 > 0) return send(200, menuXml("1", 120));
+  const stale = process.env.FAKE_SENATE_STALE === "1";
+  if (stale && /^\/legislative\/LIS\/roll_call_lists\/vote_menu_\d+_[12]\.xml$/.test(path)) return send(200, menuXml("2"));
+  m = /^\/legislative\/LIS\/roll_call_votes\/vote1201\/vote_120_1_(\d{5})\.xml$/.exec(path);
+  if (m && Number(m[1]) >= 1 && Number(m[1]) <= SENATE_120) return send(200, senateXml("1", Number(m[1]), 120));
   m = /^\/legislative\/LIS\/roll_call_votes\/vote119([12])\/vote_119_([12])_(\d{5})\.xml$/.exec(path);
   if (m && m[1] === m[2]) {
     const roll = Number(m[3]);
-    return SENATE_FILES[m[1]].includes(roll) ? send(200, senateXml(m[1], roll)) : send(404, "not found", "text/plain");
+    if (SENATE_FILES[m[1]].includes(roll)) return send(200, senateXml(m[1], roll));
   }
+  if (stale && /^\/legislative\/LIS\/roll_call_votes\//.test(path)) return send(200, "<html><body>U.S. Senate: page not found</body></html>", "text/html");
   return send(404, "not found", "text/plain");
 });
 server.listen(port, "127.0.0.1", () => console.log(`fake congress votes (${mode}) on ${port}`));

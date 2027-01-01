@@ -27,6 +27,10 @@ const COMMITTEES_URL = "https://unitedstates.github.io/congress-legislators/comm
 const MEMBERSHIP_URL = "https://unitedstates.github.io/congress-legislators/committee-membership-current.json";
 /** Fewer assignments than this means a broken file, not an empty Congress: keep what is stored. */
 export const MIN_MEMBERSHIP_ROWS = 500;
+/** A current file with fewer members than this is treated as broken: nobody's role is closed from it. */
+export const ROSTER_MIN_MEMBERS = 500;
+/** More departures than this in one run is treated as a broken file too (a new Congress replaces about 100). */
+export const DEPARTED_MAX = 200;
 /** A filer is only looked for among members whose last term ended this recently. */
 export const FORMER_MEMBER_YEARS = 4;
 
@@ -71,6 +75,17 @@ export function districtForTerm(term: Pick<LegislatorTerm, "type" | "district">)
   if (term.type !== "rep") return null;
   if (term.district === null || term.district === undefined) return null;
   return String(term.district);
+}
+
+/**
+ * The day a member's service in `chamber` ended: the end date of their last term there, when that
+ * date is before `today`; null while the term runs (or when there is no such term). Used to close
+ * the role of a member who has left the current file, or who moved to the other chamber.
+ */
+export function serviceEnded(member: Pick<Legislator, "terms"> | undefined, chamber: Chamber, today: string): string | null {
+  const terms = (member?.terms ?? []).filter((t) => chamberForTermType(t.type) === chamber);
+  const last = terms[terms.length - 1];
+  return last?.end && last.end < today ? last.end : null;
 }
 
 /** The last entry in terms[] is the member's current term, per the dataset's convention. */
@@ -470,8 +485,21 @@ export async function ingestCongressRoster(): Promise<IngestRunResult> {
     }
   }
 
+  // The historical file (about 13 MB) is fetched at most once a run, and only when a pass needs it.
+  let historicalOnce: Promise<Legislator[]> | null = null;
+  const loadHistorical = (): Promise<Legislator[]> =>
+    (historicalOnce ??= fetchJson<Legislator[]>(process.env.CONGRESS_ROSTER_HISTORICAL_URL ?? HISTORICAL_URL).then((h) => { ctx.extra.historical_rows = h.length; return h; }));
+
   try {
-    await linkUnlinkedFilers(sql, ctx, legislators);
+    await closeEndedRoles(sql, ctx, legislators, loadHistorical);
+  } catch (err) {
+    // Never fail the roster over this pass; the next run tries again.
+    ctx.extra.departed_error = 1;
+    console.error(`congress_roster: departed-member pass failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  try {
+    await linkUnlinkedFilers(sql, ctx, legislators, loadHistorical);
   } catch (err) {
     // Never fail the roster over the former-member pass; the next run tries again.
     ctx.extra.former_members_error = 1;
@@ -532,12 +560,78 @@ async function syncCommittees(sql: Sql, ctx: RunContext): Promise<void> {
 }
 
 /**
+ * Roles that have ended and are still open here. Two cases, both by Bioguide ID, never by name:
+ *
+ *  1. A member who is no longer in the current file (left at the end of a Congress, resigned,
+ *     died). The walk above only visits members in the file, so without this pass their role
+ *     stayed open and the site went on showing them as sitting members: five people on
+ *     2027-01-01, and it would have been every member who left with the 119th Congress on
+ *     2027-01-03. The end date is the end of their last term in that chamber, from the historical
+ *     file. A member the historical file does not have yet is left as is and counted.
+ *  2. A sitting member with an open role in the OTHER chamber (a representative who became a
+ *     senator): the old chamber's role is closed at the end of their last term there.
+ *
+ * Nothing is deleted: a closed role keeps its party, state and dates, and the person's page says
+ * "left office". Guards: a current file with fewer than ROSTER_MIN_MEMBERS members, or more than
+ * DEPARTED_MAX departures in one run, is treated as a broken file and closes nobody.
+ */
+async function closeEndedRoles(sql: Sql, ctx: RunContext, current: Legislator[], loadHistorical: () => Promise<Legislator[]>): Promise<void> {
+  ctx.extra.departed_closed = 0;
+  ctx.extra.moved_chamber_closed = 0;
+  if (current.length < ROSTER_MIN_MEMBERS) { ctx.extra.departed_skipped = `the current file has ${current.length} members (fewer than ${ROSTER_MIN_MEMBERS})`; return; }
+  const today = new Date().toISOString().slice(0, 10);
+  const byId = new Map(current.map((m) => [m.id?.bioguide, m] as const).filter(([k]) => !!k));
+
+  const open = await sql<{ id: number; bioguide_id: string; full_name: string; chamber: Chamber }[]>`
+    select r.id, p.bioguide_id, p.full_name, r.chamber::text as chamber
+      from person_roles r join people p on p.id = r.person_id
+     where r.role_kind = 'congress' and r.chamber is not null and p.bioguide_id is not null
+       and (r.valid_to is null or r.valid_to >= current_date)
+     order by r.id`;
+
+  // 2. sitting members with an open role in the other chamber
+  let moved = 0;
+  for (const r of open) {
+    const m = byId.get(r.bioguide_id);
+    if (!m) continue;
+    const now = currentTerm(m.terms ?? []);
+    const nowChamber = now ? chamberForTermType(now.type) : null;
+    if (!nowChamber || nowChamber === r.chamber) continue;
+    const ended = serviceEnded(m, r.chamber, today);
+    if (!ended) continue;
+    await sql`update person_roles set valid_to = ${ended}::date where id = ${r.id}`;
+    moved++; ctx.rowsChanged++;
+    console.log(`congress_roster: ${r.full_name} (${r.bioguide_id}) is now in the ${nowChamber}; ${r.chamber} role closed at ${ended}`);
+  }
+  ctx.extra.moved_chamber_closed = moved;
+
+  // 1. members who are not in the current file
+  const gone = open.filter((r) => !byId.has(r.bioguide_id));
+  ctx.extra.departed_found = gone.length;
+  if (gone.length === 0) return;
+  if (gone.length > DEPARTED_MAX) { ctx.extra.departed_skipped = `${gone.length} members with an open role are not in the current file (more than ${DEPARTED_MAX})`; console.error(`congress_roster: ${ctx.extra.departed_skipped}; nobody's role was closed`); return; }
+  const historical = new Map((await loadHistorical()).map((m) => [m.id?.bioguide, m] as const));
+  let closed = 0;
+  const unresolved: string[] = [];
+  for (const r of gone) {
+    const ended = serviceEnded(historical.get(r.bioguide_id), r.chamber, today);
+    if (!ended) { unresolved.push(`${r.full_name} (${r.bioguide_id})`); continue; }
+    await sql`update person_roles set valid_to = ${ended}::date where id = ${r.id}`;
+    closed++; ctx.rowsChanged++;
+    if (closed <= 40) console.log(`congress_roster: ${r.full_name} (${r.bioguide_id}) left the ${r.chamber} on ${ended}; role closed`);
+  }
+  ctx.extra.departed_closed = closed;
+  ctx.extra.departed_unresolved = unresolved.length;
+  if (unresolved.length) console.log(`congress_roster: ${unresolved.length} not in the current file and with no ended term in the historical file yet, left as they are: ${unresolved.slice(0, 20).join("; ")}`);
+}
+
+/**
  * Filers with reports on file and still no Bioguide ID after the current roster: match each
  * against current + recently departed members and attach ID, party, state, district and the
  * term's dates (a term that has ended closes the role). The historical file (≈1.3 MB) is
  * fetched only when there is someone to look up.
  */
-async function linkUnlinkedFilers(sql: Sql, ctx: RunContext, current: Legislator[]): Promise<void> {
+async function linkUnlinkedFilers(sql: Sql, ctx: RunContext, current: Legislator[], loadHistorical: () => Promise<Legislator[]>): Promise<void> {
   const filers = await sql<{ id: number; full_name: string; chamber: Chamber; state: string | null; district: string | null }[]>`
     select distinct on (p.id) p.id, p.full_name, r.chamber::text as chamber, r.state, r.district
       from people p
@@ -549,8 +643,7 @@ async function linkUnlinkedFilers(sql: Sql, ctx: RunContext, current: Legislator
   ctx.extra.unlinked_filers = filers.length;
   if (!filers.length) return;
 
-  const historical = await fetchJson<Legislator[]>(process.env.CONGRESS_ROSTER_HISTORICAL_URL ?? HISTORICAL_URL);
-  ctx.extra.historical_rows = historical.length;
+  const historical = await loadHistorical();
   const everyone = [...current, ...historical];
   const today = new Date().toISOString().slice(0, 10);
   let linked = 0, merged = 0, unmatched = 0;

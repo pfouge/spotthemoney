@@ -130,7 +130,9 @@ insert into congress_committee_members (committee_code, person_id, side, rank, t
   ('HSAG15', (select id from people where slug='samuel-okafor'), 'minority', 4, null),
   ('SSAF', (select id from people where slug='priya-lindqvist'), 'minority', 2, null),
   ('SSBK', (select id from people where slug='priya-lindqvist'), 'minority', 5, null),
-  ('SSBK', (select id from people where slug='walter-abara-jr'), 'majority', 1, 'Chair');
+  ('SSBK', (select id from people where slug='walter-abara-jr'), 'majority', 1, 'Chair'),
+  -- a seat left behind by a member who has left office: the build must not list it (flagship.ts)
+  ('HSBA', (select id from people where slug='marcus-delacroix'), 'minority', 9, null);
 
 -- ── Form 4 filings + transactions (a spread of dates, codes, a cluster buy on PLTR, a late one) ─
 create temp table seed_f4 (accession text, person_cik text, ticker text, filed date, txn date, code text, shares numeric, price numeric, published boolean, aff boolean, after_shares numeric);
