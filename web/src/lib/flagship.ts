@@ -83,7 +83,7 @@ export function flagshipSql() { return db(); }
 
 // types, constants and pure helpers live in flagship-core.ts (re-exported below)
 import type { Role, Seat, Person, Company, Security, Filing, Txn, LobbyingRow, ContractRow, CommitteeRow, DonationAgg, Flagship } from "./flagship-core";
-import { decodeEntities, emptyMarket } from "./flagship-core";
+import { decodeEntities, emptyMarket, orderRoles } from "./flagship-core";
 import { loadMarketSlice } from "./market-model";
 export * from "./flagship-core";
 
@@ -220,6 +220,17 @@ async function load(): Promise<Flagship> {
       p.roles.push(role);
       if (role.kind === "congress") p.isCongress = true;
       if (role.kind === "insider") { p.isInsider = true; if (role.companyId != null) model.companies.get(role.companyId)?.insiders.push(p); }
+    }
+    // The seat a member holds today comes first: every page reads the first congress role.
+    {
+      const day = new Date().toISOString().slice(0, 10);
+      let moved = 0;
+      for (const p of model.people.values()) {
+        if (!p.isCongress || p.roles.length < 2) continue;
+        const ordered = orderRoles(p.roles, day);
+        if (ordered.some((r, i) => r !== p.roles[i])) { p.roles = ordered; moved++; }
+      }
+      if (moved) console.log(`[web] congress roles: ${moved} of the members with more than one role on file had an older seat first; the seat held today is read`);
     }
     for (const f of filingRows) {
       const filing: Filing = { id: f.id, source: f.source, externalId: f.external_id, personId: f.filer_person_id, companyId: f.filer_company_id,
@@ -577,9 +588,12 @@ async function load(): Promise<Flagship> {
           from congress_committee_members m join congress_committees c on c.code = m.committee_code
          -- A seat belongs to a sitting member. The stored seats are replaced only when the source's
          -- file is whole, and at the start of a Congress it is empty for weeks, so a member who has
-         -- left (role closed by the roster job) could otherwise stay listed on a committee.
+         -- left (role closed by the roster job) could otherwise stay listed on a committee. The same
+         -- goes for a member who moved to the other chamber: a House committee seat does not follow a
+         -- new senator, so the open role must be in the committee's chamber (a joint committee: either).
          where exists (select 1 from person_roles r where r.person_id = m.person_id and r.role_kind = 'congress'
-                        and (r.valid_to is null or r.valid_to >= current_date))
+                        and (r.valid_to is null or r.valid_to >= current_date)
+                        and (c.chamber = 'joint' or r.chamber::text = c.chamber))
          order by m.person_id, c.name`;
       for (const r of seatRows) {
         const seat: Seat = { code: r.code, parent: r.parent_code, chamber: r.chamber as Seat["chamber"], name: r.name, url: r.url, jurisdiction: r.jurisdiction, side: r.side, rank: r.rank, title: r.title };

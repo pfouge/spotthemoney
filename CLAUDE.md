@@ -5419,5 +5419,15 @@ Found while reading why `congress_votes` had ended `partial` every day since lat
   the newest code and data. **This supersedes every older note that says a newer deploy cancels the running one.**
   A run whose deploy was replaced while waiting still shows "cancelled": that is not a failure.
 - Cost: a code push can wait up to one build (about 13 minutes) before its own build starts.
+- **A member who moved to the other chamber** (2027-01-01, found on the live site right after #160 closed Kevin
+  Hern's House role: his page said "Left office" although he is a senator). Every page reads the FIRST congress
+  role of a person, and roles load in id order, so the older House role won. `orderRoles`
+  (`web/src/lib/flagship-core.ts`, tests `scripts/roles.test.ts`) is applied once in `flagship.ts`: the seat still
+  open today first, then the later end date, then the later start. **Keep reading the role with
+  `roles.find((r) => r.kind === "congress")`; never sort roles in a page.** The member page states the ended seat
+  ("Earlier seat", `div[data-earlier-seat]`); the committee seats query keeps a seat only when the member's open
+  role is in the committee's chamber (or the committee is joint). All of such a member's trades count under the
+  chamber held today in the chamber filters (methodology `#committees`). Several House members become senators on
+  2027-01-03. Build log: `[web] congress roles: N of the members with more than one role ...`.
 - The EDGAR index walk at the turn of a year is pinned by a test (`edgar-days.test.ts`, "turn of the year"): no
   listing and no full index for the new quarter is "pending", never a failure.
