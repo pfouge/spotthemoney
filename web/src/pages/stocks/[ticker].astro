@@ -192,7 +192,7 @@ const orgLd = home ? organizationLd({ name: company!.name, path, tickerSymbol: s
 <BaseLayout title={[`${s.ticker} Insider Trades & Congress Trades: ${name}`, `${s.ticker} Insider & Congress Trades: ${name}`, `${s.ticker} Insider Trades & Congress Trades`]} description={description} noindex={!hasData} section="Stocks">
   <Crumbs crumbs={[{ name: "Home", path: "/" }, { name: "Stocks", path: "/stocks/" }, { name: s.ticker, path }]} />
   <div class="entity-top" data-entity-top>
-  <div class="entity-id"><div class="entity-name"><CompanyLogo ticker={s.ticker} name={name} logo={logoPicture({ cik: company?.cik, ticker: s.ticker, type: s.type })} /><h1><span class="mono">{s.ticker}</span> <span class="soft">{name}</span></h1></div><Follow kind="stock" entity={s.ticker} label={s.ticker} /><EntityActions /></div>
+  <div class="entity-id"><div class="entity-name"><CompanyLogo ticker={s.ticker} name={name} logo={logoPicture({ cik: company?.cik, ticker: s.ticker, type: s.type })} /><h1><span class="mono">{s.ticker}</span> <span class="soft">{name}</span></h1></div><Follow kind="stock" entity={s.ticker} label={s.ticker} /><EntityActions journalTicker={s.ticker} /></div>
   <dl class="facts" data-entity-facts>
     {company && <div><dt>Company</dt><dd>{cpath && !home ? <a href={cpath}>{company.name}</a> : company.name}</dd></div>}
     <div><dt>Security</dt><dd>{s.type === "etf" ? "ETF" : s.type === "adr" ? "ADR" : s.type.charAt(0).toUpperCase() + s.type.slice(1)}</dd></div>

@@ -2,14 +2,15 @@
 // the home feed's own rows (tracked and market-wide, every filing since the site's Form 4 floor),
 // the Congress side the Congress screener's rows, so neither can disagree with those pages.
 // Server only.
-import { sicDivision } from "@stm/shared";
+import { sicDivision, isRealBuy, shiftDays } from "@stm/shared";
 import type { Flagship } from "./flagship";
 import { mainTicker, personPath, securityPath } from "./flagship";
 import { partyKey } from "./directory";
 import { divisionSlug } from "./industries";
 import { homeFeed } from "./notable-build";
 import { screenerTxns } from "./screener";
-import { SS_PRICES, packStocks, windowFacts, SS_WINDOWS, type CongIn, type StockData, type StockMeta } from "./stockscreen";
+import { SS_PRICES, SS_MAX_WINDOW, packStocks, windowFacts, SS_WINDOWS, type CongIn, type Px, type StockData, type StockMeta } from "./stockscreen";
+import { PRICES_ENABLED, priceFacts, barsOf, newestPublicAt } from "./prices";
 
 let cache: { m: Flagship; v: StockData } | null = null;
 
@@ -43,12 +44,28 @@ export function stockScreenData(m: Flagship): StockData {
     return { ticker, alt: tickers.filter((t) => t !== ticker), company: co?.name ?? names.get(first) ?? first, href, division: division ? { name: division, slug: divisionSlug(division) } : null };
   };
 
-  // SS_PRICES is off: no price map is built and every row's px slot is null.
-  const v = packStocks({ built: m.builtAt.slice(0, 10), insider: homeFeed(m).rows, congress, meta, ...(SS_PRICES ? { prices: new Map() } : {}) });
+  // Prices (lib/prices.ts) are off until a licensed provider is chosen: then no price map is built,
+  // every row's px slot is null and the page draws no price control. When on, a stock's figures are
+  // the ones its own page prints (priceFacts): the change is measured from the first market open
+  // after its newest real-buy filing of the last SS_MAX_WINDOW days became public.
+  const v = packStocks({ built: m.builtAt.slice(0, 10), insider: homeFeed(m).rows, congress, meta, ...(SS_PRICES || PRICES_ENABLED ? { prices: priceMap(m) } : {}) });
   cache = { m, v };
   // Build log: the figures to compare with a direct count on the database, and the file's size.
   const per = SS_WINDOWS.map((w) => { const f = windowFacts(v, w); return `${w} days: ${f.length} stocks (${f.filter((x) => x.buyers.length).length} insider buys, ${f.filter((x) => x.sellers).length} insider sales, ${f.filter((x) => x.cBuyers.length).length} Congress purchases, ${f.filter((x) => x.buyers.length && x.cBuyers.length).length} both bought)`; });
   const sum = (k: "b" | "x" | "g") => v.stocks.reduce((n, s) => n + s[k].length, 0);
   console.log(`[web] stock screener: ${per.join("; ")}; ${sum("b")} buy rows, ${sum("x")} seller days, ${sum("g")} Congress rows; ${JSON.stringify(v).length} bytes`);
   return v;
+}
+
+/** Ticker to price figures for the screener, from the price tables (tracked securities with bars). */
+function priceMap(m: Flagship): Map<string, Px> {
+  const out = new Map<string, Px>();
+  const from = shiftDays(m.builtAt.slice(0, 10), -SS_MAX_WINDOW);
+  for (const sec of m.securities.values()) {
+    if (!sec.ticker || !barsOf(m, sec)) continue;
+    const buys = sec.txns.filter((t) => t.source === "sec_form4" && isRealBuy(t) && t.side === "buy" && (t.filedAt ?? t.disclosedAt ?? "").slice(0, 10) >= from);
+    const f = priceFacts(m, sec, buys, newestPublicAt(buys));
+    if (f) out.set(sec.ticker.toUpperCase(), { cap: f.marketCap, price: f.close?.value ?? null, vol: f.avgShares, chg: f.changePct, earn: f.earnings?.day ?? null });
+  }
+  return out;
 }

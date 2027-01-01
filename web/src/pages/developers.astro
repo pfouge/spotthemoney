@@ -146,7 +146,7 @@ print(trades[["filer", "ticker", "side", "amount_low", "amount_high", "disclosed
   <section aria-labelledby="fetching">
     <h2 id="fetching">Fetching the files</h2>
     <ul>
-      <li><strong>Once a day is enough.</strong> The files are static and are rebuilt when the site is, usually once a day after the daily data run (most often in the afternoon or evening, UTC; no hour is promised) and again after any site change. Compare <code>built</code> in the catalogue with the last one you saw and skip the rest when it has not moved.</li>
+      <li><strong>Once a day is enough.</strong> The files are static and are rebuilt when the site is, usually once a day after the daily data run (most often in the afternoon or evening, UTC; no hour is promised), on trading days also after each load of new insider filings, and again after any site change. Compare <code>built</code> in the catalogue with the last one you saw and skip the rest when it has not moved.</li>
       <li><strong>Fetch files, not pages.</strong> Everything in the tables on the pages is in a file here. Please do not crawl the pages for it.</li>
       <li><strong>Say who you are.</strong> Send a <code>User-Agent</code> that names your project and a way to reach you.</li>
       <li><strong>Automated requests can be challenged.</strong> The site is behind Cloudflare's bot protection, which we do not control file by file. Requests from data-center addresses (cloud servers, hosted notebooks, CI runners) and from some countries can be answered with a challenge page in place of the file. If your script receives HTML titled "Just a moment..." where a CSV should be, that is what happened: run it from an ordinary connection, or write to us.</li>

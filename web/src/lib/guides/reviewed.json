@@ -103,7 +103,7 @@
       "web/src/pages/downloads/index.astro": "2e570208030991a1",
       "web/src/components/DownloadCsv.astro": "73f952882951a423",
       "web/src/lib/datafiles.ts": "aa13450fc7f3d633",
-      "web/src/pages/developers.astro": "07aff6a56ddbd9f7"
+      "web/src/pages/developers.astro": "d8e0f657d0cde7ef"
     }
   },
   "how-to-follow-members-insiders-and-stocks": {
@@ -119,7 +119,7 @@
       "web/src/lib/watchcards-build.ts": "ad11160fb9aa49f0",
       "web/src/scripts/watchcards.ts": "73e5abc9c1535b1c",
       "web/src/lib/feeds.ts": "1b65135ca38e08fe",
-      "web/src/pages/feeds/index.astro": "dfe3a50fb3bacbf6",
+      "web/src/pages/feeds/index.astro": "93b370021a1f5824",
       "db/migrations/0025_email_alerts_stage1.sql": "20f18614f837af9a",
       "ingest/src/lib/digest.ts": "08374ef60ef17e4c",
       "ingest/src/jobs/alerts_digest.ts": "39c0e80d24042397",
@@ -192,7 +192,7 @@
       "web/src/lib/vizdata.ts#isSignal": "316287fb8543aef5",
       "web/src/lib/vizdata.ts#gaugeData": "10662d275b54fe19",
       "web/src/components/VizFlow.astro": "17b0fe32290f1d7a",
-      "web/src/pages/insiders/index.astro": "d43bbcb972524acd",
+      "web/src/pages/insiders/index.astro": "16d8d84cfb270f11",
       "web/src/lib/exercise.ts": "558893587e68c291",
       "shared/src/tradeclass.ts": "6645b8a1894f4e94"
     }
@@ -280,9 +280,9 @@
       "web/src/lib/footnotes.ts": "b97e4487728d6b9e",
       "web/src/components/TxnTable.astro": "5d6d410af0c232b5",
       "web/src/lib/server/od.ts": "d105a61bd0d1633a",
-      "web/src/components/OdPageView.astro": "f83b123265e2a3ae",
+      "web/src/components/OdPageView.astro": "b34d65338c5ea322",
       "web/src/lib/market.ts": "1c1fe024c48cfb64",
-      "web/src/pages/stocks/[ticker].astro": "1d8cf27c8af46eb2",
+      "web/src/pages/stocks/[ticker].astro": "833b3edb7e36ee67",
       "web/src/lib/prices.ts": "2a5f10c7185a56ab",
       "web/src/lib/pricechart.ts": "443abab4ab2e2eff",
       "web/src/pages/insiders/[slug].astro": "861374edf1693168",

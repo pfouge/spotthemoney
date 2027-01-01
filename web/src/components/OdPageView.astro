@@ -97,7 +97,7 @@ const showTv = kind === "stock" && !!sec && ["equity", "etf", "adr"].includes(se
   <div class="entity-id">
     {kind === "stock" ? <div class="entity-name"><CompanyLogo ticker={sec!.ticker} name={name} logo={null} /><h1><span class="mono">{sec!.ticker}</span> <span class="soft">{name}</span></h1></div> : <h1>{name}</h1>}
     <Follow kind={kind} entity={kind === "stock" ? sec!.ticker : (kind === "insider" ? person!.slug : company!.slug) ?? ""} label={kind === "stock" ? sec!.ticker : name} />
-    <EntityActions />
+    <EntityActions journalTicker={kind === "stock" ? sec!.ticker : ""} />
   </div>
   {kind === "insider" && <p class="lede">{roleTitle}</p>}
 

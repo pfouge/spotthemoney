@@ -5277,3 +5277,23 @@ tester stay OFF until Peter has reviewed them; Claude does not pick a price or e
   workflow `intraday.yml` (five weekday times, deploys only when a filing was stored, opens an issue on failure);
   the House index is checked twice a day. `LastUpdated.astro` prints when each source was last loaded (New York time).
 - Next free migration number: 0051.
+
+### First live runs of the second batch (2027-01-01, same session)
+- **#146 and #147 are merged and deployed.** Live: `/screener/` (1,618 stocks at 30 days; 15 where insiders and Congress
+  both bought), `/journal/`, the "last loaded" line, the Journal button on stock pages. `/strategy-tester/` is a 404 and
+  no email is sent, as intended.
+- **`sec_form4_current` is proven** (intraday run 53168795644): 10 pages of the feed, 241 filings stored (35 tracked),
+  every one with an accepted time, none quarantined, 5.2 minutes. The feed layout needed no change.
+- **History load (`form4-bulk.yml`, scope history).** 2025 Q3 trial: 32,096 filings, 74,240 rows, footnote ids on
+  116,131 rows, 258 of 455 amendments matched, none quarantined. 2020 Q4: 38,351 filings. 2021 Q1 failed: 301 rows of
+  the SEC's set have an empty ISSUERNAME and tripped the 300-row limit. Fix: `fillIssuerNames` takes the name from
+  another filing of the quarter, the `companies` table or `sec_tickers` for the same SEC number; in history mode a
+  filing still without a name is counted (`filings_no_issuer_name`, with a sample) and left out, not quarantined.
+  **Resume the chain with from=2021q1, to=2025q2** and read those two stats on each run.
+- **`sec_form4_notes`:** run 1 read 8,920 filings (7,818 updated, 1,102 whose stored rows did not line up with the
+  file and were left alone); about 54,800 remained. Re-dispatch `ingest.yml` with `source=sec_form4_notes` until
+  `stats.remaining` is 0.
+- A manual `ingest.yml` or `intraday` run can show "cancelled" when a newer deploy replaced its closing deploy
+  (`deploy-web` concurrency): the newer deploy builds main, so nothing is lost.
+- Copy that said filings arrive "the day after" or are read "once a day" now says several times each trading day
+  (home, `/insiders/`, methodology, feeds, developers, two guides).

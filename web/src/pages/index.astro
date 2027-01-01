@@ -43,7 +43,7 @@ const clusterWords = `${plural(nCbuy, "cluster buy")} and ${plural(nCsell, "clus
 const answer = nNotable > 0
   ? `In the 7 days to ${longDate(feed.newest)}, ${clusterWords} ${nCbuy + nCsell === 1 ? "was" : "were"} filed: ${CLUSTER_MIN_INSIDERS} or more insiders of one company trading the same way within ${CLUSTER_DAYS} days. The feed also lists ${plural(nNotable - nCbuy - nCsell, "other notable trade")} (insider buys, stake changes, large sales and congressional trades), each linked to its filing.`
   : "No trades matching the notable rules were filed in the latest 7 days of data, or the filings are still being read.";
-const coverage = `Insider filings cover every company whose insiders have filed Form 4 with the SEC since October 2025 (about ${num(feed.companies)} companies), loaded daily. Congress: House reports are loaded daily. ${dates}${feed.senateThrough ? "" : " Senate reports are not included yet."}`;
+const coverage = `Insider filings cover every company whose insiders have filed Form 4 with the SEC since October 2025 (about ${num(feed.companies)} companies), loaded several times each trading day. Congress: House reports are checked twice a day. ${dates}${feed.senateThrough ? "" : " Senate reports are not included yet."}`;
 // The trade map still runs on the tracked set (large companies and every stock a member of Congress has traded).
 const mapCompanies = new Set(model.txns.filter((t) => t.isPublished && t.source === "sec_form4" && t.securityId != null).map((t) => model.securities.get(t.securityId!)?.companyId ?? `t${t.securityId}`)).size;
 
