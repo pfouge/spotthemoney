@@ -8,6 +8,7 @@
 //     withholding are not a view on the stock. Timelines and "who is trading" show every transaction.
 //   · dates are the TRADE date where known, else the disclosure date.
 
+import { isCountedTrade } from "@stm/shared";
 import { adsRatio, ordinaryBelow } from "./adsratio";
 import { type Flagship, type Txn, type Person, type Security, type Company, isLate, personPath, securityPath, CONGRESS_DEADLINE_DAYS, FORM4_DEADLINE_DAYS } from "./flagship-core";
 
@@ -17,8 +18,8 @@ export const todayIso = () => iso(Date.now());
 const when = (t: Txn) => t.txnDate ?? t.disclosedAt ?? null;
 const val = (t: Txn) => t.value ?? 0;
 export const isInsiderTxn = (t: Txn) => t.source === "sec_form4";
-/** The trades that say something about direction: all congressional buys/sells; insider open-market, non-plan, not an exercise sale. */
-export const isSignal = (t: Txn) => (t.side === "buy" || t.side === "sell") && (!isInsiderTxn(t) || ((t.code === "P" || t.code === "S") && !t.is10b51 && !t.exerciseSale));
+/** The trades that say something about direction: all congressional buys/sells; for insiders, real buys and counted sales only (shared/src/tradeclass.ts). */
+export const isSignal = (t: Txn) => (t.side === "buy" || t.side === "sell") && (!isInsiderTxn(t) || isCountedTrade(t));
 const since = (txns: Txn[], days: number) => { const c = iso(Date.now() - days * DAY); return txns.filter((t) => (when(t) ?? "") >= c); };
 const split = (txns: Txn[]) => { let buy = 0, sell = 0; for (const t of txns) { if (t.side === "buy") buy += val(t); else if (t.side === "sell") sell += val(t); } return { buy, sell }; };
 const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -174,7 +175,7 @@ export const adsRatioOf = (m: Flagship, s: Security) => adsRatio([...new Set(s.i
  */
 export function tradePrices(m: Flagship, s: Security) {
   const cut = iso(Date.now() - 730 * DAY);
-  const rows = s.insiderTxns.filter((t) => t.isPublished && (t.code === "P" || t.code === "S") && !t.isDerivative && (t.side === "buy" || t.side === "sell") && (t.price ?? 0) > 0 && t.txnDate != null && t.txnDate >= cut);
+  const rows = s.insiderTxns.filter((t) => t.isPublished && (t.code === "P" || t.code === "S") && !t.isDerivative && (t.side === "buy" || t.side === "sell") && t.cls?.excl !== "duplicate" && (t.price ?? 0) > 0 && t.txnDate != null && t.txnDate >= cut);
   const ratio = adsRatioOf(m, s), below = ordinaryBelow(rows.map((t) => t.price!), ratio);
   let converted = 0;
   const points = rows.map((t) => {

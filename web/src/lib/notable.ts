@@ -6,7 +6,8 @@
 // Tests: scripts/notable.test.ts. Wording of the rules for readers: methodology #notable.
 //
 // A trade is NOTABLE when it matches at least one of five rules (thresholds below):
-//   insider-buy   Form 4 code P outside a Rule 10b5-1 plan. Every one counts.
+//   insider-buy   A real buy (shared/src/tradeclass.ts): Form 4 code P, not an option exercise, a
+//                 company-plan or dividend-reinvestment purchase, a 10b5-1 plan trade or a repeat.
 //   cluster       3+ different insiders of one company with insider-buy rows whose trade dates fall
 //                 within 30 days of each other, at least one disclosed inside the chosen window.
 //   cluster-sell  The same shape for sales, held to a much stricter test because insiders sell
@@ -57,14 +58,18 @@ export interface NRow {
   value: number | null; shares: number | null; price: number | null; amountLow: number | null;
   /** From lib/holdings.ts: percent, "new", or null. */
   change: number | "new" | null | undefined;
+  /** Form 4 stock purchases and sales: the row's class, set by the build (shared/src/tradeclass.ts). */
+  cls?: { kind: "buy" | "sale" | "none"; excl: string | null } | null;
   /** Prepared by the build. */
-  /** Form 4 purchase made through an employee stock purchase, dividend reinvestment or 401(k) plan, by the filing's own footnote. */
-  plan?: boolean;
   valueLabel: string; subLabel: string; changeLabel: string; srcUrl: string | null; srcLabel: string;
 }
 
-/** A purchase someone chose to make: not one a company plan made for them. Clusters and the buyer lists count only these. */
-export const isChosenBuy = (r: NRow) => reasonsOf(r).includes("insider-buy") && r.plan !== true;
+/** A real buy: a Form 4 open-market purchase that is not an option exercise, a company-plan or dividend-reinvestment purchase, a 10b5-1 plan trade or a repeat of another filing. */
+export const isRealBuyRow = (r: Pick<NRow, "cls">) => r.cls?.kind === "buy" && r.cls.excl == null;
+/** A sale counted by default: open-market, outside a plan, not tied to an option exercise. */
+export const isCountedSaleRow = (r: Pick<NRow, "cls">) => r.cls?.kind === "sale" && r.cls.excl == null;
+/** A real buy that passes the shared exclusions. Clusters and the buyer lists count only these. */
+export const isChosenBuy = (r: NRow) => reasonsOf(r).includes("insider-buy");
 
 export const isForm4 = (r: Pick<NRow, "source">) => r.source === "sec_form4";
 
@@ -81,11 +86,11 @@ export function reasonsOf(r: NRow): Reason[] {
   if (!eligible(r)) return [];
   const out: Reason[] = [];
   if (isForm4(r)) {
-    const open = !r.is10b51;
-    if (open && r.code === "P" && r.side === "buy") out.push("insider-buy");
-    if (open && (r.code === "P" || r.code === "S") && (r.value ?? 0) >= STAKE_MIN_VALUE && r.change != null
-        && (r.change === "new" ? r.side === "buy" : Math.abs(r.change) >= STAKE_MIN_PCT)) out.push("stake-change");
-    if (open && r.code === "S" && r.side === "sell" && (r.value ?? 0) >= LARGE_SALE_MIN) out.push("large-sale");
+    const buy = isRealBuyRow(r) && r.side === "buy", sale = isCountedSaleRow(r) && r.side === "sell";
+    if (buy) out.push("insider-buy");
+    if ((buy || sale) && (r.value ?? 0) >= STAKE_MIN_VALUE && r.change != null
+        && (r.change === "new" ? buy : Math.abs(r.change) >= STAKE_MIN_PCT)) out.push("stake-change");
+    if (sale && (r.value ?? 0) >= LARGE_SALE_MIN) out.push("large-sale");
   } else if ((r.amountLow ?? 0) >= CONGRESS_MIN_LOW) out.push("congress");
   return out;
 }
@@ -158,7 +163,7 @@ export function findClusters(rows: NRow[], fmt: (n: number) => string = defaultF
 export const holdingCut = (r: NRow): number | null => (typeof r.change === "number" && r.change < 0 ? -r.change : null);
 
 /** Sale rows a cluster sell may use: Form 4 code S, outside a plan, passing the shared exclusions. */
-export const isOpenSale = (r: NRow) => eligible(r) && isForm4(r) && r.code === "S" && r.side === "sell" && !r.is10b51;
+export const isOpenSale = (r: NRow) => eligible(r) && isForm4(r) && isCountedSaleRow(r) && r.side === "sell";
 
 /**
  * Cluster sells, strict on purpose. A person counts only when, over their open-market sales (code S,
@@ -184,8 +189,8 @@ export function findClusterSells(rows: NRow[], fmt: (n: number) => string = defa
 /** Cluster buys and cluster sells together. */
 export const findAllClusters = (rows: NRow[], fmt: (n: number) => string = defaultFmt): FeedCluster[] => withTraded([...findClusters(rows, fmt), ...findClusterSells(rows, fmt)], rows);
 
-/** An open-market Form 4 purchase (code P) or sale (code S), plan or not: what "traded" counts. */
-const isOpenTrade = (r: NRow) => eligible(r) && isForm4(r) && r.plan !== true && ((r.code === "P" && r.side === "buy") || (r.code === "S" && r.side === "sell"));
+/** A real buy or a counted sale: what "traded" counts. */
+const isOpenTrade = (r: NRow) => eligible(r) && isForm4(r) && ((isRealBuyRow(r) && r.side === "buy") || (isCountedSaleRow(r) && r.side === "sell"));
 
 /**
  * Adds `tn` to each cluster: how many different insiders of that company made an open-market
@@ -391,14 +396,14 @@ export function topLists(rows: NRow[], data: Pick<NotableData, "newest" | "items
   const since = sinceOf(data.newest, days);
   const inWin = rows.filter((r) => eligible(r) && r.disclosedAt! >= since && r.disclosedAt! <= data.newest);
   const buys = inWin.filter((r) => reasonsOf(r).includes("insider-buy"));
-  const sales = inWin.filter((r) => isForm4(r) && r.code === "S" && r.side === "sell" && !r.is10b51);
+  const sales = inWin.filter(isOpenSale);
   const cong = inWin.filter((r) => reasonsOf(r).includes("congress"));
 
   const group = <K,>(xs: NRow[], key: (r: NRow) => K) => { const m = new Map<K, NRow[]>(); for (const r of xs) { const k = key(r); const a = m.get(k); if (a) a.push(r); else m.set(k, [r]); } return m; };
   const distinct = (xs: NRow[]) => new Set(xs.map((r) => r.personId ?? `n:${r.name}`)).size;
   const sum = (xs: NRow[]) => xs.reduce((s, r) => s + (r.value ?? 0), 0);
 
-  const insidersBuying = [...group(buys.filter((r) => r.plan !== true), (r) => r.ticker!).entries()]
+  const insidersBuying = [...group(buys, (r) => r.ticker!).entries()]
     .map(([tk, xs]) => ({ tk, xs, n: distinct(xs), usd: sum(xs) }))
     .sort((a, b) => b.n - a.n || b.usd - a.usd || a.tk.localeCompare(b.tk)).slice(0, TOP_N)
     .map((g) => ({ label: g.tk, href: g.xs[0]!.stockPath, sub: g.xs[0]!.company, value: `${plural(g.n, "insider")}, ${fmt(g.usd)}` }));

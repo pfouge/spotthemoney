@@ -38,6 +38,6 @@ export function crossFile(congress: CongressRow[], insiders: InsiderRow[], built
   return {
     builtAt, windows: [...CROSS_WINDOWS],
     congress: totals(congress, builtAt, () => true),
-    insiders: totals(insiders, builtAt, (r) => (r.c === "P" || r.c === "S") && !r.pl && !r.x),
+    insiders: totals(insiders, builtAt, (r) => (r.c === "P" || r.c === "S") && !r.pl && !r.x && !r.xb && !r.cp),
   };
 }

@@ -5,11 +5,10 @@
 // nowhere else: only the home feed reads it, which is what keeps every other page byte-identical.
 import type postgres from "postgres";
 import { FORM4_FLOOR } from "@stm/shared";
-import { refStatsMap, buildTxn, jointMap, unusablePriceLog } from "./txnbuild";
-import { markExerciseSales, exerciseLog } from "./exercise";
+import { refStatsMap, buildTxn, jointMap, unusablePriceLog, labelTrades, filingNotes, reviewList } from "./txnbuild";
+import { exerciseLog } from "./exercise";
+import { classLog, type FilingNotes } from "@stm/shared";
 import type { RawTxn } from "./txnbuild";
-import { isPlanPurchase } from "@stm/shared";
-import { cleanFootnotes } from "./footnotes";
 import { decodeEntities, emptyMarket, type Flagship, type MarketSlice, type Person, type Role, type Txn } from "./flagship-core";
 
 type Sql = ReturnType<typeof postgres>;
@@ -39,7 +38,15 @@ export async function loadMarketSlice(sql: Sql, model: Pick<Flagship, "people" |
              case when (f.payload->'transactions'->t.ord->>'shares') ~ '^[0-9]+(\\.[0-9]+)?$'
                    and (f.payload->'transactions'->t.ord->>'shares')::float8 = t.shares::float8
                    and (f.payload->'transactions'->t.ord->>'sharesOwnedAfter') ~ '^[0-9]+(\\.[0-9]+)?$'
-                  then (f.payload->'transactions'->t.ord->>'sharesOwnedAfter')::float8 end as owned_after
+                  then (f.payload->'transactions'->t.ord->>'sharesOwnedAfter')::float8 end as owned_after,
+               case when (f.payload->'transactions'->t.ord->>'shares') ~ '^[0-9]+(\\.[0-9]+)?$'
+                     and (f.payload->'transactions'->t.ord->>'shares')::float8 = t.shares::float8
+                     and jsonb_typeof(f.payload->'transactions'->t.ord->'noteIds') = 'array'
+                    then f.payload->'transactions'->t.ord->'noteIds' end as note_ids,
+               case when (f.payload->'transactions'->t.ord->>'exercisePrice') ~ '^[0-9]+(\\.[0-9]+)?$'
+                    then (f.payload->'transactions'->t.ord->>'exercisePrice')::float8 end as exercise_price,
+               case when (f.payload->'transactions'->t.ord->>'underlyingShares') ~ '^[0-9]+(\\.[0-9]+)?$'
+                    then (f.payload->'transactions'->t.ord->>'underlyingShares')::float8 end as underlying_shares
         from t join filings f on f.id = t.filing_id
        where t.review in ('auto_approved','approved') and t.confidence >= 0.9
          and f.review in ('auto_approved','approved') and f.confidence >= 0.9 and f.filed_at >= ${FORM4_FLOOR}::date
@@ -102,18 +109,26 @@ export async function loadMarketSlice(sql: Sql, model: Pick<Flagship, "people" |
       const txn = buildTxn(t, f, rs?.price ?? null, { rows: rs?.rows ?? 0, sharesOutstanding: t.security_id != null ? soOf(t.security_id) : null });
       f.txnCount++; built.push(txn); owned.set(txn.id, t.owned_after);
     }
-    markExerciseSales(built);
-    console.log(exerciseLog(built, "market"));
-    // Purchases a company plan made for the insider are not buyers in a cluster (lib/notable.ts).
-    try {
-      const buyFilings = [...new Set(built.filter((t) => t.code === "P").map((t) => t.filingId))];
-      const noteRows = buyFilings.length ? await sql<{ id: number; notes: unknown }[]>`
-        select id, payload->'footnotes' as notes from filings
-         where id = any(${sql.array(buyFilings)}::bigint[]) and jsonb_typeof(payload->'footnotes') = 'array'` : [];
-      for (const r of noteRows) if (isPlanPurchase(cleanFootnotes(r.notes))) out.planFilings.add(r.id);
-      console.log(`[web] plan purchases (market): ${out.planFilings.size} of ${buyFilings.length} filings with a code P row`);
-    } catch (err) { console.warn("[web] plan purchases (market) skipped:", (err as Error).message); }
     const joint = jointMap(built, owned);
+    const RAWBY = new Map(txnRows.map((t) => [t.id, t]));
+    // The one classification of Form 4 purchases and sales (shared/src/tradeclass.ts). It reads the
+    // footnotes of filings with a purchase, and of sales only where the filing records row ids.
+    const classNotes = new Map<number, FilingNotes>();
+    try {
+      const want = [...new Set(built.filter((t) => t.source === "sec_form4" && t.isDerivative !== true && (t.code === "P" || (t.code === "S" && Array.isArray(RAWBY.get(t.id)?.note_ids)))).map((t) => t.filingId))];
+      for (let i = 0; i < want.length; i += 10000) {
+        const part = want.slice(i, i + 10000);
+        for (const r of await sql<{ id: number; notes: unknown; ids: unknown }[]>`
+          select id, payload->'footnotes' as notes, payload->'footnoteIds' as ids from filings
+           where id = any(${sql.array(part)}::bigint[]) and jsonb_typeof(payload->'footnotes') = 'array' and jsonb_array_length(payload->'footnotes') > 0`) classNotes.set(r.id, filingNotes(r.notes, r.ids));
+      }
+    } catch (err) { console.warn("[web] footnotes for the trade classes not read:", (err as Error).message); }
+    const labels = labelTrades(built, (id) => RAWBY.get(id), joint, classNotes);
+    console.log(classLog(labels.values(), "web, market"));
+    out.classReview = reviewList(built, "market");
+    console.log(exerciseLog(built, "market"));
+    // Kept for older callers: filings whose purchases a company plan made.
+    for (const t of built) if (t.cls?.excl === "espp" || t.cls?.excl === "drip" || t.cls?.excl === "company_plan") out.planFilings.add(t.filingId);
     for (const own of built) {
       const jointOf = joint.get(own.id) ?? null;
       if (jointOf != null) own.jointOf = jointOf;

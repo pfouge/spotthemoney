@@ -1,6 +1,7 @@
 // The home first screen's figures, worked out from the build model with the same sets and dates the hubs use
 // (washhub-build.ts). No query of its own.
 import type { Flagship } from "./flagship";
+import { isCountedTrade } from "@stm/shared";
 import { allFormFourTxns, securityPath, personPath } from "./flagship";
 import { siteEventsHub } from "./events8k-build";
 import { sitePlanned } from "./plannedsales-build";
@@ -14,7 +15,7 @@ export function homeInputs(m: Flagship, companies: number, rates: { tenYear: str
   const pub = m.txns.filter((t) => t.isPublished);
   const congressDates = pub.filter((t) => t.source !== "sec_form4").map((t) => t.disclosedAt);
   const members = [...m.people.values()].filter((p) => p.isCongress).length;
-  const openMarket = allFormFourTxns(m).filter((t) => t.isPublished && !t.isDerivative && t.jointOf == null && ((t.code === "P" && t.side === "buy") || (t.code === "S" && t.side === "sell")));
+  const openMarket = allFormFourTxns(m).filter((t) => t.isPublished && t.jointOf == null && isCountedTrade(t) && (t.side === "buy" || t.side === "sell"));
   const ev = unpackHub(siteEventsHub(m).data);
   const pl = sitePlanned(m).all, lh = siteLarge(m).all;
   const siteCos = new Set([...siteCompanyByCik(m).entries()].filter(([, c]) => c.slug).map(([cik]) => cik));

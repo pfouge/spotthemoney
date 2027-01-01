@@ -2,7 +2,6 @@
 // top lists and coverage figures from them. Server only (it reads the Flagship model).
 import type { Flagship, Txn } from "./flagship";
 import { amountLabel, money, num, entityPath, allFormFourTxns } from "./flagship";
-import { isPlanPurchase } from "@stm/shared";
 import { changeLabel } from "./holdings";
 import { edgarFilingUrl } from "./seo";
 import { shortSeat } from "./watchcards-build";
@@ -18,11 +17,8 @@ export function feedTxns(m: Flagship): Txn[] {
   return out;
 }
 
-/** Ids of filings whose footnotes say a company plan made the purchase (tracked and market). */
-const planFilings = (m: Flagship) => { const s = new Set(m.market.planFilings ?? []); for (const [id, notes] of m.footnotes ?? []) if (isPlanPurchase(notes)) s.add(id); return s; };
 
 export function notableRows(m: Flagship): NRow[] {
-  const plan = planFilings(m);
   const rows: NRow[] = [];
   for (const t of feedTxns(m)) {
     if (!t.isPublished) continue;
@@ -42,7 +38,7 @@ export function notableRows(m: Flagship): NRow[] {
       id: t.id, personId: p.id, name: p.name, path: entityPath(p.isCongress ? "congress" : "insider", p), role,
       companyKey: s.companyId != null ? `c${s.companyId}` : `t${s.ticker}`, company: co?.name ?? s.name ?? s.ticker, ticker: s.ticker, stockPath: entityPath("stock", s),
       source: t.source, code: t.code, side: t.side, isDerivative: t.isDerivative, is10b51: t.is10b51, jointOf: t.jointOf, isPublished: t.isPublished,
-      txnDate: t.txnDate, disclosedAt: t.disclosedAt?.slice(0, 10) ?? null, value: t.value, shares: t.shares, price: t.price, amountLow: t.amountLow, plan: form4 && t.code === "P" && plan.has(t.filingId), change: t.holdingsChange,
+      txnDate: t.txnDate, disclosedAt: t.disclosedAt?.slice(0, 10) ?? null, value: t.value, shares: t.shares, price: t.price, amountLow: t.amountLow, cls: t.cls ?? null, change: t.holdingsChange,
       valueLabel: amountLabel(t), subLabel: form4 && withPrice ? `${num(t.shares)} × ${money(t.price, { compact: false })}` : "",
       changeLabel: form4 && t.holdingsChange != null ? changeLabel(t.holdingsChange) : "", srcUrl: href ?? null, srcLabel: sourceLabel(t.source),
     });
@@ -65,9 +61,10 @@ export function homeFeed(m: Flagship): HomeFeed {
   let capped = capFeed(data), scale = 1;
   while (capped !== data && JSON.stringify(capped).length > FEED_MAX_BYTES * 0.97 && scale > 0.05) { scale *= 0.8; capped = capFeed(data, scale); }
   if (capped !== data) console.log(`[web] notable.json capped: ${JSON.stringify(capped).length} bytes, ${capped.items.length} of ${data.items.length} items (scale ${scale.toFixed(2)})`);
-  const byPlan = rows.filter((r) => r.plan);
+  const notReal = rows.filter((r) => r.source === "sec_form4" && r.cls?.kind === "buy" && r.cls.excl != null);
+  const why = new Map<string, number>(); for (const r of notReal) why.set(r.cls!.excl!, (why.get(r.cls!.excl!) ?? 0) + 1);
   const inMonth = data.clusters.filter((c) => c.b === 1);
-  console.log(`[web] cluster buys: ${inMonth.length} filed in 30 days, ${inMonth.filter((c) => c.d >= sinceOf(data.newest, 7)).length} of them in 7; ${byPlan.length} purchases made through a company plan are not counted as buyers (${new Set(byPlan.map((r) => r.ticker)).size} tickers)`);
+  console.log(`[web] cluster buys: ${inMonth.length} filed in 30 days, ${inMonth.filter((c) => c.d >= sinceOf(data.newest, 7)).length} of them in 7; ${notReal.length} code P rows are not real buys and count for no buyer (${[...why].sort((a, b) => a[0].localeCompare(b[0])).map(([k, n]) => `${k} ${n}`).join(", ") || "none"}; ${new Set(notReal.map((r) => r.ticker)).size} tickers)`);
   const v = { data: capped, full: data, top: topLists(rows, data, 7, fmt), rows };
   cache = { m, v };
   return v;
