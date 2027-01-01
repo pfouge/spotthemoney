@@ -13,7 +13,7 @@ name: live check
 
 on:
   workflow_run:
-    workflows: ["deploy", "ingest", "backfill", "publish", "Ingest — Congressional PTR (Python)"]
+    workflows: ["deploy", "ingest", "backfill", "publish", "Ingest — Congressional PTR (Python)", "intraday"]
     types: [completed]
   workflow_dispatch:
 

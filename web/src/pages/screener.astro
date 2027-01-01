@@ -1,0 +1,183 @@
+---
+// Stock screener: /screener/ — one row per stock that had an insider real buy, a counted insider
+// sale or a Congress trade made public in the chosen window, with filters that join the two sides.
+// Rules are in lib/stockscreen.ts (unit-tested). The page prints the first rows itself; the browser
+// script (scripts/stockscreen.ts) loads /data/stock-screener.json and takes over, so without
+// JavaScript the newest rows are still here and the controls are hidden.
+import BaseLayout from "../layouts/BaseLayout.astro";
+import AdSlot from "../components/AdSlot.astro";
+import Crumbs from "../components/Crumbs.astro";
+import Answer from "../components/Answer.astro";
+import JsonLd from "../components/JsonLd.astro";
+import SavedScreensBox from "../components/SavedScreensBox.astro";
+import { SAVED_SCREENS_LIVE } from "../lib/account";
+import { getFlagship, num, plural, senateShown } from "../lib/flagship";
+import { datasetLd, SOURCES } from "../lib/seo";
+import { CAP_BANDS } from "../lib/capband";
+import { stockScreenData } from "../lib/stockscreen-build";
+import {
+  stockScreen, windowFacts, summaryLine, namesShown, memberTag, rangeText, roleText, stakeCell, dollars, shortDate, usdLabel, stakeOption,
+  capLabel, priceLabel, volumeLabel, changeText, earningsDays,
+  SCREENER_PATH, SS_DATA_PATH, SS_DEFAULT_VIEW, SS_DEFAULT_WINDOW, SS_WINDOWS, SS_WHO, SS_WHO_OPTION, SS_ROLES, SS_ROLE_OPTION, SS_BUYER_STEPS, SS_USD_STEPS, SS_STAKE_STEPS,
+  SS_LAST_DAYS, SS_PARTIES, SS_PARTY_OPTION, SS_CHAMBERS, SS_PRICE_STEPS, SS_VOLUME_STEPS, SS_CHANGE_STEPS, SS_EARNINGS_STEPS, SS_PER_PAGE, SS_DEFAULT_PER, type SsSortKey,
+} from "../lib/stockscreen";
+
+const model = await getFlagship();
+const data = stockScreenData(model);
+const first = stockScreen(data, SS_DEFAULT_VIEW);
+const inWindow = windowFacts(data, SS_DEFAULT_WINDOW);
+const both = inWindow.filter((x) => x.buyers.length && x.cBuyers.length).length;
+const newest = inWindow.map((x) => x.newest).sort().at(-1) ?? null;
+const lastUpdated = newest ?? data.built;
+const divisions = [...data.divisions].sort((a, b) => a.name.localeCompare(b.name));
+const hasSenate = senateShown(model);
+const prices = data.prices;
+
+const answer = first.total === 0
+  ? `No stock had an insider real buy, a counted insider sale or a Congress trade made public in the last ${SS_DEFAULT_WINDOW} days.`
+  : `${plural(first.total, "stock")} had a trade made public in the last ${SS_DEFAULT_WINDOW} days: ${num(first.buys)} with an insider buy, ${num(first.sales)} with an insider sale, ${num(first.cbuys)} with a purchase by a member of Congress. ${num(both)} had both an insider and a member of Congress buying.`;
+const description = "Screen stocks by what insiders and members of Congress bought and sold: buyers, dollars, roles, stake change and filing dates, in one table.";
+const ld = datasetLd({ name: "Stock screener: insider and Congress trades by stock", path: SCREENER_PATH, description, dateModified: lastUpdated.slice(0, 10), keywords: ["stock screener", "insider buying", "Form 4", "congress stock trades"], sources: hasSenate ? [SOURCES.edgar, SOURCES.house, SOURCES.senate] : [SOURCES.edgar, SOURCES.house], parentCatalogPath: "/" });
+
+type Col = { k?: SsSortKey; label: string; cls?: string };
+const cols: Col[] = [
+  { k: "stock", label: "Stock" }, { k: "sector", label: "Sector" }, { k: "buyers", label: "Insider buyers" }, { k: "bought", label: "Dollars bought", cls: "num" },
+  { k: "role", label: "Top buyer role" }, { k: "stake", label: "Stake change", cls: "num" }, { k: "buyfiled", label: "Newest insider buy filed" }, { k: "sellers", label: "Insider sellers, dollars sold" },
+  { k: "cbuyers", label: "Congress buyers" }, { k: "csellers", label: "Congress sellers" }, { k: "cfiled", label: "Newest Congress purchase disclosed" },
+  ...(prices ? [{ k: "cap", label: "Market cap", cls: "num" }, { k: "price", label: "Price", cls: "num" }, { k: "vol", label: "20-day volume", cls: "num" }, { k: "chg", label: "Change since filing", cls: "num" }, { k: "earn", label: "Days to earnings", cls: "num" }] as Col[] : []),
+];
+---
+<BaseLayout title="Stock Screener: Insider and Congress Trades by Stock" description={description} section="Insiders" noindex={data.stocks.length === 0}>
+  <Crumbs crumbs={[{ name: "Home", path: "/" }, { name: "Stocks", path: "/stocks/" }, { name: "Stock screener", path: SCREENER_PATH }]} />
+  <h1>Stock screener</h1>
+  <p class="lede">One row for each stock that insiders or members of Congress traded. Filter by who traded, buyer role, number of buyers, dollars, stake change and sector, and sort any column.</p>
+
+  <Answer text={answer} updated={lastUpdated} sourceNote={hasSenate ? "Sources: SEC EDGAR Form 4; House Clerk PTRs; Senate eFD PTRs" : "Sources: SEC EDGAR Form 4; House Clerk PTRs"} />
+  <p class="section-note">Covers every company with Form 4 filings on record here, not only the companies with a page built in advance, and every stock in the House{hasSenate ? " and Senate" : ""} reports. Dates are the days trades became public. Only <a href="/methodology/#real-buys">real buys</a> count as insider buys, and sales under a 10b5-1 plan or tied to an option exercise are not counted.</p>
+
+  {data.stocks.length === 0 ? <p class="empty-reason">No trade made public in the last 90 days is on record.</p> : (
+    <div class="screener" data-stockscreen data-src={SS_DATA_PATH}>
+      <div class="controls scr-controls" role="group" aria-label="Filter stocks">
+        <div class="ctl"><label class="lbl" for="ss-q">Ticker or company</label><input id="ss-q" class="hm-input" data-ss="q" type="search" placeholder="Ticker or company" autocomplete="off" maxlength="60" /></div>
+        <div class="ctl"><span class="lbl">Window</span>
+          <select data-ss="w" aria-label="Window, by the day a trade became public">{SS_WINDOWS.map((w) => <option value={w}>Made public in the last {w} days</option>)}</select>
+        </div>
+        <div class="ctl"><span class="lbl">Who traded</span>
+          <select data-ss="who" aria-label="Who traded"><option value="">Anyone</option>{SS_WHO.map((w) => <option value={w}>{SS_WHO_OPTION[w]}</option>)}</select>
+        </div>
+        <div class="ctl"><span class="lbl">Buyer role</span>
+          <select data-ss="role" aria-label="Insider buyer role at least"><option value="">Any role</option>{SS_ROLES.map((r) => <option value={r}>{SS_ROLE_OPTION[r]}</option>)}</select>
+        </div>
+        <div class="ctl"><span class="lbl">Insider buyers</span>
+          <select data-ss="n" aria-label="Number of insider buyers"><option value="0">Any number</option>{SS_BUYER_STEPS.map((n) => <option value={n}>{n} or more</option>)}</select>
+        </div>
+        <div class="ctl"><span class="lbl">Dollars bought</span>
+          <select data-ss="usd" aria-label="Dollars insiders bought"><option value="0">Any amount</option>{SS_USD_STEPS.map((s) => <option value={s}>{usdLabel(s)}</option>)}</select>
+        </div>
+        <div class="ctl"><span class="lbl">Stake increase</span>
+          <select data-ss="stake" aria-label="Largest stake increase among insider buyers"><option value="">Any increase</option>{SS_STAKE_STEPS.map((s) => <option value={s}>{stakeOption(s)}</option>)}</select>
+        </div>
+        <div class="ctl"><span class="lbl">Filed or disclosed</span>
+          <select data-ss="last" aria-label="Filed or disclosed in the last days"><option value="0">Any time in the window</option>{SS_LAST_DAYS.map((d) => <option value={d}>In the last {d} days</option>)}</select>
+        </div>
+        <div class="ctl"><span class="lbl">Sector</span>
+          <select data-ss="sector" aria-label="Sector"><option value="">All sectors</option>{divisions.map((d) => <option value={d.slug}>{d.name}</option>)}</select>
+        </div>
+        <div class="ctl"><span class="lbl">Party</span>
+          <select data-ss="party" aria-label="Party of the member of Congress"><option value="">Any party</option>{SS_PARTIES.filter((k) => data.members.some((m) => m.pa === k)).map((k) => <option value={k}>{SS_PARTY_OPTION[k]}</option>)}</select>
+        </div>
+        <div class="ctl"><span class="lbl">Chamber</span>
+          <select data-ss="chamber" aria-label="Chamber of the member of Congress"><option value="">Both chambers</option>{SS_CHAMBERS.filter((c) => data.members.some((m) => m.ch === c)).map((c) => <option value={c}>{c === "house" ? "House" : "Senate"}</option>)}</select>
+        </div>
+        {prices && (<>
+          <div class="ctl"><span class="lbl">Market cap</span><select data-ss="cap" aria-label="Market cap"><option value="">Any size</option>{CAP_BANDS.map((b) => <option value={b.code}>{b.label} ({b.range})</option>)}</select></div>
+          <div class="ctl"><span class="lbl">Price</span><select data-ss="pmin" aria-label="Share price"><option value="0">Any price</option>{SS_PRICE_STEPS.map((s) => <option value={s}>${s} or more</option>)}</select></div>
+          <div class="ctl"><span class="lbl">20-day volume</span><select data-ss="vmin" aria-label="Average daily volume"><option value="0">Any volume</option>{SS_VOLUME_STEPS.map((s) => <option value={s}>{num(s)} shares or more</option>)}</select></div>
+          <div class="ctl"><span class="lbl">Change since filing</span><select data-ss="chg" aria-label="Price change since the filing"><option value="">Any change</option>{SS_CHANGE_STEPS.map((s) => <option value={s}>{s === "down" ? "Flat or down" : `Up ${s}% or less`}</option>)}</select></div>
+          <div class="ctl"><span class="lbl">Earnings</span><select data-ss="earn" aria-label="Days to next earnings"><option value="0">Any date</option>{SS_EARNINGS_STEPS.map((s) => <option value={s}>Within {s} days</option>)}</select></div>
+        </>)}
+      </div>
+      <p class="section-note scr-pins" data-ss="pins" hidden></p>
+      <p class="section-note scr-count"><span data-ss="count" aria-live="polite">{summaryLine(first, SS_DEFAULT_WINDOW)}</span> <button type="button" class="linklike" data-ss="reset" hidden>Reset filters</button></p>
+      <p class="dl-row scr-dl"><button type="button" class="dl" data-ss="download">Download these rows (CSV)</button> <span class="dl-meta">The stocks that match the filters, in the order shown, every page. The file is made in your browser; nothing is sent anywhere.</span></p>
+      {SAVED_SCREENS_LIVE && <SavedScreensBox />}
+
+      <div class="tablewrap" data-nocap><table class="data txns scr-table">
+        <thead><tr>
+          {cols.map((c) => <th class={c.cls} aria-sort="none" data-sort={c.k}><button type="button" class="sort" aria-label={`Sort by ${c.label.toLowerCase()}`}>{c.label}<span class="arr" aria-hidden="true"></span></button></th>)}
+        </tr></thead>
+        <tbody data-ss="rows">
+          {first.rows.map((x) => {
+            const b = namesShown(x.buyers), cb = namesShown(x.cBuyers);
+            return (
+              <tr data-t={x.t}>
+                <td class="ss-stock"><a class="mono strong" href={x.href}>{x.t}</a> <span class="soft small">{x.company}</span>{x.cluster && <> <a class="flag" href="/methodology/#notable" title="Three or more insiders bought within 30 days">cluster buy</a></>}</td>
+                <td class="ss-wrap">{x.division?.name ?? "—"}</td>
+                <td class="ss-wrap">{x.buyers.length ? <><span class="strong">{num(x.buyers.length)}</span> <span class="small">{b.shown.map((p, i) => <>{i > 0 && ", "}{p.p ? <a href={p.p}>{p.n}</a> : p.n}</>)}{b.more > 0 && ` and ${num(b.more)} more`}</span></> : "—"}</td>
+                <td class="num strong">{dollars(x.bought)}</td>
+                <td>{roleText(x) || "—"}</td>
+                <td class="num">{stakeCell(x)}</td>
+                <td class="mono">{shortDate(x.lastBuy)}</td>
+                <td>{x.sellers ? <>{num(x.sellers)} · {dollars(x.sold)} <span class="soft small ss-sub">newest {shortDate(x.lastSell)}</span></> : "—"}</td>
+                <td class="ss-wrap">{x.cBuyers.length ? <><span class="strong">{num(x.cBuyers.length)}</span> <span class="small">{cb.shown.map((p, i) => <>{i > 0 && ", "}{p.p ? <a href={p.p}>{p.n}</a> : p.n}{memberTag(p) && ` (${memberTag(p)})`}</>)}{cb.more > 0 && ` and ${num(cb.more)} more`}</span>{rangeText(x) && <span class="soft small ss-sub">{rangeText(x)}</span>}</> : "—"}</td>
+                <td>{x.cSellers.length ? <>{num(x.cSellers.length)} <span class="soft small ss-sub">newest {shortDate(x.lastCs)}</span></> : "—"}</td>
+                <td class="mono">{shortDate(x.lastCb)}</td>
+                {prices && (<>
+                  <td class="num">{capLabel(x.px?.cap)}</td><td class="num">{priceLabel(x.px?.price)}</td><td class="num">{volumeLabel(x.px?.vol)}</td><td class="num">{changeText(x.px?.chg)}</td><td class="num">{earningsDays(x.px, data.built)}</td>
+                </>)}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table></div>
+      <p class="empty-reason" data-ss="empty" hidden={first.total > 0}>No stock matches these filters. <button type="button" class="linklike" data-ss="reset2">Clear the filters</button></p>
+      <div class="scr-pager" data-ss="pager">
+        <button type="button" class="chip" data-ss="prev" disabled>Previous</button>
+        <span data-ss="pageinfo" class="soft">Page 1 of {num(first.pages)}</span>
+        <button type="button" class="chip" data-ss="next" disabled={first.pages <= 1}>Next</button>
+        <label class="scr-per soft">Rows per page <select data-ss="per" aria-label="Rows per page">{SS_PER_PAGE.map((p) => <option value={p} selected={p === SS_DEFAULT_PER}>{p}</option>)}</select></label>
+      </div>
+      <noscript><p class="section-note">These are {num(first.rows.length)} of {num(first.total)} stocks, newest public date first. The filters need JavaScript.</p></noscript>
+    </div>
+  )}
+
+  <details class="ref" data-remember id="ref-about"><summary><h2 id="about">What this table shows</h2></summary><div class="ref-body">
+  <p>Every figure covers the window you choose, {SS_WINDOWS.join(", ")} days, counted back from the day this page was built by the day each trade became public: the filing date of a Form 4 and the report date of a Congress report, not the trade date. The table opens with the newest public date first.</p>
+  <p>An insider buy is a <a href="/methodology/#real-buys">real buy</a>. Insider sales are open-market sales outside a 10b5-1 plan and not tied to an option exercise. "Top buyer role" is the most senior role among the buyers. "Stake change" is the largest increase in any one buyer's reported holding; a new position counts as more than any percentage. "Insiders and Congress both bought" means at least one insider real buy and at least one purchase by a member of Congress became public inside the same window. The Congress range adds the ranges members reported, low end to low end and top to top; exact amounts are not reported.</p>
+  <p>"Filed or disclosed" looks at the newest date of the side chosen under "Who traded", or of any side. The party and chamber filters keep a stock when a member of that party or chamber traded it; the counts in the row still cover every member. A row is a record of what was filed. It does not say that a stock should be bought or sold. The <a href="/congress-trades/">Congress trade screener</a> lists each Congress row, and the <a href="/setups/">setups page</a> lists cluster buys and large buys.</p>
+  </div></details>
+  <AdSlot />
+
+  <p class="disclaimer"><strong>Not investment advice.</strong> Public filings shown as filed; they can lag the trade and be amended later. No recommendation is made or implied.</p>
+  <JsonLd data={ld} />
+</BaseLayout>
+
+<style>
+  .scr-controls .hm-input { width: 190px; }
+  .scr-controls select { max-width: 290px; }
+  .scr-count { margin: 0 0 var(--s-1); }
+  .scr-pins { margin: 0 0 var(--s-1); }
+  .scr-pins[hidden] { display: none; }
+  .scr-pins :global(.pin) { display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--line-2); font-size: var(--t-xs); color: var(--ink); }
+  .scr-pins :global(.pin button) { font: inherit; color: var(--signal); background: none; border: 0; padding: var(--s-1); cursor: pointer; text-decoration: underline; }
+  .scr-dl { margin-top: 0; }
+  .scr-dl button.dl { display: inline-flex; align-items: center; height: 32px; padding: 0 var(--s-3); border: 1px solid var(--line-2); border-radius: var(--r-1); color: var(--accent); font: inherit; font-size: var(--t-sm); font-weight: 400; background: var(--surface); cursor: pointer; }
+  .scr-dl button.dl:hover { background: var(--chip); }
+  .scr-dl button.dl:disabled { opacity: 0.45; cursor: default; }
+  :global(html:not(.js)) .scr-dl { display: none; }
+  /* Names wrap, so a stock with many buyers makes a taller row instead of a very wide column. */
+  .scr-table :global(td.ss-wrap) { white-space: normal; min-width: 150px; padding-top: var(--s-1); padding-bottom: var(--s-1); }
+  .scr-table :global(td.ss-stock) { white-space: normal; min-width: 130px; }
+  .scr-table :global(.ss-sub) { display: block; }
+  .scr-pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin: var(--s-2) 0 var(--s-4); font-size: var(--t-sm); }
+  .scr-pager button.chip { font: inherit; font-size: var(--t-xs); color: var(--ink); background: transparent; border: 1px solid var(--line-2); border-radius: var(--r-pill); height: 28px; padding: 0 var(--s-3); cursor: pointer; }
+  .scr-pager button.chip:disabled { opacity: 0.45; cursor: default; }
+  .scr-pager[hidden] { display: none; }
+  .scr-per { margin-left: auto; display: inline-flex; align-items: center; gap: var(--s-1); }
+  .linklike { font: inherit; color: var(--signal); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+  .screener[data-loading] .scr-table { opacity: 0.6; }
+  :global(html:not(.js)) .scr-controls, :global(html:not(.js)) .scr-pager { display: none; }
+</style>
+<script>
+  import "../scripts/stockscreen";
+</script>

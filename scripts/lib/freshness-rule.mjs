@@ -16,16 +16,21 @@
 // not federal holidays or EDGAR closures, scripts/lib/sec-calendar.mjs). The EDGAR-index sources
 // use 2 business days: the market-wide Form 4 feed stood still for 8 calendar days in December
 // 2026 while a 6-calendar-day allowance stayed quiet for most of them.
-export function classify({ run, okAgeHours, runDays, hasNewest, dataAgeDays, dataDays, newestStr, dataUnit = "days" }) {
-  const allowH = runDays * 24;
+// runBusinessDays (2027-01): for a job that runs on trading days only (intraday.yml). The last
+// successful run may be that many business days old, so a weekend or holiday is never stale.
+export const INTRADAY_RUN_BUSINESS_DAYS = 1;
+export function classify({ run, okAgeHours, runDays, hasNewest, dataAgeDays, dataDays, newestStr, dataUnit = "days", okBusinessDays, runBusinessDays }) {
+  const byBusiness = runBusinessDays != null;
+  const allowH = byBusiness ? null : runDays * 24;
   if (!run) return { state: "FAILING", why: "never ran" };
   if (run.skipped) return { state: "NOT CONFIGURED", why: run.skipped };
-  if (okAgeHours == null || okAgeHours > allowH) {
+  const allowance = byBusiness ? `${runBusinessDays} business day(s)` : `${allowH} h`;
+  if (okAgeHours == null || (byBusiness ? okBusinessDays > runBusinessDays : okAgeHours > allowH)) {
     const lastErr = run.status === "failed" && run.error ? ` — last error: ${run.error}` : "";
-    return { state: "FAILING", why: `no successful run in ${okAgeHours == null ? "ever" : `${Math.round(okAgeHours)} h`} (allowance ${allowH} h)${lastErr}` };
+    return { state: "FAILING", why: `no successful run in ${okAgeHours == null ? "ever" : `${Math.round(okAgeHours)} h`} (allowance ${allowance})${lastErr}` };
   }
   if (run.status === "failed") {
-    return { state: "WARN", why: `last run failed (${run.error ?? "no error text"}); last success ${Math.round(okAgeHours)} h ago — fails if none within ${allowH} h` };
+    return { state: "WARN", why: `last run failed (${run.error ?? "no error text"}); last success ${Math.round(okAgeHours)} h ago — fails if none within ${allowance}` };
   }
   if (hasNewest && (dataAgeDays == null || dataAgeDays > dataDays)) {
     const age = dataAgeDays == null ? "" : `${dataAgeDays} ${dataUnit} old, `;

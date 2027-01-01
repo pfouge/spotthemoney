@@ -20,13 +20,14 @@
 // `dataBusinessDays` (2026-12-12): the age of the newest record in business days (weekdays that
 // are not federal holidays or EDGAR closures). Used for the three EDGAR-index sources, which file
 // every business day: older than 2 business days is STALE whatever the other insider feeds show.
+// `runBusinessDays` does the same for the age of the last successful run (the intraday feed).
 //
 // Alerts (2026-12-12): with --issues (ingest.yml's freshness job) every STALE or FAILING source
 // gets its own open GitHub issue ("Data source stale: <label>"), updated while it lasts and
 // closed when the source is OK again (scripts/lib/source-alerts.mjs). A red run alone was not
 // enough: the run was already red for another source when the Form 4 feed froze.
 import postgres from "postgres";
-import { classify, FAILS } from "./lib/freshness-rule.mjs";
+import { classify, FAILS, INTRADAY_RUN_BUSINESS_DAYS } from "./lib/freshness-rule.mjs";
 import { businessDaysAfter } from "./lib/sec-calendar.mjs";
 import { syncSourceIssues } from "./lib/source-alerts.mjs";
 import { appendFileSync, existsSync } from "node:fs";
@@ -61,6 +62,10 @@ const CHECKS = [
   // (the bulk loader stopped at 2026-09-30); tracked-company rows are also written by sec_form4.
   { code: "sec_form4_index", label: "SEC Form 4, market-wide (EDGAR index)", runDays: 2, dataBusinessDays: 2,
     newest: `select max(filed_at)::date from filings where source = 'sec_form4' and scope = 'market'` },
+  // The intraday feed (intraday.yml, Monday to Friday): judged by its runs only, counted in
+  // business days, so a weekend or holiday with no run is not stale. The data itself is covered
+  // by the two Form 4 checks above.
+  { code: "sec_form4_current", label: "SEC Form 4, latest filings (intraday)", runBusinessDays: INTRADAY_RUN_BUSINESS_DAYS },
   // Form 144 notices of proposed sales (table form144_notices). The first catch-up from
   // 2025-10-01 reached today on 2026-11-20, so the newest filing date is checked from then on.
   // The "Planned sales" sections on stock and company pages hide themselves when the newest
@@ -163,7 +168,7 @@ try {
     const dataAge = byBusinessDays ? businessDays(newest) : days(newest);
 
     const { state, why } = classify({
-      run, okAgeHours, runDays: c.runDays, hasNewest: !!c.newest, dataAgeDays: dataAge,
+      run, okAgeHours, runDays: c.runDays, runBusinessDays: c.runBusinessDays, okBusinessDays: businessDays(okByCode.get(c.code)), hasNewest: !!c.newest, dataAgeDays: dataAge,
       dataDays: byBusinessDays ? c.dataBusinessDays : c.dataDays, dataUnit: byBusinessDays ? "business days" : "days", newestStr,
     });
     if (FAILS.has(state)) bad++;

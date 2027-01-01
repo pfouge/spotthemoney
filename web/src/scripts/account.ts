@@ -105,24 +105,32 @@ async function setFollow(b: HTMLButtonElement, on: boolean): Promise<void> {
   } finally { b.disabled = false; }
 }
 
-/** Signed out + Follow: say what the account is for before leaving for the sign-in page. */
-function explainFollow(b: HTMLButtonElement): void {
+/**
+ * The dialog that says what the free account is for before leaving for the sign-in page. Used by
+ * Follow and by "Sign in to save screens". `keep` runs when the visitor chooses to go.
+ */
+export function signInDialog(heading: string, text: string, back: HTMLElement, keep: () => void = () => {}): void {
   const go = (signup: boolean) => `${signInUrl()}${signup ? "&signup=1" : ""}`;
-  const keep = () => { try { sessionStorage.setItem(INTENT, JSON.stringify({ kind: b.dataset.kind, key: b.dataset.key, path: location.pathname })); } catch { /* still signs in */ } };
   const d = document.createElement("dialog");
   if (typeof d.showModal !== "function") { keep(); location.href = signInUrl(); return; }
   d.className = "follow-dlg"; d.setAttribute("aria-labelledby", "followDlgH");
-  const link = (href: string, text: string, cls = "") => { const a = h("a", { href, class: cls || undefined }, text); a.addEventListener("click", keep); return a; };
+  const link = (href: string, label: string, cls = "") => { const a = h("a", { href, class: cls || undefined }, label); a.addEventListener("click", keep); return a; };
   const no = h("button", { type: "button" }, "Not now"); no.addEventListener("click", () => d.close());
   d.append(
-    h("h2", { id: "followDlgH" }, `Follow ${b.dataset.label ?? "this page"}`),
-    h("p", {}, "Following saves this page to your watchlist and marks new trades there when they are filed. It needs a free account, so the list is there the next time you visit: enter your email and the code we send you. No password and no card."),
+    h("h2", { id: "followDlgH" }, heading),
+    h("p", {}, text),
     h("div", { class: "fd-act" }, link(go(true), "Create a free account", "fd-main"), link(go(false), "Sign in"), no),
   );
   d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
-  d.addEventListener("close", () => { d.remove(); b.focus(); });
+  d.addEventListener("close", () => { d.remove(); back.focus(); });
   document.body.appendChild(d);
   d.showModal();
+}
+
+/** Signed out + Follow: keep the intent, then explain. */
+function explainFollow(b: HTMLButtonElement): void {
+  const keep = () => { try { sessionStorage.setItem(INTENT, JSON.stringify({ kind: b.dataset.kind, key: b.dataset.key, path: location.pathname })); } catch { /* still signs in */ } };
+  signInDialog(`Follow ${b.dataset.label ?? "this page"}`, "Following saves this page to your watchlist and marks new trades there when they are filed. It needs a free account, so the list is there the next time you visit: enter your email and the code we send you. No password and no card.", b, keep);
 }
 
 async function init(): Promise<void> {

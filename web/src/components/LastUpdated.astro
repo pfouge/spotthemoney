@@ -1,0 +1,8 @@
+---
+// One quiet line: when the data was loaded (not the date of the newest report). lib/lastupdate.ts.
+import { getLoadTimes } from "../lib/lastupdate-build";
+import { lastUpdateLine } from "../lib/lastupdate";
+
+const line = lastUpdateLine(await getLoadTimes());
+---
+<p class="soft small" data-last-loaded>{line}</p>

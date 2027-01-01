@@ -5210,3 +5210,70 @@ tables (`member_committees`, `employer_gift_totals`, `employer_gift_checked`) at
 - **The Newest tape is on the home page only.** On-demand pages still pass `tape={false}`.
 - **Verifier:** `node scripts/verify-header.mjs <base-url> [--shots <dir>]` (13 widths, light and dark, signed in and
   out, every menu link). Run it after any header change.
+
+## SESSION STATE 2027-01-01: swing trader work (Peter's 22-item brief)
+
+Peter's brief: turn the site into a tool for swing traders, in three phases, built without stopping; everything that
+needs him is kept for the end. The fuller record, the list of what waits for Peter and the run books are in the
+Project doc `claude/swing-trader-state.md`. Standing rules from the brief: never delete or change raw filings (add
+labels); a missing value is a dash; no advice, ratings or predictions; the morning email, alerts and the strategy
+tester stay OFF until Peter has reviewed them; Claude does not pick a price or email provider and does not pay.
+
+### The one classification of insider trades (PR #146, live 2027-01-01)
+- **`shared/src/tradeclass.ts`** (`classifyTrades`, `isRealBuy`, `isCountedSale`, `exclusionLabel`; tests
+  `scripts/tradeclass.test.ts`) is the ONE place that decides what a Form 4 purchase or sale is. A real buy is a code P
+  stock row that is not: an option exercise (same person and day has a code M or X row and the price or share count
+  matches, split exercises added up; or its own footnote says so, "cashless exercise" included), an employee plan
+  purchase, a dividend reinvestment, a company plan purchase, a 10b5-1 plan trade, or a repeat of a trade in another
+  filing. A sale tied to a same-day exercise is an "Option exercise sale". Unclear cases carry `review`.
+- `labelTrades` (`web/src/lib/txnbuild.ts`) applies it in the static build (`flagship.ts`), the market slice
+  (`market-model.ts`) and the Worker (`server/od.ts`): `Txn.cls`, and for excluded rows `side = "other"` with
+  `filedSide` keeping what the form said. **Every count of insider "buys" must use `isRealBuy(t) && t.side === "buy"`,
+  every default count of "sales" `isCountedSale(t) && t.side === "sell"`.** Tables keep every row and show the reason
+  (flag links to methodology `#real-buys`). The database rows are never changed; the label is worked out at build time.
+- The build log prints `[web, tracked|market] trade classes v1: ...` and one `[web] review ...` line per row flagged
+  for a person's look (up to 150 each). Ingest uses the same classifier (`ingest/src/lib/form4class.ts`: X thread,
+  digests).
+- Footnotes are tied to rows: the Form 4 parser stores `payload.footnoteIds` and `transactions[].noteIds`,
+  `exercisePrice`, `underlyingShares`. Source `sec_form4_notes` re-reads stored filings to add them (dispatch
+  `ingest.yml` with `source=sec_form4_notes` until `stats.remaining` is 0). Filings without ids fall back to the
+  filing's flat notes.
+- Known test case: BORR, December 2026 (three officers exercised options at about $1.66 and sold the same day; only
+  Troim bought on the market). It must never be a cluster buy.
+- Trade map: packed row flags are 1 plan, 2 exercise sale, 4 exercise buy, 8 company plan; switches `ex` and `cp`;
+  the note under the map comes from `web/src/lib/mapnote.ts`. CSV files keep `side` as filed and add `counted_as`
+  and `not_counted_reason` at the end.
+- Cluster buys under `CLUSTER_MIN_TOTAL` ($100,000 of real buys) are hidden until "Show small clusters"; the default
+  order is "Strongest" (`STRENGTH` in `web/src/lib/setups.ts`: dollars, buyers, roles, stake increase, equal weight,
+  capped). Cluster constants live in `shared/src/clusterrule.ts`.
+- **Setups** (`web/src/lib/setups.ts`, `Setups.astro`, `/setups/`, `/data/setups.json`): cluster buys, large single
+  buys (`LARGE_BUY_MIN` $500,000 in 30 days) and stocks bought by insiders and Congress; each stock once. The home page
+  order is: one sentence, search, Setups, trade map, the rest. The lobbying, donations, contracts, votes and rates
+  boxes are off the home page (pages and menu links kept).
+- Follow button on every stock, company and insider page, on-demand pages included (migration 0046).
+- Date rollover faults fixed the same day: `lobbyingYear` (`web/src/lib/lobbyissues.ts`: the current year only once
+  it has 5% of last year's filings) and the EDGAR closure of 2026-12-24 in `scripts/lib/sec-calendar.mjs`.
+
+### Second batch (branch `swing/phase2`; see the Project doc for what is merged)
+- **Stock screener** `/screener/` (`web/src/lib/stockscreen.ts`, data `/data/stock-screener.json`, verifier
+  `verify-stockscreen`): one row per stock, windows 30/60/90 days by the date a trade became public, "Insiders and
+  Congress both bought". Price filters exist in code and are hidden while `SS_PRICES` is false.
+- **Accounts** (migration 0049): saved screens (`saved_screens`) and the private trade journal (`journal_entries`,
+  `/journal/`), both reached only through account-checked functions; switches `JOURNAL_LIVE`, `SAVED_SCREENS_LIVE`
+  in `web/src/lib/account.ts`. Verifiers `verify-journal-db`, `verify-accounts-e2e`, `verify-signed-pages`.
+- **Morning email** (migration 0048; jobs `alerts_morning`, `alerts_send`; `ingest/src/lib/mailer.ts` has NO provider)
+  and saved-screen alerts: built, OFF (`ALERTS_LIVE` false, `app_settings.alerts_enabled` false, test-only sending).
+- **Prices** (migration 0047: `daily_prices`, `price_actions`, `security_facts`, `earnings_dates`; rules
+  `shared/src/prices.ts`; job `prices_daily`; `PRICES_LIVE` false in `web/src/lib/prices.ts`): no provider chosen, no
+  data. `entryDay()` is THE rule for every return: the open of the first market session after a filing became public.
+  Price facts, the price chart with trade markers (`web/src/lib/pricechart.ts`) and the screener's price filters
+  appear only when the switch is on. The old `security_prices` table must stay unread.
+- **Strategy tester** (`shared/src/backtest.ts`, `web/src/lib/tester*.ts`, `/strategy-tester/` built only when
+  `TESTER_LIVE`): OFF. Needs prices and the older filings.
+- **Older filings** (migration 0050: `filings.scope = 'history'`, never published, every reader blind to it; bulk
+  loader mode `BULK_SCOPE=history`; workflow `form4-bulk.yml` inputs scope/from/to). History filings create no
+  securities.
+- **Several loads a day:** source `sec_form4_current` (EDGAR latest-filings feed; stores `payload.acceptedAt`),
+  workflow `intraday.yml` (five weekday times, deploys only when a filing was stored, opens an issue on failure);
+  the House index is checked twice a day. `LastUpdated.astro` prints when each source was last loaded (New York time).
+- Next free migration number: 0051.

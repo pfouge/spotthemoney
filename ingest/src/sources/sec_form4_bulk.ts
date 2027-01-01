@@ -23,6 +23,20 @@
 //   - a person whose name slug is taken gets a CIK-suffixed slug instead of being quarantined.
 // The site never sees market-scope rows: see db/migrations/0019_form4_market_scope.sql.
 //
+// FOOTNOTES (both modes, 2027-01): the data set's FOOTNOTES table goes into payload.footnotes and
+// footnoteIds, each row's note ids (every column ending _FN) into transactions[].noteIds, and
+// derivative rows keep exercisePrice and underlyingShares: what shared/src/tradeclass.ts reads.
+// The names are UNPROVEN against a real SEC zip; a missing table or column is counted, never fatal.
+//
+// HISTORY MODE (env BULK_SCOPE=history, BULK_FROM / BULK_TO = YYYYqN; migration 0050): filings
+// filed BEFORE FORM4_FLOOR, for any company, stored scope 'history' and never shown on the site.
+//   - insert-if-missing only: no existing company or person is touched; new companies get NO
+//     primary_ticker and CIK-suffixed slugs; no security and no insider role is created (rows are
+//     linked to a security that already exists, by the market mode's rule; the symbol as filed
+//     stays in payload.issuer.ticker, and the issuer CIK is the stable key).
+//   - 4/A is stored too (payload.amendment, payload.originalFiled), and the one filing it replaces
+//     (same issuer, same owner, filed on that date) is labelled payload.supersededBy.
+//
 // SAFETY: writes are batched (one transaction per BATCH filings; a failed batch is retried one
 // filing at a time, a bad filing is quarantined, 300 quarantined filings end the run).
 // SEC_BULK_MAX_MINUTES (default 40) ends the run as "partial"; re-running resumes because
@@ -45,6 +59,17 @@ const BATCH = 300;
 // Reading (pure parts are exported for tests)
 // ──────────────────────────────────────────────────────────────────────────
 
+/** env BULK_SCOPE value (and filings.scope) of the history load. */
+export const HISTORY_SCOPE = "history";
+export const FOOTNOTE_TABLE = "FOOTNOTES";
+export const FOOTNOTE_COLUMNS = ["ACCESSION_NUMBER", "FOOTNOTE_ID", "FOOTNOTE_TXT"] as const;
+/** Transaction-table columns ending in this hold the footnote ids of one field. */
+export const FOOTNOTE_REF_SUFFIX = "_FN";
+/** SUBMISSION column with the filing date of the Form 4 that a 4/A corrects; the first one present is used. */
+export const ORIGINAL_DATE_COLUMNS = ["DATE_OF_ORIG_SUB"] as const;
+export const EXERCISE_PRICE_COLUMN = "CONV_EXERCISE_PRICE";
+export const UNDERLYING_SHARES_COLUMN = "UNDLYNG_SEC_SHARES";
+
 export interface BulkTxn {
   isDerivative: boolean;
   code: string | null;
@@ -53,6 +78,10 @@ export interface BulkTxn {
   price: number | null;
   sharesOwnedAfter: number | null;
   ownership: string | null;
+  /** Footnote ids of the row; absent when the data set has no footnote table or no _FN columns. */
+  noteIds?: string[];
+  exercisePrice?: number | null;
+  underlyingShares?: number | null;
 }
 
 export interface BulkFiling {
@@ -64,6 +93,12 @@ export interface BulkFiling {
   aff10b5One: boolean;
   owner: { cik: string; name: string; relationship: string; title: string | null } | null;
   txns: BulkTxn[];
+  /** Absent when the data set has no footnote table. */
+  footnotes?: string[];
+  footnoteIds?: string[];
+  /** A 4/A (history mode only) and the filing date of the Form 4 it corrects. */
+  amendment?: boolean;
+  originalFiled?: string | null;
 }
 
 export interface ReadStats {
@@ -73,6 +108,14 @@ export interface ReadStats {
   filingsKept: number;
   missingOptional: string[];
   rowsWithoutFiling: number;
+  /** Filed on or after `before` (history mode). */
+  postFloorDropped: number;
+  amendmentsKept: number;
+  noFootnoteTable: boolean;
+  withFootnotes: number;
+  noteIdsOnRows: number;
+  fnColumns: string[];
+  originalDateColumn: string | null;
 }
 
 export const REQUIRED = {
@@ -198,24 +241,65 @@ function cell(row: string[], idx: Record<string, number>, col: string): string |
   return i === undefined ? undefined : row[i];
 }
 
+/** "F1", "F1, F2" or "F1 F2" -> ["F1","F2"]. */
+export function footnoteRefIds(cellText: string | null | undefined): string[] {
+  return (cellText ?? "").toUpperCase().split(/[\s,;]+/).filter(Boolean);
+}
+const noteNumber = (id: string) => Number(id.replace(/\D/g, "")) || 0;
+const byNoteId = (a: string, b: string) => noteNumber(a) - noteNumber(b) || a.localeCompare(b);
+
+/** Attach each wanted filing's footnotes. False when the table or one of its columns is missing. */
+async function readFootnotes(dir: string, wanted: ReadonlyMap<string, BulkFiling>): Promise<boolean> {
+  const file = findTableFile(dir, FOOTNOTE_TABLE);
+  if (!file) return false;
+  const notes = new Map<string, Map<string, string>>();
+  let idx: Record<string, number> | null = null;
+  for await (const row of tableRows(file)) {
+    if (!idx) {
+      idx = headerIndex(row.join("\t"), [], [], FOOTNOTE_TABLE).idx;
+      if (FOOTNOTE_COLUMNS.some((c) => !(c in idx!))) return false;
+      continue;
+    }
+    const acc = (cell(row, idx, "ACCESSION_NUMBER") ?? "").trim();
+    if (!wanted.has(acc)) continue;
+    const id = (cell(row, idx, "FOOTNOTE_ID") ?? "").trim().toUpperCase();
+    const text = clean(cell(row, idx, "FOOTNOTE_TXT"));
+    if (!id || !text) continue;
+    let m = notes.get(acc);
+    if (!m) notes.set(acc, (m = new Map()));
+    m.set(id, text);
+  }
+  if (!idx) return false;
+  for (const [acc, f] of wanted) {
+    const m = notes.get(acc);
+    f.footnoteIds = m ? [...m.keys()].sort(byNoteId) : [];
+    f.footnotes = f.footnoteIds.map((id) => m!.get(id)!);
+  }
+  return true;
+}
+
 /**
- * Read one quarter folder into filings: Form 4 only, on or after `floor`, not `skip`ped.
+ * Read one quarter folder into filings: Form 4 only (4/A too with `amendments`), on or after
+ * `floor`, before `before` when given, not `skip`ped.
  * The first REPORTINGOWNER row per accession is the filer.
  */
 export async function readQuarter(
   dir: string,
-  opts: { floor: string; skip: (accession: string) => boolean },
+  opts: { floor: string; skip: (accession: string) => boolean; before?: string; amendments?: boolean },
 ): Promise<{ filings: BulkFiling[]; stats: ReadStats }> {
-  const stats: ReadStats = { nonForm4Dropped: 0, preFloorDropped: 0, skippedExisting: 0, filingsKept: 0, missingOptional: [], rowsWithoutFiling: 0 };
+  const stats: ReadStats = { nonForm4Dropped: 0, preFloorDropped: 0, skippedExisting: 0, filingsKept: 0, missingOptional: [], rowsWithoutFiling: 0,
+    postFloorDropped: 0, amendmentsKept: 0, noFootnoteTable: false, withFootnotes: 0, noteIdsOnRows: 0, fnColumns: [], originalDateColumn: null };
   const wanted = new Map<string, BulkFiling>();
 
   await readTable(dir, "SUBMISSION", stats, (row, idx) => {
     const type = (cell(row, idx, "DOCUMENT_TYPE") ?? "").trim();
-    if (type !== "4") { stats.nonForm4Dropped++; return; }
+    const amendment = opts.amendments === true && type === "4/A";
+    if (type !== "4" && !amendment) { stats.nonForm4Dropped++; return; }
     const accession = (cell(row, idx, "ACCESSION_NUMBER") ?? "").trim();
     const filingDate = parseBulkDate(cell(row, idx, "FILING_DATE"));
     if (!accession || !filingDate) { stats.nonForm4Dropped++; return; }
     if (filingDate < opts.floor) { stats.preFloorDropped++; return; }
+    if (opts.before && filingDate >= opts.before) { stats.postFloorDropped++; return; }
     if (opts.skip(accession)) { stats.skippedExisting++; return; }
     if (wanted.has(accession)) return;
     const sym = clean(cell(row, idx, "ISSUERTRADINGSYMBOL"));
@@ -229,6 +313,9 @@ export async function readQuarter(
       owner: null,
       txns: [],
     });
+    const orig = ORIGINAL_DATE_COLUMNS.find((c) => c in idx);
+    if (orig) stats.originalDateColumn = orig;
+    if (amendment) Object.assign(wanted.get(accession)!, { amendment: true, originalFiled: orig ? parseBulkDate(cell(row, idx, orig)) : null });
   });
 
   await readTable(dir, "REPORTINGOWNER", stats, (row, idx) => {
@@ -257,15 +344,27 @@ export async function readQuarter(
       sharesOwnedAfter: toNum(cell(row, idx, "SHRS_OWND_FOLWNG_TRANS")),
       ownership: own || null,
     };
+    const fnCols = Object.keys(idx).filter((k) => k.endsWith(FOOTNOTE_REF_SUFFIX));
+    for (const c of fnCols) if (!stats.fnColumns.includes(c)) stats.fnColumns.push(c);
+    // Without the notes' texts or the columns that point at them, a row must not claim "no notes".
+    if (!stats.noFootnoteTable && fnCols.length > 0) {
+      t.noteIds = [...new Set(fnCols.flatMap((c) => footnoteRefIds(cell(row, idx, c))))].sort(byNoteId);
+      stats.noteIdsOnRows += t.noteIds.length;
+    }
+    if (isDerivative && EXERCISE_PRICE_COLUMN in idx) t.exercisePrice = toNum(cell(row, idx, EXERCISE_PRICE_COLUMN));
+    if (isDerivative && UNDERLYING_SHARES_COLUMN in idx) t.underlyingShares = toNum(cell(row, idx, UNDERLYING_SHARES_COLUMN));
     let list = into.get(acc);
     if (!list) into.set(acc, (list = []));
     list.push(t);
   };
+  stats.noFootnoteTable = !(await readFootnotes(dir, wanted));
   await readTable(dir, "NONDERIV_TRANS", stats, collect(nonDeriv, false));
   await readTable(dir, "DERIV_TRANS", stats, collect(deriv, true), true);
 
   for (const [acc, f] of wanted) f.txns = [...(nonDeriv.get(acc) ?? []), ...(deriv.get(acc) ?? [])];
   stats.filingsKept = wanted.size;
+  for (const f of wanted.values()) { if (f.footnotes?.length) stats.withFootnotes++; if (f.amendment) stats.amendmentsKept++; }
+  stats.fnColumns.sort();
   return { filings: [...wanted.values()], stats };
 }
 
@@ -281,11 +380,16 @@ export function toPayload(f: BulkFiling) {
       isOfficer: /officer/i.test(rel),
       officerTitle: f.owner?.title ?? null,
     },
-    footnotes: [] as string[],
+    footnotes: f.footnotes ?? [],
+    ...(f.footnoteIds ? { footnoteIds: f.footnoteIds } : {}),
     aff10b5One: f.aff10b5One,
+    ...(f.amendment ? { amendment: true, originalFiled: f.originalFiled ?? null } : {}),
     transactions: f.txns.map((t) => ({
       code: t.code, date: t.date, shares: t.shares, price: t.price,
       sharesOwnedAfter: t.sharesOwnedAfter, ownership: t.ownership, isDerivative: t.isDerivative,
+      ...(t.noteIds ? { noteIds: t.noteIds } : {}),
+      ...(t.exercisePrice !== undefined ? { exercisePrice: t.exercisePrice } : {}),
+      ...(t.underlyingShares !== undefined ? { underlyingShares: t.underlyingShares } : {}),
     })),
   };
 }
@@ -306,6 +410,43 @@ export function quarterDirs(root: string): string[] {
 }
 
 // ──────────────────────────────────────────────────────────────────────────
+// History mode (pure)
+// ──────────────────────────────────────────────────────────────────────────
+
+/** The quarter a data set folder is named after ("2025q3_form345" -> "2025q3"), or null. */
+export function quarterOf(name: string): string | null {
+  const m = /(\d{4})q([1-4])/i.exec(name);
+  return m ? `${m[1]}q${m[2]}` : null;
+}
+
+/** null outside history mode; in history mode BULK_FROM and BULK_TO are required. */
+export function historyRange(env: Record<string, string | undefined>): { from: string; to: string } | null {
+  const scope = (env.BULK_SCOPE ?? "").trim().toLowerCase();
+  if (scope === "" || scope === "market") return null;
+  if (scope !== HISTORY_SCOPE) throw new Error(`BULK_SCOPE must be empty, market or ${HISTORY_SCOPE}, not "${scope}"`);
+  const one = (key: string) => {
+    const v = (env[key] ?? "").trim().toLowerCase();
+    if (!/^\d{4}q[1-4]$/.test(v)) throw new Error(`${key} must be a quarter like 2020q4 (history mode)`);
+    return v;
+  };
+  const from = one("BULK_FROM"), to = one("BULK_TO");
+  if (from > to) throw new Error(`BULK_FROM ${from} is after BULK_TO ${to}`);
+  return { from, to };
+}
+
+/** First day of a quarter, and the first day after it. */
+export function quarterBounds(q: string): { start: string; next: string } {
+  const y = Number(q.slice(0, 4)), n = Number(q.slice(5));
+  const day = (yy: number, qq: number) => `${yy}-${String(qq * 3 - 2).padStart(2, "0")}-01`;
+  return { start: day(y, n), next: n === 4 ? day(y + 1, 1) : day(y, n + 1) };
+}
+
+/** History-created entities always carry the CIK, so the plain name slug stays free for a current one. */
+export function historySlug(base: string, cik: string): string {
+  return !base || base === `cik-${cik}` ? `cik-${cik}` : `${base}-${cik}`;
+}
+
+// ──────────────────────────────────────────────────────────────────────────
 // Writing
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -315,9 +456,10 @@ interface WriteCounts {
   filingsInserted: number; filingsTracked: number; filingsMarket: number; transactions: number;
   companiesCreated: number; peopleCreated: number; securitiesCreated: number; tickerConflicts: number;
   futureDatesNulled: number;
+  filingsHistory: number; filingsWithoutSecurity: number;
 }
 
-const newCounts = (): WriteCounts => ({ filingsInserted: 0, filingsTracked: 0, filingsMarket: 0, transactions: 0, companiesCreated: 0, peopleCreated: 0, securitiesCreated: 0, tickerConflicts: 0, futureDatesNulled: 0 });
+const newCounts = (): WriteCounts => ({ filingsInserted: 0, filingsTracked: 0, filingsMarket: 0, transactions: 0, companiesCreated: 0, peopleCreated: 0, securitiesCreated: 0, tickerConflicts: 0, futureDatesNulled: 0, filingsHistory: 0, filingsWithoutSecurity: 0 });
 
 /** Why a filing cannot be written at all (checked before touching the database). */
 export function invalidReason(f: BulkFiling): string | null {
@@ -330,11 +472,11 @@ export function invalidReason(f: BulkFiling): string | null {
 }
 
 /** One transaction (several hundred filings) in a single database transaction. */
-async function writeBatch(sql: Sql, filings: BulkFiling[], counts: WriteCounts): Promise<void> {
+async function writeBatch(sql: Sql, filings: BulkFiling[], counts: WriteCounts, history: boolean): Promise<void> {
   await sql.begin(async (tx) => {
     // ── companies
     const compByCik = new Map<string, { name: string; ticker: string | null }>();
-    for (const f of filings) if (!compByCik.has(f.issuerCik)) compByCik.set(f.issuerCik, { name: f.issuerName, ticker: primaryTicker(f.issuerSymbol) });
+    for (const f of filings) if (!compByCik.has(f.issuerCik)) compByCik.set(f.issuerCik, { name: f.issuerName, ticker: history ? null : primaryTicker(f.issuerSymbol) });
     const ciks = [...compByCik.keys()];
     const existingC = await tx`select cik from companies where cik = any(${ciks}::text[])`;
     const haveC = new Set(existingC.map((r) => String(r.cik)));
@@ -343,6 +485,7 @@ async function writeBatch(sql: Sql, filings: BulkFiling[], counts: WriteCounts):
       const usedSlugs = new Set<string>();
       const slugs = newC.map((c) => {
         let s = slugifyCompany(compByCik.get(c)!.name, c);
+        if (history) s = historySlug(s, c);
         if (usedSlugs.has(s)) s = `cik-${c}`;
         usedSlugs.add(s);
         return s;
@@ -372,6 +515,7 @@ async function writeBatch(sql: Sql, filings: BulkFiling[], counts: WriteCounts):
     if (newP.length > 0) {
       const usedSlugs = new Set<string>();
       const slugs = newP.map((c) => {
+        if (history) return historySlug(slugifyName(personByCik.get(c)!) || "person", c);
         let s = slugifyName(personByCik.get(c)!) || `person-${c}`;
         if (usedSlugs.has(s)) s = `${s}-${c}`;
         usedSlugs.add(s);
@@ -399,13 +543,16 @@ async function writeBatch(sql: Sql, filings: BulkFiling[], counts: WriteCounts):
     const tlist = [...tickers.keys()];
     const security = new Map<string, { id: number; companyId: number | null }>();
     if (tlist.length > 0) {
-      const made = await tx`
-        insert into securities (ticker, type, company_id, is_active)
-        select x.t::citext, 'equity'::security_type, x.cid::bigint, false
-          from unnest(${tlist}::text[], ${tlist.map((t) => String(tickers.get(t)))}::text[]) as x(t, cid)
-        on conflict (ticker, type) do nothing
-        returning id`;
-      counts.securitiesCreated += made.length;
+      // History creates none: an old symbol's row would claim a ticker a current company may use.
+      if (!history) {
+        const made = await tx`
+          insert into securities (ticker, type, company_id, is_active)
+          select x.t::citext, 'equity'::security_type, x.cid::bigint, false
+            from unnest(${tlist}::text[], ${tlist.map((t) => String(tickers.get(t)))}::text[]) as x(t, cid)
+          on conflict (ticker, type) do nothing
+          returning id`;
+        counts.securitiesCreated += made.length;
+      }
       const rows = await tx`select id, ticker::text as ticker, company_id from securities where type = 'equity' and ticker = any(${tlist}::citext[])`;
       for (const r of rows) security.set(String(r.ticker).toUpperCase(), { id: Number(r.id), companyId: r.company_id == null ? null : Number(r.company_id) });
     }
@@ -418,8 +565,9 @@ async function writeBatch(sql: Sql, filings: BulkFiling[], counts: WriteCounts):
       const k = `${pid}:${cid}`;
       if (!rolePairs.has(k)) rolePairs.set(k, { pid, cid, title: f.owner!.title, director: /director/i.test(f.owner!.relationship) });
     }
-    const rp = [...rolePairs.values()];
-    await tx`
+    // None in history mode: a role would put an old board seat on a current person's and company's page.
+    const rp = history ? [] : [...rolePairs.values()];
+    if (rp.length > 0) await tx`
       insert into person_roles (person_id, role_kind, company_id, officer_title, is_director)
       select x.pid::bigint, 'insider', x.cid::bigint, nullif(x.title, ''), x.dir::boolean
         from unnest(${rp.map((r) => String(r.pid))}::text[], ${rp.map((r) => String(r.cid))}::text[],
@@ -427,7 +575,7 @@ async function writeBatch(sql: Sql, filings: BulkFiling[], counts: WriteCounts):
        where not exists (select 1 from person_roles r where r.person_id = x.pid::bigint and r.company_id = x.cid::bigint and r.role_kind = 'insider')`;
 
     // ── filings
-    interface Prep { f: BulkFiling; pid: number; cid: number; secId: number | null; scope: "tracked" | "market" }
+    interface Prep { f: BulkFiling; pid: number; cid: number; secId: number | null; scope: "tracked" | "market" | "history" }
     const prepared: Prep[] = [];
     for (const f of filings) {
       const c = company.get(f.issuerCik)!;
@@ -438,7 +586,7 @@ async function writeBatch(sql: Sql, filings: BulkFiling[], counts: WriteCounts):
         if (s.companyId === null || s.companyId === c.id) secId = s.id;
         else counts.tickerConflicts++;
       }
-      prepared.push({ f, pid: person.get(f.owner!.cik)!, cid: c.id, secId, scope: c.tracked ? "tracked" : "market" });
+      prepared.push({ f, pid: person.get(f.owner!.cik)!, cid: c.id, secId, scope: history ? HISTORY_SCOPE : c.tracked ? "tracked" : "market" });
     }
     const made = await tx`
       insert into filings (source, external_id, filer_person_id, filer_company_id, filed_at, source_url, confidence, review, is_published, payload, scope)
@@ -458,7 +606,8 @@ async function writeBatch(sql: Sql, filings: BulkFiling[], counts: WriteCounts):
     for (const p of prepared) {
       const fid = filingId.get(p.f.accession);
       if (fid === undefined) continue; // already stored (raced) — leave its rows alone
-      if (p.scope === "tracked") counts.filingsTracked++; else counts.filingsMarket++;
+      if (p.scope === "tracked") counts.filingsTracked++; else if (p.scope === "market") counts.filingsMarket++; else counts.filingsHistory++;
+      if (p.secId == null) counts.filingsWithoutSecurity++;
       for (const t of p.f.txns) {
         const guarded = guardFutureTxnDate(t.date, p.f.filingDate);
         if (guarded.nulled) counts.futureDatesNulled++;
@@ -489,6 +638,58 @@ async function writeBatch(sql: Sql, filings: BulkFiling[], counts: WriteCounts):
 }
 
 // ──────────────────────────────────────────────────────────────────────────
+// After a history load: amendments, and the figures for the gap report
+// ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * Label the Form 4 each stored history 4/A replaces: same issuer, same owner, filed on the date the
+ * 4/A names, and exactly one such filing. Only a payload key is added; no row is changed or removed.
+ */
+export async function labelAmendments(sql: Sql): Promise<{ labelled: number; unmatched: number }> {
+  const rows = await sql<{ labelled: number; unmatched: number }[]>`
+    with a as (
+      select id, external_id, filed_at, filer_company_id as cid, filer_person_id as pid, (payload->>'originalFiled')::date as d
+        from filings where source = 'sec_form4' and scope = 'history' and payload->>'amendment' = 'true'
+    ), m as (
+      select a.external_id, a.filed_at, count(o.id) as n, min(o.id) as oid
+        from a left join filings o on o.source = 'sec_form4' and o.filer_company_id = a.cid and o.filer_person_id = a.pid
+             and (o.filed_at at time zone 'UTC')::date = a.d and o.payload->>'amendment' is distinct from 'true'
+       group by a.id, a.external_id, a.filed_at
+    ), u as (
+      update filings f set payload = f.payload || jsonb_build_object('supersededBy', x.acc)
+        from (select distinct on (oid) oid, external_id as acc from m where n = 1 order by oid, filed_at desc, external_id desc) x
+       where f.id = x.oid and f.payload->>'supersededBy' is distinct from x.acc
+      returning 1
+    )
+    select (select count(*) from u)::int as labelled, (select count(*) from m where n <> 1)::int as unmatched`;
+  return rows[0]!;
+}
+
+/** Over the history filings filed in [from, to]: symbol changes, issuers that stopped filing, counts per quarter. */
+export async function historyGaps(sql: Sql, range: { from: string; to: string }) {
+  const rows = await sql<{ cid: number; symbols: number; last: string }[]>`
+    select filer_company_id::int as cid,
+           count(distinct case when upper(btrim(payload->'issuer'->>'ticker')) not in ('', 'NONE', 'N/A', 'NA', 'NULL')
+                 then (regexp_split_to_array(upper(btrim(payload->'issuer'->>'ticker')), '[,;/[:space:]]+'))[1] end)::int as symbols,
+           (max(filed_at) at time zone 'UTC')::date::text as last
+      from filings
+     where source = 'sec_form4' and scope = 'history'
+       and filed_at >= ${quarterBounds(range.from).start}::date and filed_at < ${quarterBounds(range.to).next}::date
+     group by 1`;
+  const per = await sql<{ q: string; n: number }[]>`
+    select to_char(filed_at at time zone 'UTC', 'YYYY"q"Q') as q, count(*)::int as n
+      from filings where source = 'sec_form4' and scope = 'history' group by 1 order by 1`;
+  const newest = rows.reduce((a, r) => (r.last > a ? r.last : a), "");
+  const newestStart = newest ? quarterBounds(`${newest.slice(0, 4)}q${Math.ceil(Number(newest.slice(5, 7)) / 3)}`).start : "";
+  return {
+    issuers: rows.length,
+    issuersWithSymbolChange: rows.filter((r) => r.symbols > 1).length,
+    issuersGoneQuiet: rows.filter((r) => r.last < newestStart).length,
+    filingsByQuarter: Object.fromEntries(per.map((r) => [r.q, r.n])),
+  };
+}
+
+// ──────────────────────────────────────────────────────────────────────────
 // Job
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -500,6 +701,7 @@ export async function ingestSecForm4Bulk(): Promise<IngestRunResult> {
     ctx.extra["skipped"] = "no SEC_BULK_DIR";
     return { source: SOURCE, rowsSeen: 0, rowsChanged: 0, status: "success", stats: ctx.stats() };
   }
+  const range = historyRange(process.env);
   const sql = getDb();
   const startedAt = Date.now();
   const minutes = Number(process.env.SEC_BULK_MAX_MINUTES ?? 40);
@@ -508,20 +710,36 @@ export async function ingestSecForm4Bulk(): Promise<IngestRunResult> {
 
   const stored = new Set((await sql`select external_id from filings where source = 'sec_form4'`).map((r) => String(r.external_id)));
   const counts = newCounts();
-  const totals = { nonForm4Dropped: 0, preFloorDropped: 0, skippedExisting: 0, filingsKept: 0 };
+  const totals = { nonForm4Dropped: 0, preFloorDropped: 0, skippedExisting: 0, filingsKept: 0, postFloorDropped: 0, amendmentsKept: 0, withFootnotes: 0, noteIdsOnRows: 0, noFootnoteTable: 0 };
+  const fnColumns = new Set<string>();
+  let originalDateColumn: string | null = null;
   const missingOptional = new Set<string>();
   let quarters = 0;
   let stoppedOnBudget = false;
   let filingsQuarantined = 0;
 
-  for (const dir of quarterDirs(root)) {
+  const dirs = quarterDirs(root).filter((d) => {
+    if (!range) return true;
+    const q = quarterOf(path.basename(d));
+    return q != null && q >= range.from && q <= range.to;
+  });
+  if (range && dirs.length === 0) ctx.warn(`no quarter folder between ${range.from} and ${range.to} under SEC_BULK_DIR`);
+  for (const dir of dirs) {
     if (overBudget()) { stoppedOnBudget = true; break; }
-    const { filings, stats } = await readQuarter(dir, { floor: FORM4_FLOOR, skip: (a) => stored.has(a) });
+    const skip = (a: string) => stored.has(a);
+    const { filings, stats } = await readQuarter(dir, range ? { floor: "0000-00-00", before: FORM4_FLOOR, amendments: true, skip } : { floor: FORM4_FLOOR, skip });
     quarters++;
     totals.nonForm4Dropped += stats.nonForm4Dropped;
     totals.preFloorDropped += stats.preFloorDropped;
     totals.skippedExisting += stats.skippedExisting;
     totals.filingsKept += stats.filingsKept;
+    totals.postFloorDropped += stats.postFloorDropped;
+    totals.amendmentsKept += stats.amendmentsKept;
+    totals.withFootnotes += stats.withFootnotes;
+    totals.noteIdsOnRows += stats.noteIdsOnRows;
+    if (stats.noFootnoteTable) totals.noFootnoteTable++;
+    stats.fnColumns.forEach((c) => fnColumns.add(c));
+    originalDateColumn = stats.originalDateColumn ?? originalDateColumn;
     stats.missingOptional.forEach((m) => missingOptional.add(m));
     console.log(`${SOURCE}: ${path.basename(dir)}: ${stats.filingsKept} new Form 4 filings to load (${stats.skippedExisting} already stored, ${stats.preFloorDropped} before the floor, ${stats.nonForm4Dropped} other forms)`);
 
@@ -536,11 +754,11 @@ export async function ingestSecForm4Bulk(): Promise<IngestRunResult> {
       const batch = ok.slice(i, i + BATCH);
       const before = counts.filingsInserted;
       try {
-        await writeBatch(sql, batch, counts);
+        await writeBatch(sql, batch, counts, range != null);
       } catch (err) {
         ctx.warn(`batch of ${batch.length} failed (${err instanceof Error ? err.message.slice(0, 160) : String(err)}); retrying one filing at a time`);
         for (const f of batch) {
-          try { await writeBatch(sql, [f], counts); } catch (e) {
+          try { await writeBatch(sql, [f], counts, range != null); } catch (e) {
             filingsQuarantined++;
             ctx.quarantine(f.accession, `write failed: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`);
           }
@@ -553,6 +771,21 @@ export async function ingestSecForm4Bulk(): Promise<IngestRunResult> {
   }
 
   ctx.extra["quarters_read"] = quarters;
+  ctx.extra["with_footnotes"] = totals.withFootnotes;
+  ctx.extra["note_ids_on_rows"] = totals.noteIdsOnRows;
+  ctx.extra["footnote_ref_columns"] = [...fnColumns].sort();
+  ctx.extra["no_footnote_table"] = totals.noFootnoteTable;
+  if (range) {
+    const a = await labelAmendments(sql);
+    const g = await historyGaps(sql, range);
+    Object.assign(ctx.extra, {
+      scope: HISTORY_SCOPE, range: `${range.from}-${range.to}`, filings_history: counts.filingsHistory,
+      post_floor_dropped: totals.postFloorDropped, amendments_in_files: totals.amendmentsKept, original_date_column: originalDateColumn,
+      amendments_labelled: a.labelled, amendments_unmatched: a.unmatched, filings_without_security: counts.filingsWithoutSecurity,
+      history_issuers: g.issuers, issuers_with_symbol_change: g.issuersWithSymbolChange, issuers_gone_quiet: g.issuersGoneQuiet,
+      history_filings_by_quarter: g.filingsByQuarter,
+    });
+  }
   ctx.extra["filings_new_in_files"] = totals.filingsKept;
   ctx.extra["filings_skipped_existing"] = totals.skippedExisting;
   ctx.extra["pre_floor_dropped"] = totals.preFloorDropped;

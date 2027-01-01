@@ -58,7 +58,8 @@ interface Pref { account_id: string; digest: DigestKind; unsub_token: string; la
 
 type Sql = ReturnType<typeof getDb>;
 
-async function rowsFor(sql: Sql, accountId: string, start: Date, end: Date): Promise<DigestRow[]> {
+// Also used by the morning email (alerts_morning.ts): the same rows by the same rules.
+export async function rowsFor(sql: Sql, accountId: string, start: Date, end: Date): Promise<DigestRow[]> {
   const rows = await sql<Record<string, unknown>[]>`
     with mine as (
       select distinct on (i.kind, i.key) i.kind, i.key, coalesce(nullif(btrim(i.label), ''), i.key) as label

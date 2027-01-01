@@ -63,6 +63,7 @@ export const GET: APIRoute = async () => {
   const industries = siteIndustries(m).divisions;
   if (industries.length) rows.push(["Page", "Companies by industry", "Companies grouped by the SEC's industry code", INDUSTRIES_PATH, 0]);
   for (const d of industries) rows.push(["Industry", d.name, `${d.companies.length} companies, ${d.codes.length} industry codes`, d.path, 0]);
+  rows.push(["Page", "Stock screener", "Insider and Congress trades by stock: who bought, dollars, roles, sector", "/screener/", 0]);
   if (plannedShown(m)) rows.push(["Page", "Planned sales (Form 144)", "Notices of planned sales filed in the last 12 months, as filed with the SEC", PLANNED_PATH, 0]);
   if (largeShown(m)) rows.push(["Page", "Large holders (13D and 13G)", "Holders that report more than 5% of a company, by newest statement", LARGE_PATH, 0]);
   if (instHubShown(m)) rows.push(["Page", "Institutional holders", "Which companies the most Form 13F managers report, and the largest managers", INST_HUB_PATH, 0]);

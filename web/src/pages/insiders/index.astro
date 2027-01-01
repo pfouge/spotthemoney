@@ -25,6 +25,7 @@ import { formatDate } from "../../lib/format";
 import VizInsiders from "../../components/VizInsiders.astro";
 import { monthClusterBuys } from "../../lib/notable-build";
 import MiniCharts from "../../components/MiniCharts.astro";
+import LastUpdated from "../../components/LastUpdated.astro";
 
 const model = await getFlagship();
 const all = model.txns.filter((t) => t.source === "sec_form4");
@@ -79,6 +80,7 @@ const feeds = [
   <p class="lede">Form 4 filings for the tracked set, the day after they reach EDGAR, with preset feeds for the patterns people actually look for.</p>
 
   <Answer text={answer} updated={lastUpdated} sourceNote="Source: SEC EDGAR Form 4" />
+  <LastUpdated />
   <RouteTiles items={[
     { href: "#newest", k: "Newest filings", v: num(week.length), n: "Trades, last 7 days" },
     ...(plannedCount > 0 ? [{ href: "/planned-sales/", k: "Planned sales", v: num(plannedCount), n: "Form 144 notices" }] : []),
@@ -113,7 +115,7 @@ const feeds = [
         </div>
         <div data-lpane="cluster-buys">
           <h2 id="cluster-buys">Cluster buys (30 days)</h2>
-  <p class="section-note" data-cluster-note>Every company that files, as on the <a href="/">home page</a>: {num(clusters.length)} cluster {clusters.length === 1 ? "buy" : "buys"} filed in the last 30 days, {num(clustersWeek)} of them in the last 7. Only <a href="/methodology/#real-buys">real buys</a> count: option exercises, purchases made by a company plan (employee stock purchase, dividend reinvestment, 401(k)) and purchases under a 10b5-1 plan do not.{clustersHidden > 0 ? ` ${num(clustersHidden)} more with under $100,000 of real buys ${clustersHidden === 1 ? "is" : "are"} not listed here; the home page can show them.` : ""} <a href="/methodology/#notable">The rule</a>.</p>
+  <p class="section-note" data-cluster-note>Every company that files, as on the <a href="/">home page</a>: {num(clusters.length)} cluster {clusters.length === 1 ? "buy" : "buys"} filed in the last 30 days, {num(clustersWeek)} of them in the last 7. Only <a href="/methodology/#real-buys">real buys</a> count: option exercises, purchases made by a company plan (employee stock purchase, dividend reinvestment, 401(k)) and purchases under a 10b5-1 plan do not.{clustersHidden > 0 ? ` ${num(clustersHidden)} more with under $100,000 of real buys ${clustersHidden === 1 ? "is" : "are"} not listed here; the home page can show them.` : ""} <a href="/methodology/#notable">The rule</a>. <a href="/screener/#who=ib">Filter stocks with insider buys in the stock screener</a>.</p>
   {clusters.length === 0 ? <p class="empty-reason">No company had three or more insiders buying on the open market in filings of the last 30 days.</p> : (
       <div class="tablewrap">
         <table class="data" data-cluster-table>

@@ -152,3 +152,11 @@ export interface ClassReviewItem { id: number; filingId: number; personId: numbe
 export function reviewList(built: readonly Txn[], scope: string): ClassReviewItem[] {
   return built.filter((t) => t.cls?.review).map((t) => ({ id: t.id, filingId: t.filingId, personId: t.personId, securityId: t.securityId, scope, code: t.code, txnDate: t.txnDate, shares: t.shares, price: t.price, excl: t.cls!.excl, why: t.cls!.review!, sourceUrl: t.sourceUrl }));
 }
+
+/** The review list as build-log lines (at most `max`), so a person can read it from the deploy log: one
+ *  line per row with the filing's address. Nothing here is shown on a page. */
+export function reviewLog(items: readonly ClassReviewItem[], urlOf: (filingId: number) => string | null | undefined, max = 150): string[] {
+  const out = items.slice(0, max).map((r) => `[web] review ${r.scope}: row ${r.id} code ${r.code ?? "?"} ${r.txnDate ?? "no date"} ${r.shares ?? "?"} sh at ${r.price ?? "?"}; ${r.excl ?? "counted"}; ${r.why}; ${urlOf(r.filingId) ?? "filing " + r.filingId}`);
+  if (items.length > max) out.push(`[web] review ${items[0]!.scope}: ${items.length - max} more not listed`);
+  return out;
+}

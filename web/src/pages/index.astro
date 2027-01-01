@@ -10,6 +10,7 @@ import { getFlagship, withinDays, num, plural, senateShown } from "../lib/flagsh
 import { homeFeed } from "../lib/notable-build";
 import { DEFAULT_STATE, CLUSTER_MIN_INSIDERS, CLUSTER_DAYS, STRONG_NOTE, selectFeed, longDate } from "../lib/notable";
 import Setups from "../components/Setups.astro";
+import LastUpdated from "../components/LastUpdated.astro";
 import { homeSetups, chamberLineFor } from "../lib/setups-build";
 import { SETUP_HOME_N, SETUP_WINDOW_DAYS } from "../lib/setups";
 import NotableFeed from "../components/NotableFeed.astro";
@@ -62,6 +63,7 @@ const homeLd = homeJsonLd();
       <div class="pn-acts"><a href="/setups/">See all{setups.list.length > 0 ? ` ${setups.list.length.toLocaleString("en-US")}` : ""} &rarr;</a></div>
     </header>
     <p class="pn-note">Stocks with a cluster of insider buys, a large insider buy, or buys by both insiders and Congress, filed in the last {SETUP_WINDOW_DAYS} days. {dates}</p>
+    <LastUpdated />
     <p class="soft small">{STRONG_NOTE} <a href="/methodology/#setups">What makes a setup</a> · <a href="/methodology/#cluster-order">How the order works</a></p>
     {setups.list.length > 0 ? <Setups list={setups.list.slice(0, SETUP_HOME_N)} /> : <p class="empty-reason">No setups in the latest {SETUP_WINDOW_DAYS} days of filings.</p>}
     <p class="disclaimer"><strong>Not investment advice.</strong> Public filings shown as filed.</p>

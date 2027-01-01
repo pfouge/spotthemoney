@@ -20,6 +20,17 @@
 export const ACCOUNTS_ENABLED = true;
 
 /**
+ * The trade journal (/journal/, item 22) and saved screens kept in the account (item 15, on
+ * /screener/). Both need migration 0049. Off: the page entry points are not drawn, the privacy
+ * page, the terms and the follow guide drop their wording, and the API actions answer 404
+ * (lib/account-actions.ts). Email for saved screens stays behind ALERTS_ENABLED and the database.
+ */
+export const JOURNAL_LIVE: boolean = true;
+export const SAVED_SCREENS_LIVE: boolean = true;
+/** The day the privacy page and the terms first described the two (their date while either is on). */
+export const PRIVATE_TOOLS_SINCE = "2027-01-01";
+
+/**
  * Email digests (parity queue item 7). TWO switches, both off:
  *   this one    shows the digest control on /watchlist/, opens /api/alerts and /api/alerts-save,
  *               and swaps the wording on the privacy page, the terms and the follow guide;
@@ -58,9 +69,11 @@ export function alertsLaunchProblem(live = ALERTS_LIVE, provider = ALERTS_PROVID
   return null;
 }
 
-export type Digest = "off" | "daily" | "weekly";
-export const DIGESTS: readonly Digest[] = ["off", "daily", "weekly"];
-export const DIGEST_LABEL: Record<Digest, string> = { off: "Off", daily: "Daily", weekly: "Weekly, on Mondays" };
+export type Digest = "off" | "daily" | "weekly" | "morning";
+export const DIGESTS: readonly Digest[] = ["off", "daily", "weekly", "morning"];
+export const DIGEST_LABEL: Record<Digest, string> = { off: "Off", daily: "Daily", weekly: "Weekly, on Mondays", morning: "Morning email, before the US market opens on trading days" };
+/** What the morning email holds: the two checkboxes (alert_prefs.morning_setups, morning_followed, migration 0048). */
+export const MORNING_PARTS = [["morning_setups", "New setups"], ["morning_followed", "Trades in stocks and pages I follow"]] as const;
 export const isDigest = (v: unknown): v is Digest => typeof v === "string" && (DIGESTS as readonly string[]).includes(v);
 /** The code in an unsubscribe link: 64 lower-case hex characters (alert_prefs.unsub_token). */
 export const isUnsubToken = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
@@ -69,6 +82,7 @@ export const isUnsubToken = (v: unknown): v is string => typeof v === "string" &
 export interface AlertState {
   available: boolean; email: string | null; digest: Digest;
   opted_in_at: string | null; unsubscribed_at: string | null; last_digest_at: string | null;
+  morning_setups?: boolean; morning_followed?: boolean;
 }
 
 export const COOKIE = "stm_session";
@@ -195,7 +209,11 @@ export const ACTIONS: Record<string, Action> = {
   alerts: { method: "GET", fn: "alert_state", args: () => ({}), alerts: true },
   "alerts-save": {
     method: "POST", fn: "alert_save", alerts: true,
-    args: (b) => (isDigest(b.digest) ? { p_digest: b.digest } : "Choose off, daily or weekly."),
+    args: (b) => {
+      if (!isDigest(b.digest)) return "Choose off, daily, weekly or morning.";
+      // passed only when sent, so a save that names the digest alone keeps the stored choices
+      return { p_digest: b.digest, ...Object.fromEntries(MORNING_PARTS.filter(([k]) => typeof b[k] === "boolean").map(([k]) => [`p_${k}`, b[k]])) };
+    },
   },
 };
 

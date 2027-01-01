@@ -3,10 +3,12 @@
 // home page (first rows, largest buyers) and /setups/ (`full`: every buyer). No score or rank is
 // printed: the order is all there is.
 import { money } from "../lib/flagship";
+import PriceFacts from "./PriceFacts.astro";
 import { longDate } from "../lib/notable";
 import { SETUP_REASON_LABEL, SETUP_BUYERS_SHOWN, stakeText, type Setup } from "../lib/setups";
 interface Props { list: Setup[]; full?: boolean }
 const { list, full = false } = Astro.props;
+import { JOURNAL_LIVE } from "../lib/account";
 ---
 <ul class="su-list">
   {list.map((s) => {
@@ -18,7 +20,7 @@ const { list, full = false } = Astro.props;
           <h3 class="su-name">{s.tp ? <a href={s.tp}>{s.tk}</a> : s.tk}{s.co !== s.tk && <span class="su-co"> {s.co}</span>}</h3>
           <span class="su-tags">{s.reasons.map((r) => <span class="nf-tag" data-reason={r}>{SETUP_REASON_LABEL[r]}</span>)}</span>
         </div>
-        <p class="su-facts"><span><strong>{money(s.v)}</strong> of insider buys</span><span>newest filing {longDate(s.filed)}</span>{s.form4 && <a href={s.form4} rel="noopener nofollow" target="_blank">Form 4 ↗</a>}</p>
+        <p class="su-facts"><span><strong>{money(s.v)}</strong> of insider buys</span><span>newest filing {longDate(s.filed)}</span>{s.form4 && <a href={s.form4} rel="noopener nofollow" target="_blank">Form 4 ↗</a>}{JOURNAL_LIVE && <a href={`/journal/?ticker=${encodeURIComponent(s.tk)}&from=${encodeURIComponent("/setups/")}`} rel="nofollow" data-journal-link>Add to journal</a>}</p>
         <ul class="su-buyers" aria-label={`Insiders who bought ${s.tk}`}>
           {buyers.map((b) => (
             <li><span class="su-who">{b.p ? <a href={b.p}>{b.n}</a> : b.n}</span><span class="su-role">{b.r}</span><span class="su-amt">{money(b.v)}</span><span class="su-stake">{b.s === "new" ? stakeText(b.s) : `stake ${stakeText(b.s)}`}</span></li>
@@ -30,7 +32,7 @@ const { list, full = false } = Astro.props;
             {s.members.map((x) => <li><span class="su-who">{x.p ? <a href={x.p}>{x.n}</a> : x.n}</span><span class="su-role">Congress</span><span class="su-amt">{x.range}</span><span class="su-stake">disclosed {longDate(x.d)}</span></li>)}
           </ul>
         )}
-        {/* Price facts (Setup.px) will go here once there is a licensed price source; nothing until then. */}
+        {s.px && <PriceFacts facts={s.px} />}
       </li>
     );
   })}

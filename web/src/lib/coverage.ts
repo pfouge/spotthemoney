@@ -27,7 +27,8 @@ export interface Coverage {
   /** Rows with no ticker, by source and asset type — bonds and funds are expected, "stock" is a miss. */
   noTicker: { source: string; assetType: string; rows: number }[];
   /** Market-wide Form 4 filings loaded but kept off the site (stage 1). Counts only. */
-  marketScope: { filings: number; transactions: number };
+  /** historyFilings / historyTransactions: older filings kept for testing (scope 'history'), present only once some are stored. */
+  marketScope: { filings: number; transactions: number; historyFilings?: number; historyTransactions?: number };
   /** Filing types the database collects and no page shows yet (lib/coverage-stored.ts). Counts and dates only. */
   storedNotShown: StoredNotShown;
   errors: string[];
@@ -132,6 +133,11 @@ async function load(): Promise<Coverage> {
       select (select count(*) from filings where source::text = 'sec_form4' and scope = 'market')::int as filings,
              (select count(*) from transactions t join filings f on f.id = t.filing_id where f.source::text = 'sec_form4' and f.scope = 'market')::int as transactions`;
     c.marketScope = { filings: m.filings, transactions: m.transactions };
+    // History filings are shown nowhere and counted in no other figure here: their own line.
+    const [h] = await sql<{ filings: number; transactions: number }[]>`
+      select count(distinct f.id)::int as filings, count(t.id)::int as transactions
+        from filings f left join transactions t on t.filing_id = f.id where f.source::text = 'sec_form4' and f.scope = 'history'`;
+    if (h.filings > 0) Object.assign(c.marketScope, { historyFilings: h.filings, historyTransactions: h.transactions });
   });
   // Form 144 notices and Schedules 13D/13G: stored by their own daily jobs. Each table is read
   // on its own, so one missing table (a database from before its migration) leaves the other's

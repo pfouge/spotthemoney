@@ -5,6 +5,8 @@
 // Wording of the rules for readers: methodology #setups and #cluster-order.
 import { CLUSTER_MIN_TOTAL, eligible, findClusters, isChosenBuy, longDate, newestDisclosure, reasonsOf, sinceOf, type NRow } from "./notable";
 import { CONGRESS_SIGNAL_MAX_DAYS, freshness } from "./senate-freshness";
+import type { PriceFactsData } from "./prices";
+import { LARGE_BUY_MIN } from "@stm/shared";
 
 /** The four equal parts of the order, each 0 to 1 and capped so one extreme value cannot dominate. */
 export const STRENGTH = {
@@ -19,8 +21,7 @@ export const STRENGTH = {
 };
 
 export const SETUP_WINDOW_DAYS = 30;
-/** One insider's real buys in the window, together, that make a "Large insider buy". */
-export const LARGE_BUY_MIN = 500_000;
+export { LARGE_BUY_MIN }; // shared/src/clusterrule.ts: the strategy tester reads it too
 export const SETUP_HOME_N = 10;
 /** Buyers named on the home page's rows; /setups/ names them all. */
 export const SETUP_BUYERS_SHOWN = 4;
@@ -126,11 +127,11 @@ export interface Setup {
   /** The newest of the insiders' filings. */
   form4: string | null;
   /**
-   * Price facts (average price paid, latest price, change since filing, market cap, average volume,
-   * next earnings date) belong here. Not built: there is no licensed price source yet. Nothing is
-   * rendered for it, not even a dash.
+   * Price facts (average price paid, latest close, change since filing, market cap, average volume,
+   * next earnings date), filled by lib/setups-build.ts. Null while the price switch is off
+   * (lib/prices.ts): nothing is rendered for it, not even a dash.
    */
-  px: null;
+  px: PriceFactsData | null;
 }
 export interface Setups { newest: string; since: string; list: Setup[] }
 

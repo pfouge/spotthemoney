@@ -269,7 +269,7 @@ ${table(["Range on the form", "Top of range used in totals here"], [
 
   // ───────────────────────────────────────────────────────────────────────────────────────
   (c) => ({
-    slug: "house-and-senate-disclosure-differences", group: "congress", updated: "2026-11-15",
+    slug: "house-and-senate-disclosure-differences", group: "congress", updated: "2027-01-01",
     title: "House and Senate disclosures: how they differ",
     seoTitle: ["House vs Senate Stock Trade Disclosures: The Differences", "House vs Senate Stock Disclosures"],
     description: ["House and Senate members follow the same trade-reporting law but file in different systems. How the two differ, and how each reaches this site.", "House and Senate members follow the same law but file trades in different systems. How the two differ."],
@@ -294,7 +294,8 @@ ${table(["", "House", "Senate"], [
 ])}` },
       { id: "senate-batches", h: "Why do Senate trades arrive in batches here?", html: `
 <p>Because the Senate's disclosure site turns away automated readers, and this site does not disguise its reader as a person's browser. Senate reports are instead opened in an ordinary browser by a person, saved, and loaded from those saved copies. The result is the same data, arriving every so often and not every morning.</p>
-<p>${c.hasSenate ? "Senate reports are on the site now." : "No Senate report has been loaded yet."} The <a href="/methodology/#coverage">coverage section</a> shows how many reports from each chamber are on file and through what date. If you need the very latest Senate filing, check the Senate's own search.</p>` },
+<p>${c.hasSenate ? "Senate reports are on the site now." : "No Senate report has been loaded yet."} The <a href="/methodology/#coverage">coverage section</a> shows how many reports from each chamber are on file and through what date. If you need the very latest Senate filing, check the Senate's own search.</p>
+<p>"Reports through" is the date of the newest report on record, stated separately for the House and the Senate, while "last loaded" or "last checked" is when this site last read the source, in New York time, so a chamber can be checked today and show no newer report (<a href="/methodology/#last-loaded">how to read the two</a>).</p>` },
       { id: "paper", h: "What about paper filings?", html: `
 <p>Both chambers still accept some reports on paper. These are published as scanned images with no readable text. This site stores them but shows no trades from them until a person has typed them in${c.heldPaper ? `; ${c.heldPaper} are waiting now` : ""}. A member who files on paper will therefore look less active here than their filings show.</p>` },
       { id: "impossible-dates", h: "What if a filing has a trade date that cannot be right?", html: `

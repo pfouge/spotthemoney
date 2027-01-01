@@ -60,7 +60,7 @@ export async function loadForm4Labels(sql: ReturnType<typeof getDb>, filingIds: 
     select distinct m.filing_id::float8 as id
       from transactions t
       join transactions m on m.person_id = t.person_id and m.txn_date = t.txn_date and m.txn_code in ('M', 'X')
-      join filings f on f.id = m.filing_id and f.source = 'sec_form4'
+      join filings f on f.id = m.filing_id and f.source = 'sec_form4' and f.scope <> 'history'
      where t.filing_id in ${sql(wanted)} and t.txn_code in ('P', 'S')`;
   const ids = [...new Set([...wanted, ...others.map((o) => Number(o.id))])];
   const rows = await sql<Form4Row[]>`
