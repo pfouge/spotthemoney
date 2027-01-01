@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseForm4Xml } from "./sec_form4.js";
-import { mergeNotes, notesUrl } from "./sec_form4_notes.js";
+import { mergeNotes, notesUrl, pairRows, NOTES_MATCHER } from "./sec_form4_notes.js";
 import { fakeNotesXml } from "../../../scripts/fake-edgar-notes.mjs";
 
 const READ_AT = "2027-01-02T00:00:00.000Z";
@@ -54,8 +54,79 @@ test("mergeNotes marks a mismatch and changes nothing else: count, code, shares 
   for (const c of cases) {
     const m = mergeNotes(c, parsed, READ_AT);
     assert.equal(m.matched, false);
-    assert.deepEqual(m.payload, { ...c, notesReadAt: READ_AT, notesMismatch: true });
+    assert.deepEqual(m.payload, { ...c, notesReadAt: READ_AT, notesMismatch: true, notesMatcher: NOTES_MATCHER });
   }
+});
+
+// ── rows stored in another order than the file's (filings from the SEC's quarterly data sets) ──
+type Row = (typeof parsed)["transactions"][number];
+const xmlRow = (o: Partial<Row>): Row => ({
+  isDerivative: false, transactionDate: "2026-06-30", transactionCode: "S", transactionShares: 100, transactionPricePerShare: 10,
+  sharesOwnedAfter: null, ownership: "D", noteIds: [], exercisePrice: null, underlyingShares: null, ...o,
+});
+const parsedWith = (transactions: Row[]) => ({ ...parsed, footnotes: ["one", "two"], footnoteIds: ["F1", "F2"], transactions }) as unknown as typeof parsed;
+
+test("rows in another order are paired by what they state, and the stored order is kept", () => {
+  // The file: exercise, then two sales. Stored: a sale first (the data set's order).
+  const file = parsedWith([
+    xmlRow({ transactionCode: "M", transactionShares: 37500, transactionPricePerShare: 13.34, noteIds: ["F1"] }),
+    xmlRow({ transactionCode: "S", transactionShares: 14040, transactionPricePerShare: 118.67, noteIds: ["F2"] }),
+    xmlRow({ transactionCode: "S", transactionShares: 37500, transactionPricePerShare: 118.75 }),
+    xmlRow({ isDerivative: true, transactionCode: "M", transactionShares: 37500, transactionPricePerShare: 0, exercisePrice: 13.34, underlyingShares: 37500, noteIds: ["F1"] }),
+  ]);
+  const storedRows = [
+    { code: "S", date: "2026-06-30", price: 118.75, shares: 37500, isDerivative: false },
+    { code: "M", date: "2026-06-30", price: 13.34, shares: 37500, isDerivative: false },
+    { code: "M", date: "2026-06-30", price: 0, shares: 37500, isDerivative: true },
+    { code: "S", date: "2026-06-30", price: 118.67, shares: 14040, isDerivative: false },
+  ];
+  assert.deepEqual(pairRows(storedRows, file.transactions as never), [2, 0, 3, 1]);
+  const m = mergeNotes({ accession: "a", footnotes: [], transactions: storedRows, notesMismatch: true, notesReadAt: "old" }, file, READ_AT);
+  assert.equal(m.matched, true);
+  const p = m.payload as Record<string, any>;
+  assert.equal("notesMismatch" in p, false, "the old mark is taken off");
+  assert.equal(p.notesMatcher, NOTES_MATCHER);
+  assert.deepEqual(p.transactions.map((t: any) => [t.code, t.shares, t.isDerivative]), storedRows.map((t) => [t.code, t.shares, t.isDerivative]));
+  assert.deepEqual(p.transactions.map((t: any) => t.noteIds), [[], ["F1"], ["F1"], ["F2"]]);
+  assert.deepEqual(p.transactions.map((t: any) => t.exercisePrice), [null, null, 13.34, null]);
+});
+
+test("two rows of one size: the date, the price or the holding says which is which", () => {
+  const file = parsedWith([
+    xmlRow({ transactionDate: "2026-06-29", transactionPricePerShare: 11, sharesOwnedAfter: 900, noteIds: ["F1"] }),
+    xmlRow({ transactionDate: "2026-06-30", transactionPricePerShare: 10, sharesOwnedAfter: 800, noteIds: ["F2"] }),
+  ]);
+  // Same code and share count in both positions: matcher 1 paired these by position and swapped the notes.
+  const storedRows = [
+    { code: "S", date: "2026-06-30", price: 10, shares: 100, isDerivative: false, sharesOwnedAfter: 800 },
+    { code: "S", date: "2026-06-29", price: 11, shares: 100, isDerivative: false, sharesOwnedAfter: 900 },
+  ];
+  assert.deepEqual(pairRows(storedRows, file.transactions as never), [1, 0]);
+  // A time zone on the file's date does not matter.
+  const tz = parsedWith(file.transactions.map((t) => ({ ...t, transactionDate: `${t.transactionDate}-05:00` })));
+  assert.deepEqual(pairRows(storedRows, tz.transactions as never), [1, 0]);
+});
+
+test("two file rows that fit a stored row equally well: the same footnotes are fine, different ones are not guessed", () => {
+  const twins = (a: string[], b: string[]) => parsedWith([xmlRow({ noteIds: a }), xmlRow({ noteIds: b }), xmlRow({ transactionCode: "P", transactionShares: 5 })]);
+  const storedRows = [
+    { code: "P", date: "2026-06-30", price: 10, shares: 5, isDerivative: false },
+    { code: "S", date: "2026-06-30", price: 10, shares: 100, isDerivative: false },
+    { code: "S", date: "2026-06-30", price: 10, shares: 100, isDerivative: false },
+  ];
+  assert.deepEqual(pairRows(storedRows, twins(["F1"], ["F1"]).transactions as never), [2, 0, 1]);
+  assert.equal(pairRows(storedRows, twins(["F1"], ["F2"]).transactions as never), null);
+  assert.equal(mergeNotes({ accession: "a", footnotes: [], transactions: storedRows }, twins(["F1"], ["F2"]), READ_AT).matched, false);
+});
+
+test("lists that are not the same rows stay a mismatch: another count, a code or a share count with no partner", () => {
+  const file = parsedWith([xmlRow({}), xmlRow({ transactionCode: "P", transactionShares: 5 })]);
+  assert.equal(pairRows([{ code: "S", shares: 100 }], file.transactions as never), null);
+  assert.equal(pairRows([{ code: "S", shares: 100 }, { code: "P", shares: 6 }], file.transactions as never), null);
+  assert.equal(pairRows([{ code: "S", shares: 100 }, { code: "S", shares: 100 }], file.transactions as never), null);
+  // A derivative row never stands in for a stock row of the same code and size.
+  const der = parsedWith([xmlRow({ isDerivative: true }), xmlRow({ transactionCode: "P", transactionShares: 5 })]);
+  assert.equal(pairRows([{ code: "P", shares: 5, isDerivative: false }, { code: "S", shares: 100, isDerivative: false }], der.transactions as never), null);
 });
 
 test("notesUrl: the stored XML address, else the full submission, on the configured host", () => {
@@ -97,7 +168,11 @@ test("the job fills payloads only, marks a 404 and a mismatch, and asks nothing 
   const ok = await add(1, "2099-01-03", stored());
   const gone = await add(2, "2099-01-02", stored());
   const changed = await add(3, "2099-01-01", { ...stored(), transactions: [] });
-  process.env.SEC_NOTES_LIMIT = "3";
+  // Marked a mismatch by matcher 1 because its rows are stored in another order: taken back and matched.
+  const reordered = await add(4, "2098-12-31", { ...stored(), transactions: [...stored().transactions].reverse(), notesReadAt: "2027-01-01T00:00:00.000Z", notesMismatch: true });
+  // A mismatch this matcher has already seen is newer than all of them and must not be asked for again.
+  const settled = await add(5, "2099-01-04", { ...stored(), transactions: [], notesReadAt: "2027-01-01T00:00:00.000Z", notesMismatch: true, notesMatcher: NOTES_MATCHER });
+  process.env.SEC_NOTES_LIMIT = "4";
   const before = await sql`select * from transactions where filing_id in ${sql([ok, gone, changed])} order by id`;
 
   // A child process: sec_form4 reads SEC_EDGAR_BASE once, when it is first imported (above).
@@ -108,16 +183,22 @@ test("the job fills payloads only, marks a 404 and a mismatch, and asks nothing 
     job.stderr.on("data", (d) => (text += d));
     job.on("exit", (code) => (code === 0 ? resolve(text) : reject(new Error(text))));
   });
-  assert.match(out, /read 2, updated 1, mismatched 1, missing 1, with note ids 1/);
+  assert.match(out, /read 3, updated 2, mismatched 1, missing 1, with note ids 2/);
 
-  const rows = await sql`select id::int as id, payload, is_published, scope from filings where id in ${sql([ok, gone, changed])}`;
+  const rows = await sql`select id::int as id, payload, is_published, scope from filings where id in ${sql([ok, gone, changed, reordered, settled])}`;
   const by = new Map(rows.map((r) => [r.id as number, r]));
   assert.deepEqual(by.get(ok)!.payload.footnoteIds, ["F1", "F2"]);
   assert.equal(by.get(gone)!.payload.notesMissing, true);
   assert.equal(by.get(changed)!.payload.notesMismatch, true);
+  assert.equal(by.get(changed)!.payload.notesMatcher, NOTES_MATCHER);
+  const re = by.get(reordered)!.payload;
+  assert.equal("notesMismatch" in re, false);
+  assert.deepEqual(re.transactions.map((t: any) => [t.code, t.shares]), [["M", 250], ["P", 250], ["P", 1000]], "the stored order is kept");
+  assert.deepEqual(re.transactions.map((t: any) => t.noteIds), [["F2"], ["F2"], ["F1"]]);
+  assert.equal(by.get(settled)!.payload.notesReadAt, "2027-01-01T00:00:00.000Z", "not read again");
   assert.equal(by.get(ok)!.is_published, false);
   assert.deepEqual(await sql`select * from transactions where filing_id in ${sql([ok, gone, changed])} order by id`, before);
 
   const counts = (await (await fetch(`http://127.0.0.1:${port}/__stats`)).json()) as Record<string, number>;
-  assert.deepEqual(Object.values(counts), [1, 1, 1]);
+  assert.deepEqual(Object.values(counts), [1, 1, 1, 1]);
 });

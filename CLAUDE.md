@@ -5431,3 +5431,20 @@ Found while reading why `congress_votes` had ended `partial` every day since lat
   2027-01-03. Build log: `[web] congress roles: N of the members with more than one role ...`.
 - The EDGAR index walk at the turn of a year is pinned by a test (`edgar-days.test.ts`, "turn of the year"): no
   listing and no full index for the new quarter is "pending", never a failure.
+
+### Footnote re-read: rows stored in another order than the filing's (2027-01-01, night)
+
+- **Fault.** `sec_form4_notes` paired a stored filing's rows with the XML's rows by POSITION. Filings loaded from the
+  SEC's quarterly data sets (2025 Q4 to 2026 Q3) store rows in the data set's order, which is often not the XML's,
+  so 11,205 of them (about one in four) were marked `notesMismatch` and got no footnote links. Those filings have
+  no flat footnote list either, so a plan purchase or an exercise in them could not be told from a real buy.
+- **Matcher 2** (`pairRows`, `NOTES_MATCHER` in `ingest/src/sources/sec_form4_notes.ts`; tests beside it): a stored
+  row is paired with the XML row of the same kind, code and share count, chosen by date, price, holding and
+  ownership when several fit. The stored order is kept (the web build reads the n-th payload row as the n-th
+  stored row). Two XML rows that fit equally well with DIFFERENT footnote fields are never guessed: mismatch.
+  Position alone is trusted only when no pair states a field that differs.
+- **Queue.** Every payload matcher 2 has read carries `notesMatcher: 2`. The queue takes back filings an older
+  matcher marked as a mismatch, and the ones it matched that hold two rows of one kind, code and share count with
+  different footnotes (1,320 on production: matcher 1 may have swapped those notes). **A later change to the
+  pairing rule must raise `NOTES_MATCHER`.**
+- Run with the `form4-notes` workflow until `stats.remaining` is 0.
