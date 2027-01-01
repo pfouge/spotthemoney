@@ -7,7 +7,7 @@
 // Same unknown-tenor rule as treasury_yield_curve.ts (new column → new series + warning,
 // never dropped). Backfill with TREASURY_YC_YEARS, shared with the nominal job.
 
-import { fetchText } from "../lib/http.js";
+import { defaultTreasuryYears, fetchYearCsv } from "./treasury_yield_curve.js";
 import { parseCsv } from "../lib/csv.js";
 import { scrubDeep } from "../lib/sanitize.js";
 import { createRunContext } from "../lib/run.js";
@@ -37,7 +37,7 @@ export async function ingestTreasuryRealYieldCurve(): Promise<IngestRunResult> {
   const sql = getDb();
   const ctx = createRunContext(SOURCE);
 
-  const years = (process.env.TREASURY_YC_YEARS ?? String(new Date().getFullYear()))
+  const years = (process.env.TREASURY_YC_YEARS ?? defaultTreasuryYears().join(","))
     .split(",").map((y) => Number(y.trim())).filter((y) => Number.isInteger(y) && y >= 2003 && y <= 2100);
   if (years.length === 0) {
     return { source: SOURCE, rowsSeen: 0, rowsChanged: 0, status: "failed", error: "TREASURY_YC_YEARS parsed to no valid years", stats: ctx.stats() };
@@ -47,7 +47,8 @@ export async function ingestTreasuryRealYieldCurve(): Promise<IngestRunResult> {
   const newSeries: string[] = [];
 
   for (const year of years) {
-    const raw = await fetchText(csvUrl(year));
+    const raw = await fetchYearCsv(csvUrl(year), year, (m) => ctx.warn(m));
+    if (raw == null) { ctx.extra[`csv_rows_${year}`] = 0; ctx.extra["year_not_published_yet"] = year; continue; }
     const rows = parseCsv(raw);
     ctx.extra[`csv_rows_${year}`] = rows.length;
     if (rows.length < 2) { ctx.warn(`year ${year}: CSV had ${rows.length} row(s) — no data`); continue; }
