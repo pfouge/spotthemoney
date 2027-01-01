@@ -125,6 +125,8 @@ jobs:
       FEC_API_KEY_EMPLOYER: ${{ secrets.FEC_API_KEY_EMPLOYER }}
       TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
       LDA_API_KEY: ${{ secrets.LDA_API_KEY }}
+      # The postal address every email must carry. A repository variable, set by Peter when the email is switched on; empty until then.
+      ALERTS_POSTAL_ADDRESS: ${{ vars.ALERTS_POSTAL_ADDRESS }}
       BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -198,6 +200,8 @@ jobs:
       FEC_API_KEY_EMPLOYER: ${{ secrets.FEC_API_KEY_EMPLOYER }}
       TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
       LDA_API_KEY: ${{ secrets.LDA_API_KEY }}
+      # The postal address every email must carry. A repository variable, set by Peter when the email is switched on; empty until then.
+      ALERTS_POSTAL_ADDRESS: ${{ vars.ALERTS_POSTAL_ADDRESS }}
       BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
