@@ -5306,3 +5306,36 @@ tester stay OFF until Peter has reviewed them; Claude does not pick a price or e
   (`deploy-web` concurrency): the newer deploy builds main, so nothing is lost.
 - Copy that said filings arrive "the day after" or are read "once a day" now says several times each trading day
   (home, `/insiders/`, methodology, feeds, developers, two guides).
+
+### New-year faults found on 2027-01-01 (same session)
+Each was a rule that took "the current year" or "the current cycle" from the clock. **When a year or a cycle turns,
+the new one is empty for weeks: never let the newest year or cycle on file decide what a page shows, and never let a
+job stop reading the one that just ended.**
+- **Lobbying daily pass** (`senate_lda.ts`): asked for `filing_year` = this year only. A report carries the year it is
+  about, and fourth-quarter reports are due on 20 January, so the 2026 Q4 reports would have been skipped. It now
+  reads last year, then this year (`dailyFilingYears`; stats `filing_years`, `per_year`). `LDA_FILING_YEAR` still
+  pins one year (tests).
+- **FEC cycle** (`ingest/src/lib/fecemployer.ts` `readingCycle`): in an odd year the jobs keep reading the cycle that
+  just ended through 31 March (year-end reports are due 31 January), then move to the new one. Used by
+  `fec_committees`, `fec_member_committees`, `fec_employer_totals`. `fec_independent_expenditures` takes turns in
+  those months (`ieCycle`: ended cycle on odd days of the month, new cycle on even days).
+- **Employer gifts.** The page had been hidden since 2026-12-31: two new principal committees had a first read that
+  stopped halfway, a stopped read went to the BACK of the queue, and on 1 January the job moved to the 2028 cycle, so
+  they would never have been read for 2026. Now: a never-read committee goes first, then a first read that stopped,
+  then a stopped re-read, then the weekly re-reads; when the main cycle is the new one, committees never read in full
+  for the cycle before are topped up first (only if that cycle was ever loaded; stats `top_up`). Web:
+  `chooseCycle` (`web/src/lib/employergifts.ts`) shows the newest FULLY READ cycle with at least 5% of the money of the
+  one before; the gate of that cycle decides, not the newest cycle on file. Build log line
+  `[web] employer gifts cycles: shown ...; fully read ...; still being read ...`.
+  `scripts/verify-employer-gifts.mjs` has scenario 9 (turn of a cycle).
+- **Lobbyist contributions.** One report filed for 2027 with no items made 2027 "the newest year" and emptied the three
+  tables. `shownYear` (`web/src/lib/lobbygifts.ts`): the newest year whose items are at least 5% of the year before;
+  `verify-lobbycontrib` has its own copy of the rule.
+- **Outside spending.** Rows had no cycle, every total summed the whole table and the label came from the newest
+  spending date. Migration **0051** adds `independent_expenditures.cycle` (rows loaded before 2027-01-01 are 2026);
+  the job stores the cycle it asked for; `chooseOutsideCycle` picks the newest cycle with at least 5% of the counted
+  dollars of the one before, and pages, member sections and CSV files hold that cycle's rows only (build log
+  `[web] outside spending cycles: shown ...; on file and not shown: ...`). Next free migration number: 0052.
+- **House PTR job:** a failed fetch of the new year's index in the first 15 days of January is recorded
+  (`index_missing_<year>`) and is not a failure (`new_year_index_may_be_missing`; `ingest/py/test_new_year_index.py`).
+- **Methodology:** the House coverage line uses last year until a report filed this year is on file.
