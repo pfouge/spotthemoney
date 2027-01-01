@@ -81,7 +81,7 @@
     "covers": {
       "ingest/py/senate_import.py": "07fb64601f9adcc9",
       "ingest/py/congress_ptr_job.py": "8e970f8b60754c03",
-      "web/src/lib/coverage.ts": "010c4746512fc1e3"
+      "web/src/lib/coverage.ts": "0efd31ff410c9006"
     }
   },
   "how-i-bond-rates-work": {
@@ -263,7 +263,7 @@
     "covers": {
       "web/src/lib/joint.ts": "1781ca3686529507",
       "shared/src/tradevalue.ts": "a9fc088c52372a45",
-      "web/src/lib/coverage.ts": "010c4746512fc1e3",
+      "web/src/lib/coverage.ts": "0efd31ff410c9006",
       "web/src/pages/terms.astro": "8b89579f02482780"
     }
   },
