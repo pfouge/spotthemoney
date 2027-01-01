@@ -100,3 +100,11 @@ test("congressSession", () => {
   assert.deepEqual(congressSession(2026), { congress: 119, session: 2 });
   assert.deepEqual(congressSession(2027), { congress: 120, session: 1 });
 });
+
+test("a Senate menu says which session it is for", async () => {
+  const { senateMenuSession } = await import("./votes.js");
+  const real = `<?xml version="1.0"?><vote_summary><congress>119</congress><session>2</session><congress_year>2026</congress_year><votes><vote><vote_number>00340</vote_number><session>9</session></vote></votes></vote_summary>`;
+  assert.deepEqual(senateMenuSession(real), { congress: 119, session: 2 }); // the header, not a tag inside a vote
+  assert.equal(senateMenuSession(`<vote_summary><votes><vote><vote_number>00001</vote_number></vote></votes></vote_summary>`), null);
+  assert.equal(senateMenuSession("<html><body>not found</body></html>"), null);
+});

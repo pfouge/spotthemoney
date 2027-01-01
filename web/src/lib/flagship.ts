@@ -575,6 +575,11 @@ async function load(): Promise<Flagship> {
       const seatRows = await sql<{ person_id: number; code: string; parent_code: string | null; chamber: string; name: string; url: string | null; jurisdiction: string | null; side: string | null; rank: number | null; title: string | null }[]>`
         select m.person_id, c.code, c.parent_code, c.chamber, c.name, c.url, c.jurisdiction, m.side, m.rank, m.title
           from congress_committee_members m join congress_committees c on c.code = m.committee_code
+         -- A seat belongs to a sitting member. The stored seats are replaced only when the source's
+         -- file is whole, and at the start of a Congress it is empty for weeks, so a member who has
+         -- left (role closed by the roster job) could otherwise stay listed on a committee.
+         where exists (select 1 from person_roles r where r.person_id = m.person_id and r.role_kind = 'congress'
+                        and (r.valid_to is null or r.valid_to >= current_date))
          order by m.person_id, c.name`;
       for (const r of seatRows) {
         const seat: Seat = { code: r.code, parent: r.parent_code, chamber: r.chamber as Seat["chamber"], name: r.name, url: r.url, jurisdiction: r.jurisdiction, side: r.side, rank: r.rank, title: r.title };

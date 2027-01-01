@@ -165,3 +165,23 @@ test("seatRecords: one seat per member per committee, unknown committees and bla
   assert.deepEqual(seats[0], { committee_code: "HSAG", bioguide: "T000467", side: "majority", rank: 1, title: "Chairman" });
   assert.deepEqual(seats[1], { committee_code: "HSAG15", bioguide: "C001063", side: "minority", rank: 2, title: null });
 });
+
+test("serviceEnded: the end of the last term in that chamber, once it has passed", async () => {
+  const { serviceEnded, ROSTER_MIN_MEMBERS, DEPARTED_MAX } = await import("./congress_roster.js");
+  const rep = { terms: [{ type: "rep", start: "2023-01-03", end: "2025-01-03" }, { type: "rep", start: "2025-01-03", end: "2027-01-03" }] };
+  assert.equal(serviceEnded(rep, "house", "2027-01-01"), null);            // the term still runs
+  assert.equal(serviceEnded(rep, "house", "2027-01-03"), null);            // its last day
+  assert.equal(serviceEnded(rep, "house", "2027-01-04"), "2027-01-03");    // left with the Congress
+  assert.equal(serviceEnded(rep, "senate", "2027-01-04"), null);           // never a senator
+  // a representative who became a senator: the House service ended, the Senate term runs
+  const moved = { terms: [{ type: "rep", start: "2025-01-03", end: "2026-06-30" }, { type: "sen", start: "2026-07-01", end: "2031-01-03" }] };
+  assert.equal(serviceEnded(moved, "house", "2027-01-01"), "2026-06-30");
+  assert.equal(serviceEnded(moved, "senate", "2027-01-01"), null);
+  // nobody, no terms, a term with no end date
+  assert.equal(serviceEnded(undefined, "house", "2027-01-01"), null);
+  assert.equal(serviceEnded({ terms: [] }, "house", "2027-01-01"), null);
+  assert.equal(serviceEnded({ terms: [{ type: "sen", start: "2021-01-03" }] }, "senate", "2027-01-01"), null);
+  // the guards leave room for a new Congress (about 100 new members) and refuse a broken file
+  assert.ok(ROSTER_MIN_MEMBERS >= 500 && ROSTER_MIN_MEMBERS <= 535);
+  assert.ok(DEPARTED_MAX >= 150 && DEPARTED_MAX < 400);
+});

@@ -156,9 +156,9 @@
     }
   },
   "how-to-read-a-roll-call-vote": {
-    "reviewed": "2026-11-24",
+    "reviewed": "2027-01-01",
     "covers": {
-      "web/src/lib/votes.ts": "9b0a82a4ee0565c5",
+      "web/src/lib/votes.ts": "9f7d6571f223c178",
       "web/src/components/MemberVotes.astro": "893341dd5a73afa9",
       "web/src/pages/congress-votes.astro": "4d24d892e148cdd1"
     }

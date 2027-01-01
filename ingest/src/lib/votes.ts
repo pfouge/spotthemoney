@@ -235,6 +235,19 @@ export function parseSenateMenu(xml: string): number[] {
   return [...out].sort((a, b) => a - b);
 }
 
+/**
+ * The Congress and session a Senate menu file says it is for (`<congress>`, `<session>` at its top),
+ * or null when it does not say. senate.gov answers the address of a session that has not begun with
+ * the newest menu it has (seen 2027-01-01: vote_menu_120_1.xml held the 340 votes of 119-2), so the
+ * address alone does not tell which session a menu lists.
+ */
+export function senateMenuSession(xml: string): { congress: number; session: number } | null {
+  const head = xml.slice(0, xml.search(/<votes[\s>]/) >= 0 ? xml.search(/<votes[\s>]/) : 4000);
+  const congress = int(leaf(head, "congress"));
+  const session = int(leaf(head, "session"));
+  return congress != null && session != null ? { congress, session } : null;
+}
+
 /** Congress number and session for a calendar year (119th Congress began 2025). */
 export function congressSession(year: number): { congress: number; session: number } {
   return { congress: Math.floor((year - 1789) / 2) + 1, session: year % 2 === 1 ? 1 : 2 };

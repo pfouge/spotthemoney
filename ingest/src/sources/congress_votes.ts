@@ -37,7 +37,7 @@ import { getDb } from "../lib/db.js";
 import type { IngestRunResult } from "@stm/shared";
 import { outageCounter } from "./sec_form4.js";
 import {
-  congressSession, hasVoteShape, houseVoteUrl, parseHouseVoteXml, parseSenateMenu, parseSenateVoteXml,
+  congressSession, hasVoteShape, houseVoteUrl, parseHouseVoteXml, parseSenateMenu, senateMenuSession, parseSenateVoteXml,
   senateMenuUrl, senateVoteUrl, withCounts, type ParsedVote,
 } from "../lib/votes.js";
 
@@ -61,6 +61,10 @@ function envNumber(name: string, fallback: number): number {
 
 function isNotFound(err: unknown): boolean {
   return err instanceof Error && /HTTP 404\b/.test(err.message);
+}
+
+function isHttp500(err: unknown): boolean {
+  return err instanceof Error && /HTTP 500\b/.test(err.message);
 }
 
 interface Legislator { id?: { bioguide?: string; lis?: string } }
@@ -119,14 +123,21 @@ export async function ingestCongressVotes(): Promise<IngestRunResult> {
     votes_new: number; votes_rechecked: number; positions_written: number; unmatched_members: number;
     positions_unmapped: number; odd_answers: number; failures: number; not_found: number;
     newest_roll: number; newest_date: number; remaining: number; stopped: number;
+    /** House: rolls past the newest one that the Clerk answered with HTTP 500 (its answer for "no such roll"). */
+    probe_500: number;
+    /** Senate: menu files that were another session's (the session asked for has not begun). */
+    menu_other_session: number;
   }
   const mk = (): Counts => ({
     votes_new: 0, votes_rechecked: 0, positions_written: 0, unmatched_members: 0, positions_unmapped: 0,
     odd_answers: 0, failures: 0, not_found: 0, newest_roll: 0, newest_date: 0, remaining: 0, stopped: 0,
+    probe_500: 0, menu_other_session: 0,
   });
   const counts: Record<Chamber, Counts> = { house: mk(), senate: mk() };
   const unmatchedKeys: Record<Chamber, Set<string>> = { house: new Set(), senate: new Set() };
   let stoppedOnBudget = false;
+  /** True once the House Clerk has served a roll call in this run (see fetchAndStore). */
+  let houseAnswered = false;
 
   const sync = () => {
     for (const ch of ["house", "senate"] as const) {
@@ -145,21 +156,30 @@ export async function ingestCongressVotes(): Promise<IngestRunResult> {
   /** Fetch one vote and store it in one transaction. */
   async function fetchAndStore(
     ch: Chamber, congress: number, session: number, roll: number, url: string,
-    existed: boolean, outage: ReturnType<typeof outageCounter>,
+    existed: boolean, outage: ReturnType<typeof outageCounter>, probe = false,
   ): Promise<{ outcome: Outcome; error?: string }> {
     const c = counts[ch];
     let parsed: ParsedVote;
     try {
-      const xml = await fetchText(url, reqOpts());
+      // A probe past the newest roll gets one retry at most: the answer for "no such roll" is an error.
+      const xml = await fetchText(url, probe && ch === "house" && houseAnswered ? { ...reqOpts(), retries: Math.min(1, reqOpts().retries ?? 1) } : reqOpts());
       outage.ok();
       parsed = withCounts(ch === "house" ? parseHouseVoteXml(xml) : parseSenateVoteXml(xml));
     } catch (err) {
       if (isNotFound(err)) { outage.ok(); c.not_found++; return { outcome: "notfound" }; }
+      // Since late 2026 the House Clerk answers a roll that does not exist with HTTP 500, not with
+      // 404 or a web page (checked 2027-01-01: /evs/2025/roll363.xml, /evs/2026/roll384.xml and
+      // /evs/2027/roll001.xml all answer 500 while roll383 is served). Once the Clerk has served a
+      // roll in this run, a 500 for a roll past the newest one is "no such roll": not a failure and
+      // no sign of an outage. Before that it is a failure as before. Without this the five 500s
+      // after the last roll of 2025 ended the House pass every day, before it reached later years.
+      if (probe && ch === "house" && houseAnswered && isHttp500(err)) { c.not_found++; c.probe_500++; return { outcome: "notfound" }; }
       outage.fail();
       c.failures++;
       return { outcome: "failed", error: err instanceof Error ? err.message : String(err) };
     }
     if (!hasVoteShape(parsed)) { c.odd_answers++; return { outcome: "odd" }; }
+    if (ch === "house") houseAnswered = true;
 
     const lis = ch === "senate" ? await lisToBioguide() : null;
     const seen = new Set<string>();
@@ -228,11 +248,11 @@ export async function ingestCongressVotes(): Promise<IngestRunResult> {
       ch === "house" ? houseVoteUrl(HOUSE_BASE, year, roll) : senateVoteUrl(SENATE_BASE, congress, session, roll);
 
     /** One fetch with the shared bookkeeping; returns false when the chamber must stop. */
-    const step = async (congress: number, session: number, year: number, roll: number, existed: boolean): Promise<{ go: boolean; outcome: Outcome }> => {
+    const step = async (congress: number, session: number, year: number, roll: number, existed: boolean, probe = false): Promise<{ go: boolean; outcome: Outcome }> => {
       const key = `${ch}:${congress}:${session}:${roll}:${existed ? "r" : "n"}`;
       if (!ctx.markSeen(key)) return { go: true, outcome: "skipped" };
       ctx.rowsSeen++;
-      const res = await fetchAndStore(ch, congress, session, roll, urlOf(congress, session, year, roll), existed, outage);
+      const res = await fetchAndStore(ch, congress, session, roll, urlOf(congress, session, year, roll), existed, outage, probe);
       if (res.outcome === "stored") { stored++; oddRun = 0; }
       else if (res.outcome === "odd") {
         oddRun++;
@@ -279,7 +299,7 @@ export async function ingestCongressVotes(): Promise<IngestRunResult> {
         let miss = 0;
         while (miss < missStop) {
           if (overBudget()) { stoppedOnBudget = true; c.stopped = 1; return { fatal, stored }; }
-          const res = await step(congress, session, year, roll, false);
+          const res = await step(congress, session, year, roll, false, true);
           if (!res.go) return { fatal, stored };
           // Past a year's last roll call the Clerk answers with a web page, not a 404 (seen on the
           // first live run: 2025 ended at roll 362 and five such answers stopped the House before
@@ -299,8 +319,11 @@ export async function ingestCongressVotes(): Promise<IngestRunResult> {
     for (let year = FIRST_YEAR; year <= nowYear; year++) {
       const { congress, session } = congressSession(year);
       let menu: number[];
+      let menuFor: { congress: number; session: number } | null = null;
       try {
-        menu = parseSenateMenu(await fetchText(senateMenuUrl(SENATE_BASE, congress, session), reqOpts()));
+        const menuXml = await fetchText(senateMenuUrl(SENATE_BASE, congress, session), reqOpts());
+        menu = parseSenateMenu(menuXml);
+        menuFor = senateMenuSession(menuXml);
         outage.ok();
       } catch (err) {
         if (isNotFound(err)) { outage.ok(); continue; } // a session that has not begun
@@ -310,6 +333,7 @@ export async function ingestCongressVotes(): Promise<IngestRunResult> {
         if (outage.tripped) { fatal = `${outage.count} senate requests in a row failed (last: ${lastError.slice(0, 160)})`; return { fatal, stored }; }
         continue;
       }
+      if (menuFor && (menuFor.congress !== congress || menuFor.session !== session)) { c.menu_other_session++; continue; } // a session that has not begun
       if (menu.length === 0) { c.odd_answers++; continue; }
       const have = await storedRolls(ch, congress, session);
       const todo = menu.filter((n) => !have.has(n));
