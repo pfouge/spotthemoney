@@ -119,6 +119,21 @@ test("two file rows that fit a stored row equally well: the same footnotes are f
   assert.equal(mergeNotes({ accession: "a", footnotes: [], transactions: storedRows }, twins(["F1"], ["F2"]), READ_AT).matched, false);
 });
 
+test("a figure the data set rounded to two decimals is the same figure; a real difference is not", () => {
+  const file = parsedWith([xmlRow({ transactionCode: "P", transactionShares: 3.5912, transactionPricePerShare: 35.7512, sharesOwnedAfter: 8560.1284, noteIds: ["F1"] })]);
+  const storedRow = { code: "P", date: "2026-06-30", price: 35.75, shares: 3.59, isDerivative: false, sharesOwnedAfter: 8560.13 };
+  assert.deepEqual(pairRows([storedRow], file.transactions as never), [0]);
+  const m = mergeNotes({ accession: "a", footnotes: [], transactions: [storedRow], notesMismatch: true, notesMatcher: 2 }, file, READ_AT);
+  assert.equal(m.matched, true);
+  assert.equal((m.payload as any).transactions[0].shares, 3.59, "the stored figure is kept as stored");
+  assert.deepEqual((m.payload as any).transactions[0].noteIds, ["F1"]);
+  assert.equal(pairRows([{ ...storedRow, shares: 3.61 }], file.transactions as never), null);
+  assert.equal(pairRows([{ ...storedRow, shares: 4 }], file.transactions as never), null);
+  // Two rows a cent apart in price are told apart by the closer figure only when they really differ.
+  const two = parsedWith([xmlRow({ transactionPricePerShare: 10.02, noteIds: ["F1"] }), xmlRow({ transactionPricePerShare: 10.5, noteIds: ["F2"] })]);
+  assert.deepEqual(pairRows([{ code: "S", shares: 100, price: 10.5, isDerivative: false }, { code: "S", shares: 100, price: 10.02, isDerivative: false }], two.transactions as never), [1, 0]);
+});
+
 test("lists that are not the same rows stay a mismatch: another count, a code or a share count with no partner", () => {
   const file = parsedWith([xmlRow({}), xmlRow({ transactionCode: "P", transactionShares: 5 })]);
   assert.equal(pairRows([{ code: "S", shares: 100 }], file.transactions as never), null);
