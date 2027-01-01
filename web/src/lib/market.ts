@@ -32,14 +32,21 @@ async function readMarketIndexable(): Promise<MarketIndexable> {
   const vis = sql`od_vis(t.review, t.confidence, f.source, f.review, f.confidence, f.filed_at, f.is_published, f.scope, false, ${FORM4_FLOOR}::date)`;
   const open = sql`bool_or(t.txn_code in ('P', 'S') and not coalesce(t.is_derivative, false))`;
   try {
+    // Grouped by person first, so the "is this person on the static site" test (od_person_visible,
+    // two lookups in filings) is made once for each person and not once for each row joined.
     const insiders = await sql<{ k: string; d: string }[]>`
-      select p.slug::text as k, ((max(f.filed_at)) at time zone 'UTC')::date::text as d
-        from people p join transactions t on t.person_id = p.id join filings f on f.id = t.filing_id
-       where p.slug is not null and ${vis}
+      with agg as (
+        select t.person_id, max(f.filed_at) as last, ${open} as open
+          from transactions t join filings f on f.id = t.filing_id
+         where ${vis}
+         group by t.person_id)
+      select p.slug::text as k, ((agg.last) at time zone 'UTC')::date::text as d
+        from agg join people p on p.id = agg.person_id
+       where agg.open and p.slug is not null
          and not exists (select 1 from person_roles r where r.person_id = p.id and r.role_kind = 'congress')
          and not (od_person_visible(p.id) and exists (select 1 from person_roles r where r.person_id = p.id and r.role_kind = 'insider'
                    and (r.company_id is null or exists (select 1 from companies c where c.id = r.company_id and c.tracked))))
-       group by p.slug having ${open} order by p.slug::text`;
+       order by p.slug::text`;
     const stocks = await sql<{ k: string; d: string }[]>`
       -- one page per company (migration 0041): a ticker is listed under the ticker whose page shows it
       with sec as (select s.id, od_stock_page(s.ticker::text) as k from securities s
