@@ -137,15 +137,18 @@ test("quarter folders are found under a root; a filing with no owner is invalid"
   assert.equal(filingIndexUrl(filings.find((x) => x.accession === "0001900001-26-000011")!), "https://www.sec.gov/Archives/edgar/data/1900001/000190000126000011/0001900001-26-000011-index.htm");
 });
 
-test("a missing issuer name is filled only from a place that states it for the same SEC number", async () => {
-  const { fillIssuerNames } = await import("./sec_form4_bulk.js");
-  const mk = (accession: string, issuerCik: string, issuerName: string) => ({ accession, filingDate: "2021-02-01", issuerCik, issuerName, issuerSymbol: null, aff10b5One: null, owner: null, txns: [] }) as never as Parameters<typeof fillIssuerNames>[1][number];
+test("missing issuer and owner names are filled only from a place that states them for the same SEC number", async () => {
+  const { fillMissingNames, submissionsName } = await import("./sec_form4_bulk.js");
+  type F = Parameters<typeof fillMissingNames>[1][number];
+  const mk = (accession: string, issuerCik: string, issuerName: string, ownerCik = "0000000900", ownerName = "OWNER NINE") =>
+    ({ accession, filingDate: "2021-02-01", issuerCik, issuerName, issuerSymbol: null, aff10b5One: false, owner: { cik: ownerCik, name: ownerName, relationship: "Director", title: null }, txns: [] }) as F;
   const filings = [
-    mk("a-1", "0000000001", "ALPHA CORP"),
-    mk("a-2", "0000000001", ""),           // same quarter, same number
-    mk("b-1", "0000000002", ""),           // companies table
-    mk("c-1", "0000000003", ""),           // SEC ticker list
-    mk("d-1", "0000000004", ""),           // nowhere: stays empty
+    mk("a-1", "0000000001", "ALPHA CORP", "0000000901", "Doe Jane"),
+    mk("a-2", "0000000001", "", "0000000901", ""),   // both from the same quarter
+    mk("b-1", "0000000002", "", "0000000902", ""),   // companies and people tables
+    mk("c-1", "0000000003", ""),                     // SEC ticker list
+    mk("d-1", "0000000004", "", "0000000904", ""),   // the SEC's record of the filer
+    mk("e-1", "0000000005", "", "0000000905", ""),   // nowhere: stays empty
   ];
   const asked: string[] = [];
   const sql = ((strings: TemplateStringsArray, ...vals: unknown[]) => {
@@ -154,15 +157,25 @@ test("a missing issuer name is filled only from a place that states it for the s
     const ciks = vals[0] as string[];
     if (q.includes("from companies")) return Promise.resolve(ciks.includes("0000000002") ? [{ cik: "0000000002", name: "BETA INC" }] : []);
     if (q.includes("from sec_tickers")) return Promise.resolve(ciks.includes("0000000003") ? [{ cik: "0000000003", title: "Gamma Ltd" }] : []);
+    if (q.includes("from people")) return Promise.resolve(ciks.includes("0000000902") ? [{ cik: "0000000902", full_name: "Roe Richard" }] : []);
     return Promise.resolve([]);
-  }) as never as Parameters<typeof fillIssuerNames>[0];
-  const filled = await fillIssuerNames(sql, filings);
-  assert.equal(filled, 3);
-  assert.deepEqual(filings.map((f) => f.issuerName), ["ALPHA CORP", "ALPHA CORP", "BETA INC", "Gamma Ltd", ""]);
-  assert.match(invalidReason(filings[4]!) ?? "", /no issuer name|no reporting owner/);
-  assert.equal(asked.length, 2);
-  // nothing missing: no query at all
+  }) as never as Parameters<typeof fillMissingNames>[0];
+  const looked: string[] = [];
+  const lookup = async (cik: string) => { looked.push(cik); if (cik === "0000000004") return "DELTA CO"; if (cik === "0000000904") return " Poe Edgar "; if (cik === "0000000905") throw new Error("down"); return null; };
+  const r = await fillMissingNames(sql, filings, lookup, 50);
+  assert.deepEqual(filings.map((f) => f.issuerName), ["ALPHA CORP", "ALPHA CORP", "BETA INC", "Gamma Ltd", "DELTA CO", ""]);
+  assert.deepEqual(filings.map((f) => f.owner!.name), ["Doe Jane", "Doe Jane", "Roe Richard", "OWNER NINE", "Poe Edgar", ""]);
+  assert.deepEqual(r, { issuers: 4, owners: 3, lookups: 4, lookupsFailed: 2 });
+  assert.deepEqual(looked.sort(), ["0000000004", "0000000005", "0000000904", "0000000905"]);
+  assert.match(invalidReason(filings[5]!) ?? "", /no issuer name/);
+  assert.equal(invalidReason(filings[4]!), null);
+  // a lookup budget of zero asks nobody; nothing missing asks nothing at all
+  const again = [mk("f-1", "0000000004", "")];
+  assert.deepEqual(await fillMissingNames(sql, again, lookup, 0), { issuers: 0, owners: 0, lookups: 0, lookupsFailed: 0 });
   asked.length = 0;
-  assert.equal(await fillIssuerNames(sql, [mk("e-1", "0000000009", "NAMED")]), 0);
+  assert.deepEqual(await fillMissingNames(sql, [mk("g-1", "0000000009", "NAMED")], lookup, 50), { issuers: 0, owners: 0, lookups: 0, lookupsFailed: 0 });
   assert.equal(asked.length, 0);
+  assert.equal(submissionsName({ name: " Ortiz Mauricio A " }), "Ortiz Mauricio A");
+  assert.equal(submissionsName({ name: "" }), null);
+  assert.equal(submissionsName(null), null);
 });

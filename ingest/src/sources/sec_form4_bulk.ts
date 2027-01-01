@@ -50,7 +50,8 @@ import { createRunContext } from "../lib/run.js";
 import { getDb, closeDb } from "../lib/db.js";
 import { FORM4_FLOOR } from "@stm/shared";
 import type { IngestRunResult } from "@stm/shared";
-import { codeToSide, decodeXmlEntities, guardFutureTxnDate, isoDateDiffDays, primaryTicker, slugifyCompany, slugifyName } from "./sec_form4.js";
+import { fetchJson } from "../lib/http.js";
+import { codeToSide, decodeXmlEntities, guardFutureTxnDate, isoDateDiffDays, primaryTicker, sec, slugifyCompany, slugifyName } from "./sec_form4.js";
 
 const SOURCE = "sec_form4_bulk";
 const BATCH = 300;
@@ -472,34 +473,69 @@ export function invalidReason(f: BulkFiling): string | null {
 }
 
 /**
- * Some rows of the older data sets have an empty ISSUERNAME (about 0.4% of 2020 Q4, more in
- * 2021 Q1: the first history chain failed on them). A name is filled in only from a place that
- * states it for the same SEC number: another filing in the same quarter, the companies table,
- * then the SEC's ticker list. Nothing is made up: a filing still without a name is left out.
+ * About 0.6% of the Form 4 rows of the SEC's older data sets have an empty ISSUERNAME and an
+ * empty RPTOWNERNAME (checked in the 2021 Q1 file on 2027-01-01: 386 filings; the filings
+ * themselves state both names). A name is filled in only from a place that states it for the
+ * same SEC number: another filing of the same quarter, this database (companies, people), the
+ * SEC's ticker list (issuers), then `lookup` (the SEC's own record of that filer). Nothing is
+ * made up: a filing still without a name is left out and counted.
  */
-export async function fillIssuerNames(sql: Sql, filings: BulkFiling[]): Promise<number> {
-  const missing = filings.filter((f) => f.issuerCik && !f.issuerName);
-  if (missing.length === 0) return 0;
-  const names = new Map<string, string>();
-  for (const f of filings) if (f.issuerCik && f.issuerName && !names.has(f.issuerCik)) names.set(f.issuerCik, f.issuerName);
-  const need = [...new Set(missing.map((f) => f.issuerCik).filter((c) => !names.has(c)))];
-  if (need.length > 0) {
-    const rows = await sql`select cik, name from companies where cik = any(${need}::text[]) and coalesce(name, '') <> ''`;
-    for (const r of rows) names.set(String(r.cik), String(r.name));
-    const left = need.filter((c) => !names.has(c));
-    if (left.length > 0) {
+export interface NameFill { issuers: number; owners: number; lookups: number; lookupsFailed: number }
+export async function fillMissingNames(
+  sql: Sql,
+  filings: BulkFiling[],
+  lookup?: (cik: string) => Promise<string | null>,
+  maxLookups = 0,
+): Promise<NameFill> {
+  const out: NameFill = { issuers: 0, owners: 0, lookups: 0, lookupsFailed: 0 };
+  const noIssuer = filings.filter((f) => f.issuerCik && !f.issuerName);
+  const noOwner = filings.filter((f) => f.owner && f.owner.cik && !f.owner.name);
+  if (noIssuer.length === 0 && noOwner.length === 0) return out;
+
+  const issuerNames = new Map<string, string>();
+  const ownerNames = new Map<string, string>();
+  for (const f of filings) {
+    if (f.issuerCik && f.issuerName && !issuerNames.has(f.issuerCik)) issuerNames.set(f.issuerCik, f.issuerName);
+    if (f.owner?.cik && f.owner.name && !ownerNames.has(f.owner.cik)) ownerNames.set(f.owner.cik, f.owner.name);
+  }
+  const needIssuer = () => [...new Set(noIssuer.map((f) => f.issuerCik).filter((c) => !issuerNames.has(c)))];
+  const needOwner = () => [...new Set(noOwner.map((f) => f.owner!.cik).filter((c) => !ownerNames.has(c)))];
+
+  if (needIssuer().length > 0) {
+    const rows = await sql`select cik, name from companies where cik = any(${needIssuer()}::text[]) and coalesce(name, '') <> ''`;
+    for (const r of rows) issuerNames.set(String(r.cik), String(r.name));
+    if (needIssuer().length > 0) {
       try {
-        const t = await sql`select distinct on (cik) cik, title from sec_tickers where cik = any(${left}::text[]) and coalesce(title, '') <> '' order by cik, rank nulls last`;
-        for (const r of t) names.set(String(r.cik), String(r.title));
-      } catch { /* no ticker list on this database: leave the names empty */ }
+        const t = await sql`select distinct on (cik) cik, title from sec_tickers where cik = any(${needIssuer()}::text[]) and coalesce(title, '') <> '' order by cik, rank nulls last`;
+        for (const r of t) issuerNames.set(String(r.cik), String(r.title));
+      } catch { /* no ticker list on this database */ }
     }
   }
-  let filled = 0;
-  for (const f of missing) {
-    const n = names.get(f.issuerCik);
-    if (n) { f.issuerName = n; filled++; }
+  if (needOwner().length > 0) {
+    const rows = await sql`select cik, full_name from people where cik = any(${needOwner()}::text[]) and coalesce(full_name, '') <> ''`;
+    for (const r of rows) ownerNames.set(String(r.cik), String(r.full_name));
   }
-  return filled;
+  if (lookup) {
+    const ask = async (cik: string, into: Map<string, string>) => {
+      if (out.lookups >= maxLookups) return;
+      out.lookups++;
+      try {
+        const n = clean((await lookup(cik)) ?? undefined);
+        if (n) into.set(cik, n); else out.lookupsFailed++;
+      } catch { out.lookupsFailed++; }
+    };
+    for (const c of needIssuer()) await ask(c, issuerNames);
+    for (const c of needOwner()) await ask(c, ownerNames);
+  }
+  for (const f of noIssuer) { const n = issuerNames.get(f.issuerCik); if (n) { f.issuerName = n; out.issuers++; } }
+  for (const f of noOwner) { const n = ownerNames.get(f.owner!.cik); if (n) { f.owner!.name = n; out.owners++; } }
+  return out;
+}
+
+/** The SEC's own current name for a filer number, from its submissions file. Null when it has none. */
+export function submissionsName(doc: unknown): string | null {
+  const n = doc && typeof doc === "object" ? (doc as { name?: unknown }).name : null;
+  return typeof n === "string" && n.trim() ? n.trim() : null;
 }
 
 /** One transaction (several hundred filings) in a single database transaction. */
@@ -748,9 +784,14 @@ export async function ingestSecForm4Bulk(): Promise<IngestRunResult> {
   let quarters = 0;
   let stoppedOnBudget = false;
   let filingsQuarantined = 0;
-  let issuerNamesFilled = 0;
-  let noIssuerName = 0;
-  const noIssuerNameSample: string[] = [];
+  let issuerNamesFilled = 0, ownerNamesFilled = 0, nameLookups = 0, nameLookupsFailed = 0;
+  let nameLookupsLeft = Number(process.env.SEC_BULK_NAME_LOOKUPS ?? 600);
+  if (!Number.isFinite(nameLookupsLeft)) nameLookupsLeft = 0;
+  let noName = 0;
+  const noNameSample: string[] = [];
+  const dataBase = (process.env.SEC_DATA_BASE ?? "https://data.sec.gov").replace(/\/$/, "");
+  const nameLookup = async (cik: string): Promise<string | null> =>
+    submissionsName(await fetchJson<unknown>(`${dataBase}/submissions/CIK${cik}.json`, { ...sec(), retries: 1 }));
 
   const dirs = quarterDirs(root).filter((d) => {
     if (!range) return true;
@@ -777,17 +818,19 @@ export async function ingestSecForm4Bulk(): Promise<IngestRunResult> {
     stats.missingOptional.forEach((m) => missingOptional.add(m));
     console.log(`${SOURCE}: ${path.basename(dir)}: ${stats.filingsKept} new Form 4 filings to load (${stats.skippedExisting} already stored, ${stats.preFloorDropped} before the floor, ${stats.nonForm4Dropped} other forms)`);
 
-    issuerNamesFilled += await fillIssuerNames(sql, filings);
+    const fill = await fillMissingNames(sql, filings, range != null ? nameLookup : undefined, Math.max(0, nameLookupsLeft));
+    issuerNamesFilled += fill.issuers; ownerNamesFilled += fill.owners;
+    nameLookups += fill.lookups; nameLookupsFailed += fill.lookupsFailed; nameLookupsLeft -= fill.lookups;
     const ok: BulkFiling[] = [];
     for (const f of filings) {
       ctx.rowsSeen++;
       const bad = invalidReason(f);
       if (!bad) { ok.push(f); continue; }
-      // History: a filing with no issuer name anywhere is a known gap in the SEC's older sets.
+      // History: a filing with no issuer or owner name anywhere is a known gap in the SEC's older sets.
       // It is counted and reported, and does not count toward the "something is wrong" limit.
-      if (range != null && bad === "no issuer name") {
-        noIssuerName++;
-        if (noIssuerNameSample.length < 20) noIssuerNameSample.push(f.accession);
+      if (range != null && (bad === "no issuer name" || bad === "reporting owner has no name")) {
+        noName++;
+        if (noNameSample.length < 20) noNameSample.push(f.accession);
         continue;
       }
       filingsQuarantined++; ctx.quarantine(f.accession, bad);
@@ -838,8 +881,11 @@ export async function ingestSecForm4Bulk(): Promise<IngestRunResult> {
   ctx.extra["filings_market"] = counts.filingsMarket;
   ctx.extra["filings_quarantined"] = filingsQuarantined;
   ctx.extra["issuer_names_filled"] = issuerNamesFilled;
-  ctx.extra["filings_no_issuer_name"] = noIssuerName;
-  ctx.extra["filings_no_issuer_name_sample"] = noIssuerNameSample;
+  ctx.extra["owner_names_filled"] = ownerNamesFilled;
+  ctx.extra["name_lookups"] = nameLookups;
+  ctx.extra["name_lookups_failed"] = nameLookupsFailed;
+  ctx.extra["filings_without_a_name"] = noName;
+  ctx.extra["filings_without_a_name_sample"] = noNameSample;
   ctx.extra["transactions_written"] = counts.transactions;
   ctx.extra["companies_created"] = counts.companiesCreated;
   ctx.extra["people_created"] = counts.peopleCreated;
