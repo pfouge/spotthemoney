@@ -30,7 +30,11 @@ import { resetOutlook } from "../ibond";
 import { getCoverage } from "../coverage";
 import { formatDate, formatPercent } from "../format";
 import { FACTS } from "./facts";
-import { FORM4_FLOOR } from "@stm/shared";
+import { FORM4_FLOOR, LOW_VOLUME_USD, ADV_DAYS } from "@stm/shared";
+import { PRICES_ENABLED } from "../prices";
+import { SS_WINDOWS, SS_DEFAULT_WINDOW } from "../stockscreen";
+import { SCREENS_MAX } from "../account-actions";
+import { JOURNAL_MAX_ENTRIES } from "../journal";
 import { creditWording, currentGifts, hubShown as employerHubShown, EMPLOYER_ALIASES } from "../employergifts";
 import { CHART_ROWS as EG_CHART_ROWS, TABLE_ROWS as EG_TABLE_ROWS, CSV_GROUPS as EG_CSV_GROUPS, COMPANY_MEMBERS as EG_COMPANY_MEMBERS, MEMBER_GROUPS as EG_MEMBER_GROUPS } from "../employergifts-view";
 import { EMPLOYER_ROWS as CAMPAIGN_EMPLOYER_ROWS, STATE_ROWS as CAMPAIGN_STATE_ROWS, MAX_COMMITTEES_PER_MEMBER as CAMPAIGN_MAX_COMMITTEES, RECENT_DAYS as CAMPAIGN_RECENT_DAYS } from "../campaign";
@@ -41,6 +45,12 @@ import { mapNote } from "../mapnote";
 
 export interface GuideCtx {
   facts: typeof FACTS;
+  /** True while the price switch is on (lib/prices.ts): price facts and our own price chart are shown. Then the "Low volume" floor as text and the days it averages. */
+  pricesShown: boolean; lowVolumeUsd: string; advDays: number;
+  /** Stock screener windows as words ("30, 60 or 90") and the one it opens on (lib/stockscreen.ts). */
+  ssWindows: string; ssDefaultWindow: number;
+  /** Most screens saved in an account (lib/account-actions.ts) and most journal entries (lib/journal.ts). */
+  accountScreensMax: number; journalMax: number;
   /** Setups (lib/setups.ts) and the parts of the "Strongest" order, as text where they are dollars. */
   setups: { windowDays: number; largeBuy: string; clusterTotal: string; homeN: number; buyersShown: number; dollarsFloor: string; dollarsFull: string; buyersFull: number; roleTop: number; stakeFull: number; stakeCap: number };
   /** The line under the trade map as it reads with every switch off (lib/mapnote.ts). */
@@ -126,6 +136,9 @@ async function build(): Promise<GuideCtx> {
   const usd = (v: number) => "$" + v.toLocaleString("en-US");
   return {
     facts: FACTS,
+    pricesShown: PRICES_ENABLED, lowVolumeUsd: usd(LOW_VOLUME_USD), advDays: ADV_DAYS,
+    ssWindows: `${SS_WINDOWS.slice(0, -1).join(", ")} or ${SS_WINDOWS.at(-1)}`, ssDefaultWindow: SS_DEFAULT_WINDOW,
+    accountScreensMax: SCREENS_MAX, journalMax: JOURNAL_MAX_ENTRIES,
     congressDeadlineDays: CONGRESS_DEADLINE_DAYS,
     setups: { windowDays: SETUP_WINDOW_DAYS, largeBuy: usd(LARGE_BUY_MIN), clusterTotal: usd(CLUSTER_MIN_TOTAL), homeN: SETUP_HOME_N, buyersShown: SETUP_BUYERS_SHOWN, dollarsFloor: usd(STRENGTH.DOLLARS_FLOOR), dollarsFull: usd(STRENGTH.DOLLARS_FULL), buyersFull: STRENGTH.BUYERS_FULL, roleTop: STRENGTH.ROLE_TOP, stakeFull: STRENGTH.STAKE_FULL_PCT, stakeCap: STRENGTH.STAKE_CAP_PCT },
     mapNoteDefault: mapNote({ codes: "open", plan: false, ex: false, cp: false }),

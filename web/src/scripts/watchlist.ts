@@ -3,7 +3,7 @@
 // never innerHTML, because names and labels come from filings and from visitors.
 
 import { api, loadMe, signInUrl, toast, type Me } from "./account";
-import { ALERTS_ENABLED, DIGESTS, DIGEST_LABEL, KIND_LABEL, feedAmount, feedVerb, itemPath, itemTrades, type AlertState, type Digest, type FeedRow, type Kind } from "../lib/account";
+import { ALERTS_ENABLED, DIGESTS, DIGEST_LABEL, KIND_LABEL, MORNING_PARTS, feedAmount, feedVerb, itemPath, itemTrades, type AlertState, type Digest, type FeedRow, type Kind } from "../lib/account";
 
 import { h, fmtDate } from "./dom";
 import { loadCards, cardParts, cardSub, cardsNote, type Cards } from "./watchcards";
@@ -75,7 +75,8 @@ async function ownPage(root: HTMLElement): Promise<void> {
   out.hidden = false;
   await render(out, me);
   // The header's Account link points at a section this script has only now written.
-  if (location.hash === "#wl-acct") document.getElementById("wl-acct")?.scrollIntoView();
+  // (#email is the settings link in every morning email.)
+  if (location.hash === "#wl-acct" || location.hash === "#email") document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }
 
 async function render(out: HTMLElement, me: Me): Promise<void> {
@@ -166,7 +167,7 @@ function listSection(l: NonNullable<Me["lists"]>[number], all: NonNullable<Me["l
 }
 
 /**
- * The email digest setting: off, daily or weekly. Off unless the visitor picks another; a pick
+ * The email digest setting: off, daily, weekly or the morning email (with what it holds). Off unless the visitor picks another; a pick
  * is saved at once and a failed save puts the buttons back where they were.
  */
 function digestSection(state: AlertState): HTMLElement {
@@ -182,23 +183,44 @@ function digestSection(state: AlertState): HTMLElement {
       try {
         const next = await api<AlertState>("alerts-save", { digest: d });
         current = next.digest;
-        toast(current === "off" ? "Email digests are off." : `${current === "daily" ? "Daily" : "Weekly"} digest turned on.`);
+        toast(current === "off" ? "Email digests are off." : current === "morning" ? "Morning email turned on." : `${current === "daily" ? "Daily" : "Weekly"} digest turned on.`);
       } catch (x) { toast((x as Error).message); }
       all.forEach((i) => { i.disabled = false; i.checked = i.value === current; });
+      syncParts();
       status.textContent = digestStatus(current, state.email);
     });
     return { input, label: h("label", { for: `wl-digest-${d}` }, input, DIGEST_LABEL[d]) };
   });
-  return h("section", { "aria-labelledby": "wl-digest", class: "wl-digest", "data-wl-digest": "" },
+  // What the morning email holds. Open to change only while the morning email is the choice.
+  const held = { morning_setups: state.morning_setups !== false, morning_followed: state.morning_followed !== false };
+  const parts = MORNING_PARTS.map(([key, text]) => {
+    const input = h("input", { type: "checkbox", id: `wl-${key}` }) as HTMLInputElement;
+    input.checked = held[key];
+    input.addEventListener("change", async () => {
+      input.disabled = true;
+      try {
+        const next = await api<AlertState>("alerts-save", { digest: "morning", [key]: input.checked });
+        held[key] = next[key] !== false;
+        toast("Saved.");
+      } catch (x) { toast((x as Error).message); }
+      input.checked = held[key];
+      input.disabled = false;
+    });
+    return { input, label: h("label", { for: `wl-${key}` }, input, text) };
+  });
+  const syncParts = (): void => { for (const p of parts) p.input.disabled = current !== "morning"; };
+  syncParts();
+  return h("section", { id: "email", "aria-labelledby": "wl-digest", class: "wl-digest", "data-wl-digest": "" },
     h("h2", { id: "wl-digest" }, "Email digest"),
     h("p", {}, "Get an email listing the trades newly published for the pages you follow, on every list. It is off unless you turn it on here."),
     h("fieldset", {}, h("legend", { class: "sr-only" }, "How often to email a digest"), ...radios.map((r) => r.label)),
+    h("fieldset", {}, h("legend", {}, "In the morning email"), ...parts.map((x) => x.label)),
     status,
-    h("p", { class: "soft" }, "A digest is put together after the site's daily update, and only when there is something new. Every email has an unsubscribe link that works with one click. ", h("a", { href: "/privacy/#email-alerts" }, "What we keep for this"), "."));
+    h("p", { class: "soft" }, "A daily or weekly digest is put together after the site's daily update. The morning email is for trading days, before the US market opens. Nothing is sent when there is nothing new. Every email has an unsubscribe link that works with one click. ", h("a", { href: "/privacy/#email-alerts" }, "What we keep for this"), "."));
 }
 function digestStatus(d: Digest, email: string | null): string {
   const to = email ? ` to ${email}` : " to your account's email address";
-  return d === "off" ? `No digest is being sent. If you turn one on, it goes${to}.` : `A ${d} digest is sent${to}.`;
+  return d === "off" ? `No digest is being sent. If you turn one on, it goes${to}.` : d === "morning" ? `The morning email is sent${to}.` : `A ${d} digest is sent${to}.`;
 }
 
 function signOutForm(): HTMLElement {

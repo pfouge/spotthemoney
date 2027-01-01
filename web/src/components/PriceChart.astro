@@ -1,0 +1,18 @@
+---
+// The stock's price with insider and Congress trades marked (lib/pricechart.ts builds the model and
+// the markup). Rendered only when the price switch is on and the stock has enough bars; the page
+// shows the TradingView block otherwise. No <style> here: it would reach pages while the switch is off.
+import { chartHtml, type PriceChartModel } from "../lib/pricechart";
+import { pricesLaunchProblem } from "../lib/prices";
+
+const problem = pricesLaunchProblem();
+if (problem) throw new Error(problem);
+interface Props { chart: PriceChartModel; span?: "6" | "12" }
+const { chart, span = "12" } = Astro.props;
+---
+<section class="pc panel" data-panel data-span={span} data-pricechart data-show="public" aria-labelledby="price-chart" set:html={chartHtml(chart)} />
+
+<script>
+  import { initPriceChart } from "../scripts/pricechart";
+  initPriceChart();
+</script>

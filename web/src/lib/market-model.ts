@@ -5,7 +5,7 @@
 // nowhere else: only the home feed reads it, which is what keeps every other page byte-identical.
 import type postgres from "postgres";
 import { FORM4_FLOOR } from "@stm/shared";
-import { refStatsMap, buildTxn, jointMap, unusablePriceLog, labelTrades, filingNotes, reviewList } from "./txnbuild";
+import { refStatsMap, buildTxn, jointMap, unusablePriceLog, labelTrades, filingNotes, reviewList, reviewLog } from "./txnbuild";
 import { exerciseLog } from "./exercise";
 import { classLog, type FilingNotes } from "@stm/shared";
 import type { RawTxn } from "./txnbuild";
@@ -126,6 +126,7 @@ export async function loadMarketSlice(sql: Sql, model: Pick<Flagship, "people" |
     const labels = labelTrades(built, (id) => RAWBY.get(id), joint, classNotes);
     console.log(classLog(labels.values(), "web, market"));
     out.classReview = reviewList(built, "market");
+    for (const line of reviewLog(out.classReview, (id) => out.filings.get(id)?.sourceUrl)) console.log(line);
     console.log(exerciseLog(built, "market"));
     // Kept for older callers: filings whose purchases a company plan made.
     for (const t of built) if (t.cls?.excl === "espp" || t.cls?.excl === "drip" || t.cls?.excl === "company_plan") out.planFilings.add(t.filingId);

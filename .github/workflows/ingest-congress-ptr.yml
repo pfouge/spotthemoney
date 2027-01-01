@@ -15,6 +15,7 @@ name: Ingest — Congressional PTR (Python)
 on:
   schedule:
     - cron: "23 13 * * *" # off the top of the hour — :00 schedules ran hours late
+    - cron: "37 21 * * *" # second check of the House Clerk index, after the business day
   workflow_dispatch:
     inputs:
       window_days:

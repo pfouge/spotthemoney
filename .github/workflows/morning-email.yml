@@ -1,0 +1,51 @@
+# The morning email (item 12): writes the day's emails, then sends them. Manual dispatch only
+# for now, and switched off in three places (database switch, site switch, no provider).
+#
+# A timed send: GitHub starts scheduled runs hours late, so an email that must arrive before the
+# 09:30 New York open needs an outside trigger that dispatches this workflow. The schedule line
+# below is left commented for that reason.
+#
+# Secrets: DATABASE_URL, ALERTS_POSTAL_ADDRESS, MAIL_TEST_RECIPIENTS. Repository variables:
+# MAIL_PROVIDER (unset = nothing is sent), MAIL_TEST_ONLY (anything but "0" = test addresses only).
+# The provider's own key names: add them under env below when the adapter exists.
+
+name: morning-email
+
+on:
+  # schedule:
+  #   - cron: "17 11 * * 1-5"
+  workflow_dispatch:
+
+concurrency:
+  group: morning-email
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ALERTS_POSTAL_ADDRESS: ${{ secrets.ALERTS_POSTAL_ADDRESS }}
+      MAIL_PROVIDER: ${{ vars.MAIL_PROVIDER }}
+      MAIL_TEST_ONLY: ${{ vars.MAIL_TEST_ONLY }}
+      MAIL_TEST_RECIPIENTS: ${{ secrets.MAIL_TEST_RECIPIENTS }}
+      # provider key(s): <NAME>: ${{ secrets.<NAME> }}
+      PUBLIC_SITE_URL: https://spotthemoney.com
+      SITE_URL: https://spotthemoney.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: |
+          set -o pipefail
+          npm ci --no-audit --no-fund
+      - name: Apply migrations
+        run: node db/migrate.mjs
+      - name: Write and send
+        run: npm run ingest -- alerts_morning alerts_send

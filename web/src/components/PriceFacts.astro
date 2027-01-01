@@ -1,0 +1,28 @@
+---
+// The price facts of one stock beside its insider buys (lib/prices.ts). Rendered only when there
+// are price data, which needs the switch in lib/prices.ts: otherwise callers pass null and print
+// nothing. No <style> here on purpose: a style would reach pages even while the switch is off.
+import { money, num } from "../lib/flagship-core";
+import { formatDate } from "../lib/format";
+import { PRICE_SOURCE_CREDIT, pricesLaunchProblem, type PriceFactsData } from "../lib/prices";
+
+const problem = pricesLaunchProblem();
+if (problem) throw new Error(problem);
+interface Props { facts: PriceFactsData }
+const { facts: f } = Astro.props;
+const price = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = f.changePct == null ? "—" : `${f.changePct > 0.05 ? "+" : f.changePct < -0.05 ? "\u2212" : ""}${Math.abs(f.changePct).toFixed(1)}%`;
+const time = f.earnings?.timeOfDay ? `, ${f.earnings.timeOfDay}` : "";
+---
+<div data-price-facts={f.ticker}>
+  <dl class="facts">
+    <div><dt>Average price insiders paid</dt><dd>{f.avgPaid == null ? "—" : price(f.avgPaid)}</dd></div>
+    <div><dt>{f.close ? `Latest close, ${formatDate(f.close.day)}` : "Latest close"}</dt><dd>{f.close ? price(f.close.value) : "—"}</dd></div>
+    <div><dt>{f.entry ? `Change since the open on ${formatDate(f.entry)}, the first market open after the filing was public` : "Change since the filing was public"}</dt><dd>{pct}</dd></div>
+    <div><dt>Market cap</dt><dd>{f.marketCap == null ? "—" : money(f.marketCap)}</dd></div>
+    <div><dt>Average daily volume, 20 days</dt><dd>{f.avgShares == null ? "—" : `${num(f.avgShares)} shares (${money(f.avgDollars)})`}</dd></div>
+    <div><dt>Next earnings date</dt><dd>{f.earnings ? `${formatDate(f.earnings.day)}${time}${f.earnings.estimate ? " (estimate)" : ""}` : "—"}</dd></div>
+  </dl>
+  {f.lowVolume && <p class="small"><span class="nf-tag" data-low-volume>Low volume</span></p>}
+  <p class="soft small">{f.scope && `${f.scope} `}{PRICE_SOURCE_CREDIT && `${PRICE_SOURCE_CREDIT} `}Not investment advice.</p>
+</div>

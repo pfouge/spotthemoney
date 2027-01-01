@@ -119,7 +119,11 @@ try {
   await page.goto(`${BASE}/stocks/${stock.key}/`, { waitUntil: "networkidle" });
   const follow = page.locator("[data-follow]").first();
   ok(await follow.isVisible(), "Follow button shows for a signed-out visitor");
-  await Promise.all([page.waitForURL(`${BASE}/stocks/${stock.key}/`, { timeout: 20000 }), follow.click()]);
+  await follow.click();
+  // since 2026-12-27 a signed-out Follow first says what the free account is for
+  const dlg = page.locator("dialog.follow-dlg");
+  ok(await dlg.isVisible() && /free account/i.test(await dlg.innerText()), "a signed-out Follow explains the free account first");
+  await Promise.all([page.waitForURL(`${BASE}/stocks/${stock.key}/`, { timeout: 20000 }), dlg.locator("a", { hasText: "Sign in" }).click()]);
   await page.waitForFunction(() => document.querySelector("[data-follow]")?.getAttribute("aria-pressed") === "true", null, { timeout: 15000 }).catch(() => {});
   ok(await follow.getAttribute("aria-pressed") === "true", "after signing in, the page is followed");
   const cookies = await ctxA.cookies(BASE);
@@ -247,6 +251,31 @@ try {
   ok(meCalls.length === 1, "the watchlist page makes one /api/me request", meCalls.length);
   await ctxD.close();
 
+  // ── trade journal and saved screens (migration 0049), as A through the real Worker ──
+  await page.goto(`${BASE}/journal/?ticker=borr&from=/stocks/borr/`, { waitUntil: "networkidle" });
+  ok(await page.locator("[data-jn-form] [name=ticker]").inputValue() === "BORR", "a journal link fills in the ticker");
+  await page.locator("[name=entry_date]").fill("2026-01-05");
+  await page.locator("[name=entry_price]").fill("10");
+  await page.locator("[name=shares]").fill("100");
+  await page.locator("[name=exit_date]").fill("2026-01-09");
+  await page.locator("[name=exit_price]").fill("12");
+  await page.locator("[data-jn-save]").click();
+  await page.waitForSelector("[data-jn-closed] table", { timeout: 10000 }).catch(() => {});
+  ok((await page.locator("[data-jn-closed]").innerText()).includes("$200.00"), "a closed trade shows its gain");
+  ok((await sql`select count(*)::int as n from journal_entries where account_id = ${A.id}`)[0].n === 1, "the entry is A's in the database");
+  await page.goto(`${BASE}/screener/#who=cb`, { waitUntil: "networkidle" });
+  await page.locator("#ms-name").fill("Congress buys");
+  await page.locator("[data-ms-form] button").click();
+  await page.waitForSelector("[data-ms-list] li", { timeout: 10000 }).catch(() => {});
+  ok(await page.locator("[data-ms-list] a").getAttribute("href").catch(() => "") === "/screener/#who=cb", "a saved screen is listed as a link");
+  const [entry] = await sql`select id from journal_entries where account_id = ${A.id}`;
+  await pb.goto(`${BASE}/journal/`, { waitUntil: "networkidle" });
+  const bTry = await pb.evaluate(async (id) => ({
+    seen: (await (await fetch("/api/journal")).json()).entries?.length,
+    del: (await fetch("/api/journal-delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) })).status,
+  }), entry?.id);
+  ok(bTry.seen === 0 && bTry.del >= 400, "B neither sees nor deletes A's journal entry", JSON.stringify(bTry));
+
   // unshare: the old link stops working
   await page.goto(`${BASE}/watchlist/`, { waitUntil: "networkidle" });
   await page.locator("button", { hasText: "Stop sharing" }).first().click();
@@ -257,7 +286,7 @@ try {
   // sign out
   await page.goto(`${BASE}/watchlist/`, { waitUntil: "networkidle" });
   await page.waitForSelector("button:has-text('Sign out')", { timeout: 10000 }).catch(() => {});
-  await Promise.all([page.waitForURL(/localhost:8787\/$/, { timeout: 15000 }).catch(() => {}), page.locator("button", { hasText: "Sign out" }).click()]);
+  await Promise.all([page.waitForURL(/localhost:8787\/$/, { timeout: 15000 }).catch(() => {}), page.locator("main button", { hasText: "Sign out" }).first().click()]);
   const afterOut = await ctxA.cookies(BASE);
   ok(!afterOut.some((c) => c.name === "stm_session" && c.value), "signing out clears the session cookie");
   ok(fakes.log.includes("GET /user_management/sessions/logout"), "signing out also ends the WorkOS session");

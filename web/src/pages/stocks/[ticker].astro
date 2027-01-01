@@ -51,6 +51,11 @@ import { datasetLd, organizationLd, SOURCES, fitDescription } from "../../lib/se
 import { formatDate } from "../../lib/format";
 import VizStock from "../../components/VizStock.astro";
 import TradingView from "../../components/TradingView.astro";
+import PriceChart from "../../components/PriceChart.astro";
+import { priceChartOf } from "../../lib/pricechart";
+import PriceFacts from "../../components/PriceFacts.astro";
+import { priceFacts, newestPublicAt } from "../../lib/prices";
+import { isRealBuy } from "@stm/shared";
 
 export async function getStaticPaths() {
   const model = await getFlagship();
@@ -108,6 +113,11 @@ const payTile = payGlance(payYears);
 const companyShown = finShown || evRows.length > 0 || payShownYears(payYears).length > 0;
 const y = txns.filter((t) => withinDays(t.disclosedAt, 365));
 const yIns = y.filter((t) => t.source === "sec_form4");
+// Price facts beside the last 12 months' real buys of this security; null while the price switch is off (lib/prices.ts).
+const yBuys = yIns.filter((t) => t.securityId === s.id && t.side === "buy" && isRealBuy(t));
+const prices = priceFacts(model, s, yBuys, newestPublicAt(yBuys), "Average price paid covers the real insider buys disclosed in the last 12 months. The change is measured from the newest of their filings.");
+// Our own chart with the trades marked; null while the price switch is off or the bars are too few (TradingView then).
+const priceChart = priceChartOf(model, s, txns);
 const yCon = y.filter((t) => t.source !== "sec_form4");
 const insiders = new Set(yIns.map((t) => t.personId));
 const members = new Set(yCon.map((t) => t.personId));
@@ -201,7 +211,7 @@ const orgLd = home ? organizationLd({ name: company!.name, path, tickerSymbol: s
   <Answer actions={false} text={answer} updated={lastUpdated} sourceNote={hasSenate ? "Sources: SEC EDGAR Form 4; House Clerk and Senate eFD PTRs" : "Sources: SEC EDGAR Form 4; House Clerk PTRs"} />
   <ReviewNote show={underReview} what="Some rows on this page" />
 
-  <Glance items={hasData ? glance : []} />
+  <Glance items={hasData ? glance : []} />{prices && <PriceFacts facts={prices} />}
 
   <VizStock security={s} company={company ?? null} />
 
@@ -247,7 +257,7 @@ const orgLd = home ? organizationLd({ name: company!.name, path, tickerSymbol: s
     </section>
   )}
 
-  {["equity", "etf", "adr"].includes(s.type) && <TradingView symbol={s.ticker} name={name} span={periods.length > 0 ? "6" : "12"} />}
+  {["equity", "etf", "adr"].includes(s.type) && (priceChart ? <PriceChart chart={priceChart} span={periods.length > 0 ? "6" : "12"} /> : <TradingView symbol={s.ticker} name={name} span={periods.length > 0 ? "6" : "12"} />)}
 
   {insiderList.length > 0 && (
     <section class="panel" data-panel aria-labelledby="insiders" data-entity-insiders>

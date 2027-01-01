@@ -39,13 +39,15 @@ import { loadCampaign } from "./campaign-build";
 import { emptyEmployerGifts, employerLog } from "./employergifts";
 import { loadEmployerGifts } from "./employergifts-build";
 import { loadLobbyContrib } from "./lobbygifts-build";
+import { PRICES_ENABLED } from "./prices";
+import { loadPrices, pricesLog } from "./prices-build";
 import { cleanFootnotes } from "./footnotes";
 import { contractDetailLog } from "./contracts";
 import { naicsLog } from "./naics";
 import { foreignIssuerRows, sharedMainTickers, issuerLog } from "./issuer";
 import postgres from "postgres";
 import { normalizeOrgName, FORM4_FLOOR, cleanSicCode, sicDivision } from "@stm/shared";
-import { refStatsMap, buildTxn, jointMap, unusablePriceLog, labelTrades, filingNotes, reviewList } from "./txnbuild";
+import { refStatsMap, buildTxn, jointMap, unusablePriceLog, labelTrades, filingNotes, reviewList, reviewLog } from "./txnbuild";
 import { exerciseLog } from "./exercise";
 import { classLog, type FilingNotes } from "@stm/shared";
 import { existsSync } from "node:fs";
@@ -126,7 +128,10 @@ async function load(): Promise<Flagship> {
         -- owned_after: "shares owned following the transaction" from the stored Form 4 payload. Rows are
         -- written in payload order, so the n-th row of a filing is the n-th payload entry; the share
         -- count is checked so a mismatch gives null rather than a wrong holding (used by lib/joint.ts).
-        with t as (select x.*, (row_number() over (partition by x.filing_id order by x.id) - 1)::int as ord from transactions x)
+        -- Only rows of filings the site reads are numbered (older "history" filings and market-scope filings
+        -- are most of the table and belong to other readers).
+        with t as (select x.*, (row_number() over (partition by x.filing_id order by x.id) - 1)::int as ord from transactions x
+                    where x.filing_id in (select sf.id from site_filings sf where sf.source in ('sec_form4','house_ptr','senate_ptr')))
         select t.id, t.filing_id, t.person_id, t.security_id, t.side::text as side, t.txn_code, t.is_derivative,
                t.txn_date::text as txn_date, t.disclosed_at::text as disclosed_at,
                t.amount_low::float8 as amount_low, t.amount_high::float8 as amount_high,
@@ -297,6 +302,7 @@ async function load(): Promise<Flagship> {
     const labels = labelTrades(built, (id) => RAWBY.get(id), joint, classNotes); // also sets exerciseSale (sales tied to an option exercise)
     console.log(classLog(labels.values(), "web, tracked"));
     model.classReview = reviewList(built, "tracked");
+    for (const line of reviewLog(model.classReview, (id) => model.filings.get(id)?.sourceUrl)) console.log(line);
     console.log(exerciseLog(built, "tracked"));
     const byId = new Map(built.map((t) => [t.id, t]));
     for (const own of built) {
@@ -550,6 +556,17 @@ async function load(): Promise<Flagship> {
       console.log(lobbyContribLog(model.lobbyContrib));
     } catch (err) {
       console.warn("[web] lobbyist contributions skipped:", (err as Error).message);
+    }
+
+    // Daily prices for the price facts beside insider buys (migration 0047). Off until a provider
+    // is chosen (lib/prices.ts): then nothing is read. Optional like the others.
+    if (PRICES_ENABLED) {
+      try {
+        model.prices = await loadPrices(sql, builtAt, [...model.securities.keys()]);
+        console.log(`[web] ${pricesLog(model.prices)}`);
+      } catch (err) {
+        console.warn("[web] prices skipped:", (err as Error).message);
+      }
     }
 
     // Committee seats for the member pages. Optional as well: before migration 0015 is applied the

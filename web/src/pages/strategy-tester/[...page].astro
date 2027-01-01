@@ -1,0 +1,107 @@
+---
+// Strategy tester: /strategy-tester/. A dynamic route so that the page does not exist at all while
+// the switch is off (lib/tester.ts). Rules in shared/src/backtest.ts; the browser script
+// (scripts/tester.ts) filters the priced signals and adds them up. Styles are inline so that this
+// page cannot change any other page's stylesheet.
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Crumbs from "../../components/Crumbs.astro";
+import { flagshipSql } from "../../lib/flagship";
+import { pricesLaunchProblem } from "../../lib/prices";
+import { testerData } from "../../lib/tester-build";
+import { SS_BUYER_STEPS, SS_CHAMBERS, SS_PARTIES, SS_PARTY_OPTION, SS_ROLES, SS_ROLE_OPTION, SS_STAKE_STEPS, SS_USD_STEPS, stakeOption, usdLabel } from "../../lib/stockscreen";
+import { HYPOTHETICAL, NOT_ADVICE, SIGNAL_LABEL, TESTER_ENABLED, TESTER_INDEX_PATH, TESTER_PATH, DEFAULT_RULES } from "../../lib/tester";
+import { HOLD_PERIODS, MAX_COST_PCT, SIGNAL_KINDS } from "@stm/shared";
+
+export async function getStaticPaths() {
+  return TESTER_ENABLED ? [{ params: { page: undefined } }] : [];
+}
+const problem = pricesLaunchProblem();
+if (problem) throw new Error(problem);
+const { index } = await testerData(flagshipSql());
+const ready = index.priceEnd !== "" && index.signals > 0;
+const description = "Test a rule on past insider and Congress filings: buy at the next market open after a filing became public, hold 5, 20 or 60 trading days.";
+const d = DEFAULT_RULES;
+---
+<BaseLayout title="Strategy Tester: Past Filings, Past Prices" description={description} section="Insiders" noindex={true} ads={false}>
+  <Crumbs crumbs={[{ name: "Home", path: "/" }, { name: "Strategy tester", path: TESTER_PATH }]} />
+  <h1>Strategy tester</h1>
+  <p class="lede">Choose a rule and a holding period, and see what those trades would have done in the past, counting only what was public at the time. Losing trades are listed with the rest.</p>
+  <p class="section-note"><strong>{HYPOTHETICAL}</strong> {NOT_ADVICE}</p>
+
+  {!ready ? <p class="empty-reason">No price data is loaded yet, so there is nothing to test.</p> : (
+    <div data-tester data-src={TESTER_INDEX_PATH}>
+      <div class="controls" role="group" aria-label="Test rules">
+        <div class="ctl"><span class="lbl">Signal</span>
+          <select data-tt="sig" aria-label="Signal">{SIGNAL_KINDS.map((k) => <option value={k} selected={k === d.sig}>{SIGNAL_LABEL[k]}</option>)}</select>
+        </div>
+        <div class="ctl"><span class="lbl">Holding period</span>
+          <select data-tt="hold" aria-label="Holding period">{HOLD_PERIODS.map((h) => <option value={h} selected={h === d.hold}>Hold {h} trading days</option>)}</select>
+        </div>
+        <div class="ctl" data-rule="role"><span class="lbl">Buyer role</span>
+          <select data-tt="role" aria-label="Insider buyer role at least"><option value="">Any role</option>{SS_ROLES.map((r) => <option value={r}>{SS_ROLE_OPTION[r]}</option>)}</select>
+        </div>
+        <div class="ctl" data-rule="n"><span class="lbl">Insider buyers</span>
+          <select data-tt="n" aria-label="Number of insider buyers"><option value="0">Any number of buyers</option>{SS_BUYER_STEPS.map((n) => <option value={n}>{n} or more buyers</option>)}</select>
+        </div>
+        <div class="ctl" data-rule="usd"><span class="lbl">Dollars bought</span>
+          <select data-tt="usd" aria-label="Dollars insiders bought"><option value="0">Any amount</option>{SS_USD_STEPS.map((s) => <option value={s}>{usdLabel(s)}</option>)}</select>
+        </div>
+        <div class="ctl" data-rule="stake"><span class="lbl">Stake increase</span>
+          <select data-tt="stake" aria-label="Largest stake increase among insider buyers"><option value="">Any increase</option>{SS_STAKE_STEPS.map((s) => <option value={s}>{stakeOption(s)}</option>)}</select>
+        </div>
+        <div class="ctl" data-rule="sector"><span class="lbl">Sector</span>
+          <select data-tt="sector" aria-label="Sector"><option value="">All sectors</option>{index.sectors.map((s) => <option value={s.slug}>{s.name}</option>)}</select>
+        </div>
+        <div class="ctl" data-rule="party"><span class="lbl">Party</span>
+          <select data-tt="party" aria-label="Party of the member of Congress"><option value="">Any party</option>{SS_PARTIES.map((k) => <option value={k}>{SS_PARTY_OPTION[k]}</option>)}</select>
+        </div>
+        <div class="ctl" data-rule="chamber"><span class="lbl">Chamber</span>
+          <select data-tt="chamber" aria-label="Chamber of the member of Congress"><option value="">Both chambers</option>{SS_CHAMBERS.map((c) => <option value={c}>{c === "house" ? "House" : "Senate"}</option>)}</select>
+        </div>
+        <label class="ctl">Cost per side, percent <input class="hm-input" data-tt="cost" type="number" min="0" max={MAX_COST_PCT} step="0.05" value={d.cost} style="width:90px" /></label>
+        <label class="ctl">Bought from <input class="hm-input" data-tt="from" type="date" /></label>
+        <label class="ctl">to <input class="hm-input" data-tt="to" type="date" /></label>
+      </div>
+      <p class="section-note" data-tt="status" aria-live="polite">Loading the trades.</p>
+      <div data-tt="results" hidden>
+        <h2 id="results">Results</h2>
+        <p class="section-note"><strong>{HYPOTHETICAL}</strong> {NOT_ADVICE}</p>
+        <p class="section-note" data-tt="warn" hidden></p>
+        <div class="summary" data-tt="summary"></div>
+        <p class="section-note" data-tt="skipped"></p>
+        <h2 id="by-year">By year of entry</h2>
+        <div class="tablewrap" data-nocap><table class="data">
+          <thead><tr><th>Year</th><th class="num">Trades</th><th class="num">Win rate</th><th class="num">Average</th><th class="num">Median</th><th class="num">Worst loss</th><th class="num">Comparison average</th><th class="num">Comparison median</th></tr></thead>
+          <tbody data-tt="years"></tbody>
+        </table></div>
+        <h2 id="trades">Every trade</h2>
+        <p class="dl-row"><button type="button" class="chip" data-tt="download">Download the trades (CSV)</button> <span class="dl-meta">Made in your browser; nothing is sent anywhere.</span></p>
+        <div class="tablewrap" data-nocap><table class="data">
+          <thead><tr><th>Stock</th><th>Signal</th><th>Public</th><th>Bought (open)</th><th class="num">Price</th><th>Sold (close)</th><th class="num">Price</th><th class="num">Return</th><th class="num">Comparison</th><th>Notes</th></tr></thead>
+          <tbody data-tt="rows"></tbody>
+        </table></div>
+        <p class="section-note">
+          <button type="button" class="chip" data-tt="prev">Previous</button> <span data-tt="pageinfo"></span> <button type="button" class="chip" data-tt="next">Next</button>
+        </p>
+        <p class="section-note">Comparison: {index.benchmark}, over the same entry and exit days, with no trading cost. Prices run through {index.priceEnd}.{index.credit && ` ${index.credit}`}</p>
+      </div>
+      <noscript><p class="section-note">The tester needs JavaScript.</p></noscript>
+    </div>
+  )}
+
+  <h2 id="how">How this test works</h2>
+  <ul>
+    <li>A trade is bought at the opening price of the first market session after the filing became public. For Congress, that is the day after the report was disclosed, never the trade date.</li>
+    <li>It is sold at the closing price of the last holding day. The entry day counts as day 1, so a 5 day hold bought on a Monday is sold at that Friday's close when no holiday falls between.</li>
+    <li>A cluster buy is dated by the filing that completed it. "Insiders and Congress both bought" is dated by the second side to become public.</li>
+    <li>Returns include splits and dividends, and take the cost you set off both the purchase and the sale.</li>
+    <li>A stock whose prices stop before the sale day is sold at the last close on file and marked. It stays in the results.</li>
+    <li>A stock already held in the test is not bought again until that trade is sold. Trades not yet finished are left out of the figures.</li>
+    <li>Results are for each trade on its own. They are not a portfolio and are not turned into yearly rates.</li>
+  </ul>
+  <p><a href="/methodology/#returns">The full method</a></p>
+  <p class="disclaimer"><strong>{NOT_ADVICE}</strong> {HYPOTHETICAL}</p>
+</BaseLayout>
+<script>
+  import "../../scripts/tester";
+</script>

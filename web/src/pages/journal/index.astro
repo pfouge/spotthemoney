@@ -1,0 +1,88 @@
+---
+// /journal/ — a signed-in visitor's private trade journal (item 22). Static shell;
+// src/scripts/journal.ts fills it from /api/journal. Every rule and sum is in lib/journal.ts.
+// noindex: it shows nothing to a search engine. JOURNAL_LIVE false: a note, and no script runs.
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Crumbs from "../../components/Crumbs.astro";
+import { JOURNAL_LIVE } from "../../lib/account";
+import { JOURNAL_NOTICE, JOURNAL_NOTES_MAX, JOURNAL_PATH, JOURNAL_REF_MAX, JOURNAL_SIDES, JOURNAL_SOURCE_KINDS, SOURCE_KIND_LABEL } from "../../lib/journal";
+
+const numberFields = [
+  { name: "entry_price", label: "Entry price ($)", required: true }, { name: "shares", label: "Shares", required: true },
+  { name: "stop_price", label: "Stop ($, optional)", required: false }, { name: "target_price", label: "Target ($, optional)", required: false },
+];
+---
+<BaseLayout title="Trade journal | Spot the Money" description="A private notebook for your own trades: entry, size, stop, target, notes and exit, with the gain or loss once a trade is closed." noindex={true} ads={false} section="Trade journal">
+  <Crumbs crumbs={[{ name: "Home", path: "/" }, { name: "Trade journal", path: JOURNAL_PATH }]} />
+  <h1>Trade journal</h1>
+  <p class="lede">{JOURNAL_NOTICE}</p>
+
+  {!JOURNAL_LIVE ? <p class="note">The trade journal is not offered at the moment.</p> : (
+    <div data-journal>
+      <p data-jn-msg class="note" role="alert" hidden></p>
+      <div data-jn-out hidden>
+        <p>Write down each trade you make: the ticker, entry date and price, size, stop, target, your notes and the exit. Link it to the setup or filing that led to it. The page works out the gain or loss of closed trades and how it compares with the risk you planned. Only you can see your entries, and you can edit, download or delete them at any time.</p>
+        <p data-jn-off hidden class="note">Accounts are not switched on yet. Check back soon.</p>
+        <p><a class="btn btn-solid" data-jn-signin href={`/auth/login?return=${encodeURIComponent(JOURNAL_PATH)}`}>Sign in or create a free account</a></p>
+        <p class="soft">No password and no payment. See the <a href="/privacy/#journal">privacy policy</a> for what the journal keeps.</p>
+      </div>
+
+      <div data-jn-in hidden>
+        <section aria-labelledby="jn-form-h">
+          <h2 id="jn-form-h" data-jn-form-h>Add a trade</h2>
+          <form data-jn-form class="jn-form" autocomplete="off">
+            <input type="hidden" name="id" />
+            <label>Ticker<input class="hm-input" type="text" name="ticker" maxlength="12" required autocapitalize="characters" spellcheck="false" /></label>
+            <label>Long or short<select name="side">{JOURNAL_SIDES.map((s) => <option value={s}>{s === "long" ? "Long (bought first)" : "Short (sold first)"}</option>)}</select></label>
+            <label>Entry date<input class="hm-input" type="date" name="entry_date" min="1990-01-01" required /></label>
+            {numberFields.map((f) => <label>{f.label}<input class="hm-input" type="text" inputmode="decimal" name={f.name} required={f.required} /></label>)}
+            <label>Exit date (when closed)<input class="hm-input" type="date" name="exit_date" min="1990-01-01" /></label>
+            <label>Exit price ($, when closed)<input class="hm-input" type="text" inputmode="decimal" name="exit_price" /></label>
+            <label>What led to it<select name="source_kind"><option value="">Not said</option>{JOURNAL_SOURCE_KINDS.map((k) => <option value={k}>{SOURCE_KIND_LABEL[k]}</option>)}</select></label>
+            <label class="jn-wide">Link to the setup or filing (optional)<input class="hm-input" type="text" name="source_ref" maxlength={JOURNAL_REF_MAX} placeholder="/stocks/abc/ or https://www.sec.gov/…" spellcheck="false" /></label>
+            <label class="jn-wide">Notes (optional)<textarea class="hm-input" name="notes" rows="3" maxlength={JOURNAL_NOTES_MAX}></textarea></label>
+            <p class="jn-wide jn-act"><button type="submit" class="btn btn-solid" data-jn-save>Save trade</button> <button type="button" class="btn" data-jn-cancel hidden>Cancel</button></p>
+          </form>
+        </section>
+
+        <section aria-labelledby="jn-open-h">
+          <h2 id="jn-open-h">Open trades</h2>
+          <p class="section-note">No current price or unrealized gain is shown (—): the site has no licensed price feed yet.</p>
+          <div data-jn-open></div>
+        </section>
+        <section aria-labelledby="jn-closed-h">
+          <h2 id="jn-closed-h">Closed trades</h2>
+          <p class="section-note" data-jn-totals></p>
+          <div data-jn-closed></div>
+          <p class="section-note">Gain or loss is the price difference times the shares, before fees, taxes and dividends. Risk per share is the distance from the entry to the stop; "Times risk" is the result per share divided by it.</p>
+        </section>
+        <p><button type="button" class="btn" data-jn-export>Export (CSV)</button> <span class="soft small">The file is made in your browser.</span></p>
+      </div>
+      <noscript><p class="note">The trade journal needs JavaScript.</p></noscript>
+    </div>
+  )}
+  <p class="disclaimer"><strong>Not investment advice.</strong> The journal records what you type. The site does not check it against any account or market.</p>
+  <script>
+    import "../../scripts/journal";
+  </script>
+</BaseLayout>
+
+<style is:global>
+  .jn-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s-3); margin: var(--s-2) 0 var(--s-4); font-size: var(--t-sm); }
+  .jn-form label { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+  .jn-form .hm-input, .jn-form input[type="text"].hm-input, .jn-form select { width: 100%; min-width: 0; box-sizing: border-box; }
+  /* the site's .hm-input:focus loses to its own input[type="text"] border, so text fields showed no focus */
+  .jn-form .hm-input:focus-visible, .jn-form input[type="text"].hm-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+  .jn-form select { max-width: none; }
+  /* global.css: button.btn's transparent background beats .btn-solid, and .btn's display beats [hidden] */
+  .jn-form button.btn-solid { background: var(--accent); color: var(--accent-on); }
+  [data-journal] .btn[hidden] { display: none; }
+  /* 15 columns: tighter cells and wrapping headings, so Edit and Delete stay in view on a desktop */
+  [data-journal] table.data th, [data-journal] table.data td { padding-inline: var(--s-2); }
+  [data-journal] table.data thead th { white-space: normal; vertical-align: bottom; padding-block: var(--s-1); }
+  .jn-form textarea.hm-input { height: auto; padding: var(--s-2) var(--s-3); resize: vertical; }
+  .jn-form .jn-wide { grid-column: 1 / -1; }
+  .jn-form .jn-act { display: flex; gap: var(--s-2); margin: 0; }
+  table.data td.jn-notes { white-space: pre-wrap; min-width: 180px; max-width: 320px; overflow-wrap: anywhere; }
+  table.data .jn-linklike { font: inherit; color: var(--signal); background: none; border: 0; padding: 0 var(--s-1); cursor: pointer; text-decoration: underline; }
+</style>

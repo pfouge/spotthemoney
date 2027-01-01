@@ -17,10 +17,12 @@ const FOLD = 960, PHONE = 640;
 const WANT = {
   congress: ["/congress/", "/congress-trades/", "/congress-members/", "/congress-committees/", "/congress-votes/"],
   insiders: ["/insiders/", "/setups/", "/disclosures/", "/planned-sales/", "/large-holders/", "/institutional-holders/"],
-  stocks: ["/stocks/", "/industries/", "/company-financials/", "/company-events/", "/executive-pay/"],
+  stocks: ["/stocks/", "/screener/", "/industries/", "/company-financials/", "/company-events/", "/executive-pay/"],
   more: ["/washington/", "/lobbying/", "/lobbying-issues/", "/lobbyist-contributions/", "/donations/", "/employer-gifts/", "/outside-spending/", "/contracts/", "/grants/",
     "/rates/", "/rates/i-bonds/", "/rates/treasury-yields/", "/rates/tips/", "/markets/largest-stock-exchanges/", "/guides/", "/writing/", "/faq/", "/methodology/"],
 };
+// the signed-in Account menu; /journal/ while JOURNAL_LIVE (lib/account.ts)
+const ACCOUNT = ["/watchlist/#wl-acct", "/journal/"];
 const me = { signedIn: true, available: true, email: "a.long.address.for.testing@example.com", new_count: 12, lists: [] };
 const b = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
 
@@ -99,6 +101,8 @@ for (const w of [1440, 1280, 1200, 1119, 1024, 960, 959, 840, 768, 640, 639, 375
   if (inn) {
     const n = await p.evaluate(() => [...document.querySelectorAll("#siteHeader .acct-badge")].map((e) => e.textContent + e.hidden));
     ok(n.every((x) => x === "12false"), `${at}: the new-trades count reads ${n}`);
+    const own = await p.evaluate(() => [...document.querySelectorAll("#nav-account a")].map((a) => a.getAttribute("href")));
+    ok(JSON.stringify(own) === JSON.stringify(ACCOUNT), `${at}: the account menu holds ${own}`);
     ok(await p.evaluate(() => { const f = document.querySelector("#nav-account form"); return f.method === "post" && f.getAttribute("action") === "/auth/logout"; }), `${at}: Sign out is not the site's sign-out form`);
   }
   if (w >= FOLD) {

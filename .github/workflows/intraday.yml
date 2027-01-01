@@ -1,0 +1,90 @@
+# Insider filings several times each trading day (item 17): reads EDGAR's "latest filings" feed
+# (source sec_form4_current) and redeploys the site only when a new filing was stored. The daily
+# ingest.yml run and its EDGAR-index load remain the completeness check.
+#
+# GitHub starts scheduled runs late, sometimes by hours. That is accepted: a later run reads the
+# same feed, and the site says when the filings were last loaded.
+
+name: intraday
+
+on:
+  schedule:
+    # Monday to Friday, UTC, off the top of the hour.
+    - cron: "11 14 * * 1-5"
+    - cron: "11 16 * * 1-5"
+    - cron: "11 18 * * 1-5"
+    - cron: "11 20 * * 1-5"
+    - cron: "41 22 * * 1-5"
+  workflow_dispatch:
+
+concurrency:
+  group: intraday
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  ASTRO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      stored: ${{ steps.stored.outputs.stored }}
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: |
+          set -o pipefail
+          npm ci --no-audit --no-fund
+      - name: Load new Form 4 filings from the latest-filings feed
+        run: |
+          set -o pipefail
+          npm run ingest -- sec_form4_current 2>&1 | tee run.log
+      # Also after a failed load: filings stored before the failure still go live.
+      - name: Did this run store a new filing?
+        id: stored
+        if: always()
+        run: |
+          if grep -qs "sec_form4_current: new filings stored: [1-9]" run.log; then echo "stored=true" >> "$GITHUB_OUTPUT"; fi
+
+  deploy:
+    needs: load
+    if: ${{ !cancelled() && needs.load.outputs.stored == 'true' }}
+    uses: ./.github/workflows/deploy.yml
+    secrets:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      BUILD_DATABASE_URL: ${{ secrets.BUILD_DATABASE_URL }}
+      NSN_DATABASE_URL: ${{ secrets.NSN_DATABASE_URL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # One open issue while the update fails, closed by the next success. A job stopped by its time
+  # limit reports "cancelled", so anything but success counts for the load; a deploy replaced by
+  # a newer one is "cancelled" too and is no failure.
+  alert:
+    needs: [load, deploy]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Open, update or close the alert issue
+        run: node scripts/intraday-alert.mjs ${{ (needs.load.result != 'success' || needs.deploy.result == 'failure') && 'failed' || 'ok' }}

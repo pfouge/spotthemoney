@@ -24,6 +24,7 @@ import { medianOf, dominantMember } from "../../lib/profile";
 import { chamberDates, newestSenateDisclosure, senateAsOfLine } from "../../lib/senate-freshness";
 import VizCongress from "../../components/VizCongress.astro";
 import MiniCharts from "../../components/MiniCharts.astro";
+import LastUpdated from "../../components/LastUpdated.astro";
 
 const model = await getFlagship();
 const hasCommittees = model.seats.size > 0;
@@ -69,6 +70,7 @@ const ld = datasetLd({ downloads: [(await getDownloads()).files.find((f) => f.na
   <p class="lede">Periodic transaction reports as filed, with the days-to-report on every row and a link to the original document.</p>
 
   <Answer text={answer} updated={lastUpdated} dates={hasSenate ? chamberDates(model.filings.values()) : undefined} sourceNote={hasSenate ? "Sources: House Clerk PTRs; Senate eFD PTRs" : "Source: House Clerk PTRs (Senate pending)"} />
+  <LastUpdated />
   <RouteTiles items={[
     { href: "/congress-trades/", k: "Trade screener", v: num(all.length), n: "Disclosed trades" },
     { href: "/congress-members/", k: "Member directory", v: num(withRows.length), n: "Members with trades" },

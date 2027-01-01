@@ -15,8 +15,8 @@ export function issueTitle(row) {
   return `${PREFIX} ${row.source} [${row.code}]`;
 }
 
-export function codeFromTitle(title) {
-  if (!title.startsWith(PREFIX)) return null;
+export function codeFromTitle(title, prefix = PREFIX) {
+  if (!title.startsWith(prefix)) return null;
   const m = /\[([a-z0-9_]+)\]\s*$/.exec(title);
   return m ? m[1] : null;
 }
@@ -35,11 +35,29 @@ export function issueBody(row, checkedAt, runUrl) {
   ].join("\n");
 }
 
+/** The default kind of alert. Another caller (intraday.yml) has its own title and text. */
+export const STALE_ALERT = { prefix: PREFIX, title: issueTitle, body: issueBody };
+
+export const INTRADAY_CODE = "sec_form4_current";
+export const INTRADAY_ALERT = {
+  prefix: "Intraday update failed",
+  title: (row) => `Intraday update failed [${row.code}]`,
+  body: (row, checkedAt, runUrl) => [
+    `The intraday update of insider filings (\`${row.code}\`) failed.`,
+    "",
+    `- Why: ${row.note || "—"}`,
+    `- Checked: ${checkedAt}${runUrl ? ` in ${runUrl}` : ""}`,
+    "",
+    "This issue is updated by each failed run and closed by the next successful one.",
+    "Diagnostic of record: `ingest_runs` for this source (error, stats). The nightly index load still picks the filings up.",
+  ].join("\n"),
+};
+
 /** What to do, given the rows of this check and the open alert issues: pure, tested. */
-export function plan(rows, openIssues) {
+export function plan(rows, openIssues, prefix = PREFIX) {
   const byCode = new Map();
   for (const i of openIssues) {
-    const code = codeFromTitle(i.title);
+    const code = codeFromTitle(i.title, prefix);
     if (code && !byCode.has(code)) byCode.set(code, i.number);
   }
   const open = [];
@@ -53,7 +71,7 @@ export function plan(rows, openIssues) {
   return { open, update, close };
 }
 
-export async function syncSourceIssues({ rows, token, repo, runUrl, dryRun = false, log = console.log }) {
+export async function syncSourceIssues({ rows, token, repo, runUrl, dryRun = false, log = console.log, kind = STALE_ALERT }) {
   const checkedAt = `${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`;
   const gh = async (method, path, body) => {
     const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
@@ -72,22 +90,22 @@ export async function syncSourceIssues({ rows, token, repo, runUrl, dryRun = fal
   const openIssues = [];
   for (let page = 1; page <= 10; page++) {
     const items = await gh("GET", `/issues?state=open&per_page=100&page=${page}`);
-    for (const i of items) if (!i.pull_request && i.title.startsWith(PREFIX)) openIssues.push({ number: i.number, title: i.title });
+    for (const i of items) if (!i.pull_request && i.title.startsWith(kind.prefix)) openIssues.push({ number: i.number, title: i.title });
     if (items.length < 100) break;
   }
-  const p = plan(rows, openIssues);
+  const p = plan(rows, openIssues, kind.prefix);
   for (const { row } of p.open) {
     log(`alert: open issue for ${row.code} (${row.state})`);
-    if (!dryRun) await gh("POST", "/issues", { title: issueTitle(row), body: issueBody(row, checkedAt, runUrl) });
+    if (!dryRun) await gh("POST", "/issues", { title: kind.title(row), body: kind.body(row, checkedAt, runUrl) });
   }
   for (const { number, row } of p.update) {
     log(`alert: update issue #${number} for ${row.code} (${row.state})`);
-    if (!dryRun) await gh("PATCH", `/issues/${number}`, { body: issueBody(row, checkedAt, runUrl) });
+    if (!dryRun) await gh("PATCH", `/issues/${number}`, { body: kind.body(row, checkedAt, runUrl) });
   }
   for (const { number, row } of p.close) {
     log(`alert: close issue #${number}, ${row.code} is ${row.state}`);
     if (!dryRun) {
-      await gh("POST", `/issues/${number}/comments`, { body: `${row.source} is ${row.state} again (checked ${checkedAt}${runUrl ? ` in ${runUrl}` : ""}). Newest record: ${row.newest}.` });
+      await gh("POST", `/issues/${number}/comments`, { body: `${row.source} is ${row.state} again (checked ${checkedAt}${runUrl ? ` in ${runUrl}` : ""}).${row.newest ? ` Newest record: ${row.newest}.` : ""}` });
       await gh("PATCH", `/issues/${number}`, { state: "closed", state_reason: "completed" });
     }
   }

@@ -25,6 +25,7 @@ import { ingestSecForm4Bulk } from "./sources/sec_form4_bulk.js";
 import { ingestSec13fHoldings } from "./sources/sec_13f_holdings.js";
 import { ingestSecForm4Index } from "./sources/sec_form4_index.js";
 import { ingestSecForm144 } from "./sources/sec_form144.js";
+import { ingestSecForm4Current } from "./sources/sec_form4_current.js";
 import { ingestSecForm4Notes } from "./sources/sec_form4_notes.js";
 import { ingestSecSchedule13 } from "./sources/sec_schedule13.js";
 import { ingestSecCompanySize } from "./sources/sec_company_size.js";
@@ -35,6 +36,7 @@ import { ingestSecExecPay } from "./sources/sec_exec_pay.js";
 import { ingestSecProxyPay } from "./sources/sec_proxy_pay.js";
 import { ingestSecCompanyTickers, readRepair } from "./sources/sec_company_tickers.js";
 import { ingestTwelvedataEod } from "./sources/twelvedata_eod.js";
+import { ingestPricesDaily } from "./sources/prices_daily.js";
 import { ingestUniverse } from "./sources/universe.js";
 import { ingestCongressRoster } from "./sources/congress_roster.js";
 import { ingestCongressVotes } from "./sources/congress_votes.js";
@@ -48,6 +50,8 @@ import { ingestSearchConsoleWeekly } from "./jobs/search_console_weekly.js";
 import { runXDaily } from "./jobs/x_daily.js";
 import { runArchiveBackfill } from "./jobs/archive_backfill.js";
 import { runAlertsDigest } from "./jobs/alerts_digest.js";
+import { runAlertsMorning } from "./jobs/alerts_morning.js";
+import { runAlertsSend } from "./jobs/alerts_send.js";
 import type { IngestRunResult } from "@stm/shared";
 
 // `daily: true` jobs run when no source is named (the scheduled ingest.yml run), in this
@@ -93,13 +97,17 @@ const REGISTRY: Record<string, { label: string; cadence: string; daily: boolean;
   sec_form144: { label: "SEC Form 144 notices of proposed sales (daily index; stored, not yet shown)", cadence: "daily", daily: true, run: ingestSecForm144 },
   // Schedules 13D and 13G (holders of more than 5%), every issuer. Stored in schedule13_filings; no page reads it yet.
   sec_schedule13: { label: "SEC Schedules 13D and 13G, holders of more than 5% (daily index; stored, not yet shown)", cadence: "daily", daily: true, run: ingestSecSchedule13 },
+  sec_form4_current: { label: "SEC EDGAR latest filings feed, Form 4 (intraday.yml)", cadence: "hourly", daily: false, run: ingestSecForm4Current },
   sec_form4_history: { label: "SEC EDGAR Form 4 history pass (back to 2025-10-01)", cadence: "on_demand", daily: false, run: ingestSecForm4History },
   // Reads stored Form 4 filings again for their footnote ids (payload only, no transaction rows). Re-run until stats.remaining is 0.
   sec_form4_notes: { label: "SEC Form 4 footnotes per row, re-read of stored filings", cadence: "on_demand", daily: false, run: ingestSecForm4Notes },
   twelvedata_eod: { label: "Twelve Data EOD Prices", cadence: "daily", daily: true, run: ingestTwelvedataEod },
+  prices_daily: { label: "Daily prices, splits, dividends and earnings dates (no provider chosen: skips)", cadence: "on_demand", daily: false, run: ingestPricesDaily },
   // Builds email digests into alert_outbox and sends nothing; a skip while the database switch
   // (app_settings alerts_enabled) is off, so it can ride with the daily batch.
   alerts_digest: { label: "Email digests for watchlists (builds the outbox, sends nothing)", cadence: "daily", daily: true, run: runAlertsDigest },
+  alerts_morning: { label: "Morning email (builds the outbox, sends nothing)", cadence: "on_demand", daily: false, run: runAlertsMorning },
+  alerts_send: { label: "Send the email outbox (test addresses only by default)", cadence: "on_demand", daily: false, run: runAlertsSend },
   x_daily: { label: "Daily X thread of notable filings", cadence: "daily", daily: false, run: runXDaily },
   archive_backfill: { label: "Raw-filing archive backfill (unstored rows)", cadence: "on_demand", daily: false, run: runArchiveBackfill },
   citation_count: { label: "AI answer-engine citation count", cadence: "monthly", daily: false, run: ingestCitationCount },

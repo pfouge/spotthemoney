@@ -22,12 +22,11 @@
 // Always excluded: unpublished rows, duplicates of another filing (jointOf), derivative rows, rows
 // with no ticker, and rows whose trade date is missing or after the filing date.
 
+import { CLUSTER_DAYS, CLUSTER_MIN_INSIDERS, CLUSTER_MIN_TOTAL } from "@stm/shared";
 import { buyerFacts, strength, groupStake, rolesText, stakeText, type Stake } from "./setups";
 
-export const CLUSTER_MIN_INSIDERS = 3;
-/** A cluster buy whose real buys add up to less than this is hidden unless the reader asks for small clusters. Cluster sells are not affected. */
-export const CLUSTER_MIN_TOTAL = 100_000;
-export const CLUSTER_DAYS = 30;
+// The cluster buy constants live in shared/src/clusterrule.ts (the strategy tester reads them too).
+export { CLUSTER_DAYS, CLUSTER_MIN_INSIDERS, CLUSTER_MIN_TOTAL };
 export const STAKE_MIN_PCT = 20;
 export const STAKE_MIN_VALUE = 100_000;
 export const LARGE_SALE_MIN = 1_000_000;

@@ -7,6 +7,14 @@
 # prints "(partial)" when there is more to load; the last job then starts the next run with
 # `remaining` counted down, so a source that never finishes cannot loop forever.
 #
+# HISTORY (scope = history): loads the older filings, filed before the site's floor, for the strategy
+# tester. They are stored with scope 'history' and shown nowhere (migration 0050). One quarter per
+# run, oldest first: dispatch with from = 2020q4 and to = 2025q3 and the run chains itself through
+# the range. A quarter cut short by the time budget is run again (that is what `remaining` counts;
+# moving on to the next quarter does not use it). Re-running stores nothing twice. After the first
+# run read the footnote figures in its stats (ingest_runs): no_footnote_table must be 0,
+# footnote_ref_columns not empty, note_ids_on_rows above 0, original_date_column not null.
+#
 # The SEC asks automated clients to identify themselves. Set the secret or variable
 # SEC_EDGAR_USER_AGENT (same name the ingest code reads) to a descriptive value with a contact;
 # without it a generic one that names this site's contact page is sent.
@@ -16,8 +24,26 @@ name: form4-bulk
 on:
   workflow_dispatch:
     inputs:
+      scope:
+        description: "market: the site's market-wide filings. history: older filings, shown nowhere"
+        required: false
+        default: "market"
+        type: choice
+        options: [market, history]
+      from:
+        description: "history only: first quarter of the range (YYYYqN)"
+        required: false
+        default: "2020q4"
+      to:
+        description: "history only: last quarter of the range (YYYYqN)"
+        required: false
+        default: "2025q3"
+      cursor:
+        description: "history only: quarter to load in this run (empty = from; set by the chain)"
+        required: false
+        default: ""
       quarters:
-        description: "Quarters to load (space-separated, YYYYqN)"
+        description: "market only: quarters to load (space-separated, YYYYqN)"
         required: false
         default: "2025q4 2026q1 2026q2 2026q3"
       remaining:
@@ -39,8 +65,14 @@ jobs:
     timeout-minutes: 55
     outputs:
       more: ${{ steps.run.outputs.more }}
+      cursor: ${{ steps.run.outputs.cursor }}
+      partial: ${{ steps.run.outputs.partial }}
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SCOPE: ${{ github.event.inputs.scope }}
+      BULK_FROM: ${{ github.event.inputs.from }}
+      BULK_TO: ${{ github.event.inputs.to }}
+      CURSOR: ${{ github.event.inputs.cursor || github.event.inputs.from }}
       QUARTERS: ${{ github.event.inputs.quarters }}
       SEC_UA: ${{ secrets.SEC_EDGAR_USER_AGENT || vars.SEC_EDGAR_USER_AGENT || 'spotthemoney.com ingest (+https://spotthemoney.com/contact/)' }}
     steps:
@@ -60,6 +92,13 @@ jobs:
           set -euo pipefail
           root="$RUNNER_TEMP/secbulk"
           mkdir -p "$root"
+          if [ "$SCOPE" = "history" ]; then
+            for q in "$BULK_FROM" "$BULK_TO" "$CURSOR"; do
+              if ! echo "$q" | grep -Eq '^[0-9]{4}q[1-4]$'; then echo "bad quarter name: $q" >&2; exit 1; fi
+            done
+            if [[ "$BULK_FROM" > "$BULK_TO" || "$CURSOR" < "$BULK_FROM" || "$CURSOR" > "$BULK_TO" ]]; then echo "bad range: $BULK_FROM to $BULK_TO at $CURSOR" >&2; exit 1; fi
+            QUARTERS="$CURSOR"
+          fi
           base1="https://www.sec.gov/files/structureddata/data/insider-transactions-data-sets"
           base2="https://www.sec.gov/files/datastandardsinnovation/data/insider-transactions-data-sets"
           for q in $QUARTERS; do
@@ -87,8 +126,19 @@ jobs:
           SEC_BULK_MAX_MINUTES: "40"
         run: |
           set -o pipefail
+          if [ "$SCOPE" = "history" ]; then export BULK_SCOPE=history; fi
           npm run ingest -- sec_form4_bulk 2>&1 | tee run.log
-          if grep -q "sec_form4_bulk: .*(partial)" run.log; then echo "more=true" >> "$GITHUB_OUTPUT"; fi
+          next="$CURSOR"
+          if grep -q "sec_form4_bulk: .*(partial)" run.log; then
+            echo "more=true" >> "$GITHUB_OUTPUT"
+            echo "partial=true" >> "$GITHUB_OUTPUT"
+          elif [ "$SCOPE" = "history" ] && [[ "$CURSOR" < "$BULK_TO" ]]; then
+            y=${CURSOR%q*}
+            n=${CURSOR#*q}
+            if [ "$n" = "4" ]; then next="$((y + 1))q1"; else next="${y}q$((n + 1))"; fi
+            echo "more=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "cursor=$next" >> "$GITHUB_OUTPUT"
 
   # Start the next run while the source reports more to load. A failed load is NOT retried here:
   # a red run stops the chain so the cause gets looked at.
@@ -101,10 +151,17 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REMAINING: ${{ github.event.inputs.remaining }}
       QUARTERS: ${{ github.event.inputs.quarters }}
+      SCOPE: ${{ github.event.inputs.scope }}
+      BULK_FROM: ${{ github.event.inputs.from }}
+      BULK_TO: ${{ github.event.inputs.to }}
+      CURSOR: ${{ needs.load.outputs.cursor }}
+      PARTIAL: ${{ needs.load.outputs.partial }}
     steps:
       - name: Restart
         run: |
-          left=$(( ${REMAINING:-0} - 1 ))
+          left=${REMAINING:-0}
+          if [ "$PARTIAL" = "true" ]; then left=$(( left - 1 )); fi
           if [ "$left" -lt 0 ]; then echo "restart limit reached; the load is still partial" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
-          echo "starting the next run (restarts left: $left)" >> "$GITHUB_STEP_SUMMARY"
-          gh workflow run form4-bulk.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" -f quarters="$QUARTERS" -f remaining="$left"
+          echo "starting the next run (scope ${SCOPE:-market}, quarter ${CURSOR:-all}, restarts left: $left)" >> "$GITHUB_STEP_SUMMARY"
+          gh workflow run form4-bulk.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
+            -f scope="${SCOPE:-market}" -f from="$BULK_FROM" -f to="$BULK_TO" -f cursor="$CURSOR" -f quarters="$QUARTERS" -f remaining="$left"

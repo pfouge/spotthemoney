@@ -10,7 +10,7 @@
 import Mark from "./Mark.astro";
 import Wordmark from "./Wordmark.astro";
 import HeaderPrefs from "./HeaderPrefs.astro";
-import { ACCOUNTS_ENABLED } from "../lib/account";
+import { ACCOUNTS_ENABLED, JOURNAL_LIVE } from "../lib/account";
 import { HEADER, headerKeyFor } from "../lib/nav";
 
 const path = Astro.url.pathname;
@@ -68,7 +68,7 @@ const chev = { ...svg, width: 14, height: 14, "stroke-width": "2.2" } as const;
     <button class="search-pill" type="button" data-search-open aria-haspopup="dialog" aria-label="Search stocks or people">
       <svg {...svg}><path d={ICON.search}/></svg><span>Search stocks or people</span><kbd aria-hidden="true">/</kbd>
     </button>
-    {ACCOUNTS_ENABLED && <a class="hdr-link acct-btn" id="acctBtn" href="/watchlist/" aria-current={current("/watchlist/")}><svg {...svg}><path d={ICON.watchlist}/></svg><span>Watchlist</span><span class="acct-badge" hidden></span></a>}
+    {ACCOUNTS_ENABLED && <a class="hdr-link acct-btn" id="acctBtn" href="/watchlist/" aria-current={current("/watchlist/")}><svg {...svg}><path d={ICON.watchlist}/></svg><span>Watchlist</span>{" "}<span class="acct-badge" hidden></span></a>}
     {ACCOUNTS_ENABLED && <a class="hdr-link hdr-in if-out" href="/auth/login" rel="nofollow" data-signin>Sign in</a>}
     {ACCOUNTS_ENABLED && <a class="hdr-up if-out" href="/auth/login?signup=1" rel="nofollow" data-signin>Sign up<span class="hdr-free">&nbsp;free</span></a>}
     <div class="navm navm-end hdr-set if-out" data-nav="settings">
@@ -82,6 +82,7 @@ const chev = { ...svg, width: 14, height: 14, "stroke-width": "2.2" } as const;
           <p class="acct-mail" data-acct-email hidden></p>
           <ul>
             <li><a href="/watchlist/#wl-acct"><span class="navm-l">Your account</span></a></li>
+            {JOURNAL_LIVE && <li><a href="/journal/"><span class="navm-l">Trade journal</span></a></li>}
             <HeaderPrefs />
             <li><form method="post" action="/auth/logout"><button class="pref" type="submit">Sign out</button></form></li>
           </ul>

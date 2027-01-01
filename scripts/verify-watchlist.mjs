@@ -116,7 +116,7 @@ for (const [label, path, dark, viewport] of [
     } else {
       ok((await section.count()) === 1 && alertCalls.join() === "GET", `${label}: one digest control, the setting asked for once`);
       const radios = section.locator("input[type=radio]");
-      ok((await radios.count()) === 3 && (await section.locator("input:checked").getAttribute("value")) === "off", `${label}: off, daily, weekly; starts on Off`);
+      ok((await radios.count()) === 4 && (await section.locator("input:checked").getAttribute("value")) === "off", `${label}: off, daily, weekly, morning; starts on Off`);
       ok((await section.locator("[data-wl-digest-status]").innerText()).includes(me.email), `${label}: the control names the address a digest would go to`);
       await section.locator("label", { hasText: "Daily" }).click();
       await page.waitForFunction(() => document.querySelector("[data-wl-digest] input:checked")?.value === "daily" && !document.querySelector("[data-wl-digest] input:disabled"), null, { timeout: 5000 }).catch(() => {});

@@ -1,0 +1,38 @@
+---
+// Saved screens kept in the account (item 15), under the download button on /screener/. Drawn
+// empty and hidden; scripts/savedscreens-account.ts shows the signed-in or the signed-out part.
+// Anonymous visitors cause no call to the Worker.
+import { ALERTS_ENABLED } from "../lib/account";
+import { SCREEN_NAME_MAX } from "../lib/account-actions";
+---
+<div class="myscr" id="saved-screens" data-myscreens data-alerts={ALERTS_ENABLED ? "on" : "off"} hidden>
+  <p data-ms-out hidden><button type="button" class="linklike" data-ms-signin>Sign in to save screens</button></p>
+  <div data-ms-in hidden>
+    <form data-ms-form>
+      <label for="ms-name">Save this screen</label>
+      <input id="ms-name" class="hm-input" type="text" maxlength={SCREEN_NAME_MAX} placeholder="Name" autocomplete="off" required />
+      <button type="submit" class="chip">Save</button>
+    </form>
+    <ul data-ms-list></ul>
+    <p class="soft small" data-ms-note></p>
+  </div>
+</div>
+
+<style is:global>
+  .myscr { margin: 0 0 var(--s-3); font-size: var(--t-sm); }
+  .myscr p { margin: 0 0 var(--s-1); }
+  .myscr .linklike { font: inherit; color: var(--signal); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+  .myscr form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  .myscr .hm-input { width: 220px; max-width: 100%; }
+  /* the site's .hm-input:focus loses to its own input[type="text"] border, so the box showed no focus */
+  .myscr .hm-input:focus-visible, .myscr input[type="text"].hm-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+  .myscr button.chip { font: inherit; font-size: var(--t-xs); color: var(--ink); background: transparent; border: 1px solid var(--line-2); border-radius: var(--r-pill); height: 28px; padding: 0 var(--s-3); cursor: pointer; }
+  .myscr button.chip { margin: 0; }
+  .myscr button.chip::after { content: none; }   /* .chip is also a list item style that adds a dot after itself */
+  .myscr ul { list-style: none; margin: var(--s-2) 0 var(--s-1); padding: 0; }
+  .myscr li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); min-height: 32px; overflow-wrap: anywhere; }
+  .myscr li label { display: inline-flex; align-items: center; gap: var(--s-1); }
+</style>
+<script>
+  import "../scripts/savedscreens-account";
+</script>

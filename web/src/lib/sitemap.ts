@@ -7,6 +7,8 @@
 import { pageTxns } from "./onepage";
 import { homeSetups } from "./setups-build";
 import { screenerTxns } from "./screener";
+import { stockScreenData } from "./stockscreen-build";
+import { SCREENER_PATH } from "./stockscreen";
 import { getFlagship, personPath, companyPath, securityPath } from "./flagship";
 import { SITE_URL } from "./seo";
 import { getGuides, guidePath } from "./guides";
@@ -76,6 +78,8 @@ export async function buildSitemaps(): Promise<ChildSitemap[]> {
     { loc: "/congress/", lastmod: day(latestTxn, built), changefreq: "daily", priority: 0.9 },
     // Setups are indexable only when the window has any (pages/setups.astro).
     ...(homeSetups(model).list.length ? [{ loc: "/setups/", lastmod: homeSetups(model).newest, changefreq: "daily" as const, priority: 0.8 }] : []),
+    // The stock screener is indexable only when it has rows (pages/screener.astro).
+    ...(stockScreenData(model).stocks.length ? [{ loc: SCREENER_PATH, lastmod: built, changefreq: "daily" as const, priority: 0.8 }] : []),
     ...(congressMembers ? [{ loc: "/congress-members/", lastmod: day(latestTxn, built), changefreq: "daily" as const, priority: 0.7 }] : []),
     ...(congressTrades ? [{ loc: "/congress-trades/", lastmod: day(latestTxn, built), changefreq: "daily" as const, priority: 0.8 }] : []),
     ...(model.votes.shown ? [{ loc: VOTES_PATH, lastmod: day(model.votes.rolls[0]?.date ?? null, built), changefreq: "daily" as const, priority: 0.7 }] : []),

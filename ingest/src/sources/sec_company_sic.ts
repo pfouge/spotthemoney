@@ -109,7 +109,11 @@ export async function ingestSecCompanySic(): Promise<IngestRunResult> {
     select c.cik, c.tracked
       from companies c left join company_sic s on s.cik = lpad(c.cik, 10, '0')
      where c.cik is not null and s.cik is null
-     order by c.tracked desc, c.id`;
+     -- companies known only from history filings (no page) are asked last
+     order by c.tracked desc,
+              (exists (select 1 from filings h where h.filer_company_id = c.id and h.scope = 'history')
+                and not exists (select 1 from filings h where h.filer_company_id = c.id and h.scope <> 'history')),
+              c.id`;
   // Asked long ago: a capped number a run, oldest first.
   const stale = refreshPerRun > 0 ? await sql<{ cik: string; tracked: boolean }[]>`
     select c.cik, c.tracked

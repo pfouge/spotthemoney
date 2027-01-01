@@ -9,3 +9,6 @@ export * from "./sic.js";
 export * from "./fundamentals.js";
 export * from "./events8k.js";
 export * from "./execpay.js";
+export * from "./prices.js";
+export * from "./clusterrule.js";
+export * from "./backtest.js";

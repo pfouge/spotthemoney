@@ -39,7 +39,7 @@ test("the header menus hold the agreed pages in order", () => {
   assert.deepEqual(HEADER.map((g) => [g.label, g.href]), [["Congress", "/congress/"], ["Insiders", "/insiders/"], ["Stocks", "/stocks/"], ["More", null]]);
   assert.deepEqual(menus.congress, [["/congress/", "/congress-trades/", "/congress-members/", "/congress-committees/", "/congress-votes/"]]);
   assert.deepEqual(menus.insiders, [["/insiders/", "/setups/", "/disclosures/", "/planned-sales/", "/large-holders/", "/institutional-holders/"]]);
-  assert.deepEqual(menus.stocks, [["/stocks/", "/industries/", "/company-financials/", "/company-events/", "/executive-pay/"]]);
+  assert.deepEqual(menus.stocks, [["/stocks/", "/screener/", "/industries/", "/company-financials/", "/company-events/", "/executive-pay/"]]);
   assert.deepEqual(HEADER[3]!.columns.map((c) => c.label), ["Washington", "Rates and markets", "Learn"]);
   assert.deepEqual(menus.more, [
     ["/washington/", "/lobbying/", "/lobbying-issues/", "/lobbyist-contributions/", "/donations/", "/employer-gifts/", "/outside-spending/", "/contracts/", "/grants/"],
